@@ -32,7 +32,11 @@ class WheelValuePicker extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         for (var i = 0; i < columns.length; i++) ...[
-          if (i > 0)
+          SizedBox(
+            width: side,
+            child: _WheelColumn(column: columns[i], side: side),
+          ),
+          if (columns[i].separator.isNotEmpty)
             SizedBox(
               height: columnHeight,
               child: Align(
@@ -50,10 +54,6 @@ class WheelValuePicker extends StatelessWidget {
                 ),
               ),
             ),
-          SizedBox(
-            width: side,
-            child: _WheelColumn(column: columns[i], side: side),
-          ),
         ],
       ],
     );
@@ -62,151 +62,175 @@ class WheelValuePicker extends StatelessWidget {
   static Future<int?> showDurationWheelPicker(
     BuildContext context, {
     required int initialSeconds,
-    int maxHours = 24,
+    int maxSeconds = 86399,
+    bool showDays = false,
+    String? title,
   }) {
     final side = PultScope.of(context).smallSide;
     final i18n = ProviderScope.containerOf(
       context,
       listen: false,
     ).read(i18nProvider)!;
-    final maxSeconds = maxHours * 3600;
-    final clampedSeconds = initialSeconds.clamp(0, maxSeconds).toInt();
-    var hours = clampedSeconds ~/ 3600;
+    final ceiling = showDays ? 86399999 : 86399;
+    final cappedMax = maxSeconds.clamp(0, ceiling).toInt();
+    final clampedSeconds = initialSeconds.clamp(0, cappedMax).toInt();
+    var days = showDays ? clampedSeconds ~/ 86400 : 0;
+    var hours = (clampedSeconds % 86400) ~/ 3600;
     var minutes = (clampedSeconds % 3600) ~/ 60;
     var seconds = clampedSeconds % 60;
+    final hoursMax = showDays ? (cappedMax % 86400) ~/ 3600 : cappedMax ~/ 3600;
 
     return showDialog<int>(
       context: context,
       barrierColor: Colors.transparent,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setState) => Focus(
-          autofocus: true,
-          child: CallbackShortcuts(
-            bindings: {
-              const SingleActivator(LogicalKeyboardKey.escape): () =>
-                  Navigator.of(dialogContext).pop(),
-              const SingleActivator(LogicalKeyboardKey.enter): () =>
-                  Navigator.of(
-                    dialogContext,
-                  ).pop(hours * 3600 + minutes * 60 + seconds),
-              const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
-                  Navigator.of(
-                    dialogContext,
-                  ).pop(hours * 3600 + minutes * 60 + seconds),
-            },
-            child: DialogFrame(
-              onDismiss: () => Navigator.of(dialogContext).pop(),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: side * 4.2,
-                    height: side * BortMetrics.wheelHeightFactor,
-                    child: WheelValuePicker(
-                      columns: [
-                        WheelColumn(
-                          label: i18n.t('notice.hours'),
-                          value: hours,
-                          itemCount: maxHours + 1,
-                          onChanged: (value) => setState(() => hours = value),
-                          formatter: (value) =>
-                              value.toString().padLeft(2, '0'),
+        builder: (context, setState) {
+          final bort = ProviderScope.containerOf(
+            context,
+            listen: false,
+          ).read(operationalLayerProvider);
+          int currentTotal() =>
+              (days * 86400 + hours * 3600 + minutes * 60 + seconds).clamp(
+                0,
+                cappedMax,
+              );
+          final columns = <WheelColumn>[
+            if (showDays)
+              WheelColumn(
+                label: i18n.t('notice.days'),
+                separator: '\u00A0',
+                value: days,
+                itemCount: 1000,
+                onChanged: (value) => setState(() => days = value),
+              ),
+            WheelColumn(
+              label: i18n.t('notice.hours'),
+              separator: '\u00A0',
+              value: hours,
+              itemCount: hoursMax + 1,
+              onChanged: (value) => setState(() => hours = value),
+              formatter: (value) => value.toString().padLeft(2, '0'),
+            ),
+            WheelColumn(
+              label: i18n.t('notice.minutes'),
+              separator: ':',
+              value: minutes,
+              itemCount: 60,
+              onChanged: (value) => setState(() => minutes = value),
+              formatter: (value) => value.toString().padLeft(2, '0'),
+            ),
+            WheelColumn(
+              label: i18n.t('notice.seconds'),
+              separator: '',
+              value: seconds,
+              itemCount: 60,
+              onChanged: (value) => setState(() => seconds = value),
+              formatter: (value) => value.toString().padLeft(2, '0'),
+            ),
+          ];
+          return Focus(
+            autofocus: true,
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.escape): () =>
+                    Navigator.of(dialogContext).pop(),
+                const SingleActivator(LogicalKeyboardKey.enter): () =>
+                    Navigator.of(dialogContext).pop(currentTotal()),
+                const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
+                    Navigator.of(dialogContext).pop(currentTotal()),
+              },
+              child: DialogFrame(
+                onDismiss: () => Navigator.of(dialogContext).pop(),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (title != null)
+                      Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: bort.fg,
+                          fontSize: BortMetrics.of(
+                            context,
+                            compact: true,
+                          ).textSize(BortTextRole.base),
+                          decoration: TextDecoration.none,
                         ),
-                        WheelColumn(
-                          label: i18n.t('notice.minutes'),
-                          value: minutes,
-                          itemCount: 60,
-                          onChanged: (value) => setState(() => minutes = value),
-                          formatter: (value) =>
-                              value.toString().padLeft(2, '0'),
+                      ),
+                    if (title != null) SizedBox(height: side * 0.35),
+                    SizedBox(
+                      width: side * (columns.length * 1.2 + 0.4),
+                      height: side * BortMetrics.wheelHeightFactor,
+                      child: WheelValuePicker(columns: columns, side: side),
+                    ),
+                    SizedBox(height: side * 0.3),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Pult(
+                          spec: PultSpec(
+                            id: 'wheel_reset',
+                            icon: Icons.replay,
+                            confirm: true,
+                            onTap: () => setState(() {
+                              days = 0;
+                              hours = 0;
+                              minutes = 0;
+                              seconds = 0;
+                            }),
+                          ),
+                          fg: bort.fg,
+                          bg: bort.bg,
+                          signal: bort.fgsignal,
+                          overrideSize: side,
                         ),
-                        WheelColumn(
-                          label: i18n.t('notice.seconds'),
-                          value: seconds,
-                          itemCount: 60,
-                          onChanged: (value) => setState(() => seconds = value),
-                          formatter: (value) =>
-                              value.toString().padLeft(2, '0'),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            LinkText(
+                              text: i18n.t('common.cancel'),
+                              fontSize: BortMetrics.of(
+                                context,
+                                compact: true,
+                              ).actionFontSize,
+                              padding: BortMetrics.of(
+                                context,
+                                compact: true,
+                              ).actionPadding,
+                              onTap: () => Navigator.of(dialogContext).pop(),
+                            ),
+                            SizedBox(
+                              width: BortMetrics.of(
+                                context,
+                                compact: true,
+                              ).actionGap,
+                            ),
+                            LinkText(
+                              text: i18n.t('common.ok'),
+                              fontSize: BortMetrics.of(
+                                context,
+                                compact: true,
+                              ).actionFontSize,
+                              padding: BortMetrics.of(
+                                context,
+                                compact: true,
+                              ).actionPadding,
+                              onTap: () => Navigator.of(
+                                dialogContext,
+                              ).pop(currentTotal()),
+                            ),
+                          ],
                         ),
                       ],
-                      side: side,
                     ),
-                  ),
-                  SizedBox(height: side * 0.3),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Pult(
-                        spec: PultSpec(
-                          id: 'wheel_reset',
-                          icon: Icons.replay,
-                          confirm: true,
-                          onTap: () => setState(() {
-                            hours = 0;
-                            minutes = 0;
-                            seconds = 0;
-                          }),
-                        ),
-                        fg: ProviderScope.containerOf(
-                          context,
-                          listen: false,
-                        ).read(operationalLayerProvider).fg,
-                        bg: ProviderScope.containerOf(
-                          context,
-                          listen: false,
-                        ).read(operationalLayerProvider).bg,
-                        signal: ProviderScope.containerOf(
-                          context,
-                          listen: false,
-                        ).read(operationalLayerProvider).fgsignal,
-                        overrideSize: side,
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          LinkText(
-                            text: i18n.t('common.cancel'),
-                            fontSize: BortMetrics.of(
-                              context,
-                              compact: true,
-                            ).actionFontSize,
-                            padding: BortMetrics.of(
-                              context,
-                              compact: true,
-                            ).actionPadding,
-                            onTap: () => Navigator.of(dialogContext).pop(),
-                          ),
-                          SizedBox(
-                            width: BortMetrics.of(
-                              context,
-                              compact: true,
-                            ).actionGap,
-                          ),
-                          LinkText(
-                            text: i18n.t('common.ok'),
-                            fontSize: BortMetrics.of(
-                              context,
-                              compact: true,
-                            ).actionFontSize,
-                            padding: BortMetrics.of(
-                              context,
-                              compact: true,
-                            ).actionPadding,
-                            onTap: () => Navigator.of(
-                              dialogContext,
-                            ).pop(hours * 3600 + minutes * 60 + seconds),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

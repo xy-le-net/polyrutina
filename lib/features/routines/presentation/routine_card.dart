@@ -17,7 +17,6 @@ import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
 import 'package:polyrutina/shared/presentation/pickers/bort_date_picker.dart';
-import 'package:polyrutina/features/routines/presentation/pickers/notice_picker.dart';
 import 'package:polyrutina/shared/presentation/widgets/wheel_picker.dart';
 import 'package:polyrutina/features/routines/presentation/routine_block_view.dart';
 
@@ -250,13 +249,20 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     if (r.scheduledAt == null) return;
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
+    final i18n = readProvider(context, i18nProvider)!;
 
-    final total = await showNoticePicker(
+    final total = await WheelValuePicker.showDurationWheelPicker(
       context,
-      initialSeconds: r.noticeBeforeSec,
-      noticeSet: r.noticeSet,
+      initialSeconds: r.noticeSet ? r.noticeBeforeSec : 0,
+      maxSeconds: 86399999,
+      showDays: true,
+      title: i18n.t('routine.notice_title'),
     );
     if (total == null) return;
+    if (total == 0) {
+      await routineLayer.clearNotice(journal, r.id);
+      return;
+    }
     await routineLayer.setNotice(journal, r.id, total);
   }
 
