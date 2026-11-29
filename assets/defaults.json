@@ -1,5 +1,5 @@
 {
-  "_notes": "Defaults for themes, interface, routines, and permissions.",
+  "_notes": "defaults for themes, interface, routines, permissions.",
 
   "themes": {
     "day": {
@@ -29,15 +29,15 @@
   "theme_night": false,
   "theme_auto": true,
 
-  "scale": 1.4,
+  "scale": 1.2,
   "lang": "ru",
   "anchor": "tl",
   "labels_buttons": true,
-  "block_appearance": false,
-  "block_interface": false,
+  "block_appearance": true,
+  "block_interface": true,
   "block_control": false,
   "block_data": false,
-  "block_permissions": false,
+  "block_permissions": true,
 
   "shift_enabled": true,
 
@@ -50,7 +50,7 @@
   "mutex_slots": true,
 
   "k_pult": 1.0,
-  "k_pult_small": 0.8889,
+  "k_pult_small": 0.9,
   "k_block_gap": 0.1,
   "k_frame_pad": 0.1875,
   "k_title": 0.4,

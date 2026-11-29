@@ -58,7 +58,7 @@ class DialogActions extends StatelessWidget {
   }
 }
 
-class DialogFrame extends StatelessWidget {
+class DialogFrame extends StatefulWidget {
   final VoidCallback onDismiss;
   final Widget child;
   final double? margin;
@@ -77,6 +77,18 @@ class DialogFrame extends StatelessWidget {
   });
 
   @override
+  State<DialogFrame> createState() => _DialogFrameState();
+}
+
+class _DialogFrameState extends State<DialogFrame> {
+  @override
+  void initState() {
+    super.initState();
+    // Clear composition underlines once, before the dialog is shown.
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final metrics = BortMetrics.of(context, compact: true);
     final bort = metrics.bort;
@@ -84,7 +96,7 @@ class DialogFrame extends StatelessWidget {
     final pad = metrics.framePadding;
     final strokeW = metrics.stroke;
     final radius = metrics.radius * 1.15;
-    final hMargin = margin ?? metrics.unit(1.2);
+    final hMargin = widget.margin ?? metrics.unit(1.2);
     final controlReserve = ControlRow.reserve(PultScope.of(context).smallSide);
     final availableHeight =
         (MediaQuery.sizeOf(context).height -
@@ -93,12 +105,9 @@ class DialogFrame extends StatelessWidget {
                 metrics.unit(1))
             .clamp(0.0, double.infinity)
             .toDouble();
-    final frameMaxHeight = (maxHeight ?? availableHeight * 0.9)
+    final frameMaxHeight = (widget.maxHeight ?? availableHeight * 0.9)
         .clamp(0.0, availableHeight)
         .toDouble();
-
-    // Clear composition underlines before showing the dialog.
-    FocusManager.instance.primaryFocus?.unfocus();
 
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
@@ -106,7 +115,7 @@ class DialogFrame extends StatelessWidget {
         style: const TextStyle(decoration: TextDecoration.none),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onDismiss,
+          onTap: widget.onDismiss,
           child: Padding(
             padding: EdgeInsets.only(top: controlReserve),
             child: Center(
@@ -115,7 +124,7 @@ class DialogFrame extends StatelessWidget {
                 child: Container(
                   margin: EdgeInsets.symmetric(horizontal: hMargin),
                   constraints: BoxConstraints(
-                    maxWidth: maxWidth ?? double.infinity,
+                    maxWidth: widget.maxWidth ?? double.infinity,
                     maxHeight: frameMaxHeight,
                   ),
                   decoration: BoxDecoration(
@@ -125,9 +134,9 @@ class DialogFrame extends StatelessWidget {
                   ),
                   clipBehavior: Clip.antiAlias,
                   padding: EdgeInsets.all(pad),
-                  child: scrollable
-                      ? SingleChildScrollView(child: child)
-                      : child,
+                  child: widget.scrollable
+                      ? SingleChildScrollView(child: widget.child)
+                      : widget.child,
                 ),
               ),
             ),
