@@ -41,7 +41,11 @@ import 'package:polyrutina/features/routines/presentation/routines_tab.dart';
 import 'package:polyrutina/features/export_import/presentation/rubka_tab.dart';
 import 'package:polyrutina/features/export_import/presentation/report.dart';
 
-void main() => runApp(const ProviderScope(child: PolyRutinaApp()));
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  runApp(const ProviderScope(child: PolyRutinaApp()));
+}
 
 class PolyRutinaApp extends ConsumerStatefulWidget {
   const PolyRutinaApp({super.key});
@@ -481,9 +485,12 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
       statusBarBrightness: dark ? Brightness.dark : Brightness.light,
       systemNavigationBarColor: _bort.bg,
+      systemNavigationBarDividerColor: _bort.bg,
       systemNavigationBarIconBrightness: dark
           ? Brightness.light
           : Brightness.dark,
+      systemStatusBarContrastEnforced: false,
+      systemNavigationBarContrastEnforced: false,
     );
   }
 

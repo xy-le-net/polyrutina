@@ -1,6 +1,5 @@
-# polyrutina
-
-[русское описание](https://github.com#russian)
+## polyrutina
+[русская версия](#полирутина)
 
 polyrutina,— an application for keeping a «field journal», implemented in Flutter (a cross-platform development framework) and adapted for operation in Android, Windows, Linux, macOS, iOS and web.
 
@@ -22,7 +21,11 @@ the unconfirmed appears as a **hint** within the body of the confirmed, with a d
 
 in artel usage two roles are conceived: the **keeper**, who is also the creator-keeper of the artel key and disposes of the masters' seals, and the **master**, acting in his name within rights assigned personally or by class. the timeout is abolished, a direct living vertical operates, and the keeper may also abolish the need for confirmation wherever he decides. the server issues personal keys to each artel member, by which he connects to the artel and the journal; an entry is signed with the artel key on the server, the same by which boards are admitted into the artel. revocation of a key halts admission, and further proceedings are left to people.
 
-**exchange** between boards is executed in whole archives; large media files bear unique names and are transferred separately, which does not affect the integrity of the journal. when an entry cannot be read, its global identifier is placed into a separate journal, local and server, with one-way upload; only the global identifier of the entry and the identifier of the member's device are sent, and the user is notified with the possibility of viewing the contents; for this the designations СМП and DLO (dead letter office) are proposed.
+**disputed entries and signature revocation.** conflicts between entries are not systematized automatically: the keeper is notified of a discrepancy and decides the case manually, since a significant part of the circumstances is human in nature and resists formalization. signature revocation is implemented by the keeper setting a moment after which the records of the artel member are deemed invalid; the criterion is simple, verifiable and requires no complex infrastructure.
+
+**exchange** between boards is executed in whole archives; large media files bear unique names and are transferred separately, which does not affect the integrity of the journal. when an entry cannot be read, its global identifier is placed into a separate journal, local and server, with one-way upload; only the global identifier of the entry and the identifier of the device-member are sent, and the user is notified with the possibility of viewing the contents; for this the designations СМП (стол мёртвых писем) and DLO (dead letters office) are proposed.
+
+**reading and versioning.** the journal is read by a single reader layer: it assembles final states and distributes them to other layers by ownership, which reduces the risk of divergence among consumers. versioning requires no separate superstructure: a version label in the record envelope (a wrapper with metadata), support for old forms in the reader and point migration as needed are sufficient. evolution follows the motto «solve problems as they arise and do what can be done»: local decisions are made on the spot, without premature complication and without stalling on tasks that will be resolved later or by other means.
 
 competition with **existing tools** (Notion, Evernote, specialized trackers) is not envisaged: the application occupies a niche oriented toward binding to place and repeated work cycles, which the aforementioned tools do not fully offer.
 
@@ -40,7 +43,10 @@ tests live under `test/`; `flutter analyze` and `flutter test` are run locally, 
 
 ---
 
-полирутина,— приложение для ведения «бортового журнала», исполненное на Flutter (фреймворк кроссплатформенной разработки) и приспособленное к работе в Android, Windows, Linux, macOS, iOS и web.
+## полирутина
+[english version](#polyrutina)
+
+polyrutina,— приложение для ведения «бортового журнала», исполненное на Flutter (фреймворк кроссплатформенной разработки) и приспособленное к работе в Android, Windows, Linux, macOS, iOS и web.
 
 оно служит и для сбора заметок с планированием задач, и для согласования повторяемых последовательностей действий, именуемых **рутинами**, кои понимаются как упорядоченные совокупности этапов, каждый из которых может быть замерен таймером и снабжён комментарием, контрольным списком, медиафайлами, точками геолокации и прикреплёнными документами.
 
@@ -50,7 +56,7 @@ tests live under `test/`; `flutter analyze` and `flutter test` are run locally, 
 
 распоряжается журналом единственный **журнальный слой** (`JournalLayer`): он выдаёт иным слоям потребное, а прямого доступа к журналу прочие слои не имеют. при рождении нового слоя журнальный модифицируется синхронно, чем удерживается целостность; позиция просмотра хранится отдельно и сбрасывается, ежели кэш слоя отвергнут, после чего слой проигрывает журнал с начала.
 
-**флаг синхронизации** записывается при получении от сервера и по существу является подписью хранителя, сервера ли, или иного артельщика; он же разрешает борту освобождать место, отчего локальное уплотнение возможно в любом объёме, ибо всё восстановимо из артельного журнала. локальное сжатие исполняется удалением уже проигранного всеми слоями с последующим возвратом места; артельный журнал хранит всё, и опции сжатия в нём не существует, а сжатие, доступное хранителю, сохраняет конечные состояния и применяется по его усмотрению, например лишь к записям минувшего года.
+**флаг синхронизации** записывается при получении от сервера и по существу является подписью хранителя, сервера ли, или иного артельщика; он же разрешает борту освобождать место, отчего локальное уплотнение возможно в любом объёме, ибо всё восстановимо из артельного журнала. локальное уплотнение исполняется удалением уже проигранного всеми слоями с последующим возвратом места; артельный журнал хранит всё, и опции уплотнения в нём не существует, а уплотнение, доступное хранителю, сохраняет конечные состояния и применяется по его усмотрению, например лишь к записям минувшего года.
 
 **опции рутин** все необязательны: от запуска приложения до запуска первого таймера задумано два клика, а имя рутины дозволено задать позже. избыточность, таким образом, не обременяет, ибо прогрессивно раскрывается.
 
@@ -60,7 +66,11 @@ tests live under `test/`; `flutter analyze` and `flutter test` are run locally, 
 
 в артельном обиходе мыслятся две роли: **хранитель**, он же создатель-хранитель ключа артели, распоряжающийся печатями мастеров, и **мастер**, действующий от его имени в правах, кои персонально или классово назначены. таймаут упразднён, действует прямая живая вертикаль, а хранитель может и упразднить необходимость подтверждения там, где решит. сервер выдаёт персональные ключи каждому артельщику, коими тот соединяется с артелью и журналом; запись подписывается ключом артели на сервере, тем же, коим борты включаются в артель. отзыв ключа означает остановку приёма, дальнейшее оставляется людям.
 
-**обмен** между бортами исполняется цельными архивами; крупные медиафайлы имеют уникальные имена и передаются раздельно, что на целостность журнала не влияет. при невозможности прочесть запись её глобальный идентификатор кладётся в отдельный журнал, локальный и серверный, с выгрузкой в одну сторону; отправляются лишь глобальный идентификатор записи и идентификатор устройства-артельщика, а пользователь уведомляется с возможностью просмотреть содержимое; для сего предложены обозначения СМП и DLO (dead letter office, стол мёртвых писем).
+**спорные записи и отзыв подписи.** конфликты записей не систематизируются автоматически: хранитель уведомляется о расхождении и решает случай вручную, ибо значимая часть обстоятельств имеет человеческую природу и плохо формализуется. отзыв подписи реализуется выставлением хранителем момента, после которого записи артельщика считаются невалидными; критерий прост, проверяем и не требует сложной инфраструктуры.
+
+**обмен** между бортами исполняется цельными архивами; крупные медиафайлы имеют уникальные имена и передаются раздельно, что на целостность журнала не влияет. при невозможности прочесть запись её глобальный идентификатор кладётся в отдельный журнал, локальный и серверный, с выгрузкой в одну сторону; отправляются лишь глобальный идентификатор записи и идентификатор устройства участника, а пользователь уведомляется с возможностью просмотреть содержимое; для сего предложены обозначения СМП (стол мёртвых писем) и DLO (dead letters office).
+
+**чтение и версионирование.** журнал читает единственный слой-читатель: он собирает конечные состояния и раздаёт их иным слоям по принадлежности, что снижает риск расхождений между потребителями. версионирование не требует отдельной надстройки: достаточно метки версии в конверте записи (обёртке с метаданными), поддержки старых форм в читателе и точечной миграции по мере необходимости. развитие следует девизу «решай проблемы по мере поступления и делай то, что делается»: локальные решения принимаются на месте, без преждевременных усложнений и без остановки на задачах, которые разрешатся позже или иными средствами.
 
 конкуренции с **существующими инструментами** (Notion, Evernote, специализированные трекеры) не предполагается: приложение занимает нишу, ориентированную на привязку к месту и повторяемые рабочие циклы, чего означенные инструменты в полной мере не предлагают.
 

@@ -1,6 +1,7 @@
 import 'package:polyrutina/shared/application/provider_read.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
@@ -9,7 +10,6 @@ import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
 class PultSpec {
   final String id;
   final IconData icon;
-  final IconData? confirmIcon;
   final String? label;
   final Color? labelBg;
   final String? centerText;
@@ -27,7 +27,6 @@ class PultSpec {
   const PultSpec({
     required this.id,
     required this.icon,
-    this.confirmIcon,
     this.label,
     this.labelBg,
     this.centerText,
@@ -163,6 +162,7 @@ class Pult extends ConsumerWidget {
     }
 
     if (spec.confirm && spec.onTap != null) {
+      HapticFeedback.lightImpact();
       state.setConfirming(spec.id);
       return;
     }
@@ -215,9 +215,6 @@ class Pult extends ConsumerWidget {
     final baseIconSize = selected ? side * 0.80 : side * 0.60;
 
     final hasCenter = spec.centerText != null;
-    final effectiveIcon = (confirming && spec.confirmIcon != null)
-        ? spec.confirmIcon!
-        : spec.icon;
 
     Widget core = Container(
       width: side,
@@ -244,7 +241,7 @@ class Pult extends ConsumerWidget {
                   ),
                 ),
               )
-            : Icon(effectiveIcon, color: iconColor, size: baseIconSize),
+            : Icon(spec.icon, color: iconColor, size: baseIconSize),
       ),
     );
 
