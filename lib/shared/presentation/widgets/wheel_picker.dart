@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 
+import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
@@ -234,6 +235,289 @@ class WheelValuePicker extends StatelessWidget {
       ),
     );
   }
+
+  static Future<DateTime?> showDateWheelPicker(
+    BuildContext context,
+    DateTime initial, {
+    bool withTime = true,
+  }) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final bort = container.read(operationalLayerProvider);
+    final i18n = container.read(i18nProvider)!;
+    final metrics = BortMetrics.of(context, compact: true);
+    final side = metrics.side;
+
+    DateTime viewing = DateTime(initial.year, initial.month, 1);
+
+    String two(int n) => n.toString().padLeft(2, '0');
+
+    final hasTime =
+        initial.hour != 0 || initial.minute != 0 || initial.second != 0;
+    var selectedDay = initial.day;
+    var selectedMonth = initial.month;
+    var selectedYear = initial.year;
+    var hour = hasTime ? initial.hour : kBortTechNoonHour;
+    var minute = hasTime ? initial.minute : kBortTechNoonMinute;
+    var second = hasTime ? initial.second : 0;
+
+    try {
+      final picked = await showDialog<DateTime>(
+        context: context,
+        barrierColor: Colors.transparent,
+        builder: (ctx) => StatefulBuilder(
+          builder: (context, setState) {
+            final firstWeekday = viewing.weekday;
+            final daysInMonth = DateTime(
+              viewing.year,
+              viewing.month + 1,
+              0,
+            ).day;
+
+            const int rows = 6;
+            const totalCells = rows * 7;
+
+            final grid = <Widget>[];
+            for (var i = 0; i < totalCells; i++) {
+              final dayNum = i - (firstWeekday - 1) + 1;
+              if (dayNum < 1 || dayNum > daysInMonth) {
+                grid.add(const SizedBox.shrink());
+                continue;
+              }
+              final isSelected =
+                  dayNum == selectedDay &&
+                  viewing.month == selectedMonth &&
+                  viewing.year == selectedYear;
+              grid.add(
+                GestureDetector(
+                  onTap: () => setState(() {
+                    selectedDay = dayNum;
+                    selectedMonth = viewing.month;
+                    selectedYear = viewing.year;
+                  }),
+                  child: Container(
+                    margin: EdgeInsets.all(metrics.unit(0.05)),
+                    alignment: Alignment.center,
+                    decoration: isSelected
+                        ? BoxDecoration(
+                            color: bort.bgsignal,
+                            borderRadius: BorderRadius.circular(
+                              metrics.unit(0.16),
+                            ),
+                          )
+                        : null,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$dayNum',
+                        style: TextStyle(
+                          color: isSelected ? bort.fgsignal : bort.fg,
+                          fontSize: metrics.textSize(BortTextRole.base),
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final gridW = metrics.unit(4.9);
+            final gridH = gridW / 7 * rows;
+
+            return DialogFrame(
+              onDismiss: () => Navigator.of(ctx).pop(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Pult(
+                        spec: PultSpec(
+                          id: 'date_prev',
+                          icon: Icons.chevron_left,
+                          onTap: () => setState(() {
+                            viewing = DateTime(
+                              viewing.year,
+                              viewing.month - 1,
+                              1,
+                            );
+                          }),
+                        ),
+                        fg: bort.fg,
+                        bg: bort.bg,
+                        signal: bort.fgsignal,
+                        overrideSize: side,
+                      ),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '${viewing.year}.${two(viewing.month)}',
+                            style: TextStyle(
+                              color: bort.fg,
+                              fontSize: metrics.textSize(BortTextRole.header),
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Pult(
+                        spec: PultSpec(
+                          id: 'date_next',
+                          icon: Icons.chevron_right,
+                          onTap: () => setState(() {
+                            viewing = DateTime(
+                              viewing.year,
+                              viewing.month + 1,
+                              1,
+                            );
+                          }),
+                        ),
+                        fg: bort.fg,
+                        bg: bort.bg,
+                        signal: bort.fgsignal,
+                        overrideSize: side,
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: metrics.unit(0.15)),
+                  Text(
+                    '(${i18n.t('month.${viewing.month}')})',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: bort.mid,
+                      fontSize: metrics.textSize(BortTextRole.caption),
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                  SizedBox(height: metrics.unit(0.35)),
+                  SizedBox(
+                    width: gridW,
+                    height: gridH,
+                    child: GridView.count(
+                      physics: const NeverScrollableScrollPhysics(),
+                      crossAxisCount: 7,
+                      childAspectRatio: 1,
+                      children: grid,
+                    ),
+                  ),
+                  if (withTime) ...[
+                    SizedBox(height: metrics.unit(0.5)),
+                    SizedBox(
+                      height: metrics.wheelPickerHeight,
+                      child: WheelValuePicker(
+                        columns: [
+                          WheelColumn(
+                            label: i18n.t('notice.hours'),
+                            separator: ':',
+                            value: hour,
+                            itemCount: 24,
+                            onChanged: (v) => setState(() => hour = v),
+                            formatter: two,
+                            textRole: BortTextRole.caption,
+                          ),
+                          WheelColumn(
+                            label: i18n.t('notice.minutes'),
+                            separator: ':',
+                            value: minute,
+                            itemCount: 60,
+                            onChanged: (v) => setState(() => minute = v),
+                            formatter: two,
+                            textRole: BortTextRole.caption,
+                          ),
+                          WheelColumn(
+                            label: i18n.t('notice.seconds'),
+                            separator: '',
+                            value: second,
+                            itemCount: 60,
+                            onChanged: (v) => setState(() => second = v),
+                            formatter: two,
+                            textRole: BortTextRole.caption,
+                          ),
+                        ],
+                        side: side,
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: metrics.unit(0.5)),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Pult(
+                        spec: PultSpec(
+                          id: 'date_reset',
+                          icon: Icons.replay,
+                          confirm: true,
+                          onTap: () {
+                            final today = DateTime.now();
+                            setState(() {
+                              selectedDay = today.day;
+                              selectedMonth = today.month;
+                              selectedYear = today.year;
+                              viewing = DateTime(today.year, today.month, 1);
+                              hour = today.hour;
+                              minute = today.minute;
+                              second = today.second;
+                            });
+                          },
+                        ),
+                        fg: bort.fg,
+                        bg: bort.bg,
+                        signal: bort.fgsignal,
+                        overrideSize: side,
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          LinkText(
+                            text: i18n.t('common.cancel'),
+                            fontSize: metrics.actionFontSize,
+                            padding: metrics.actionPadding,
+                            onTap: () => Navigator.of(ctx).pop(),
+                          ),
+                          SizedBox(width: metrics.actionGap),
+                          LinkText(
+                            text: i18n.t('common.ok'),
+                            fontSize: metrics.actionFontSize,
+                            padding: metrics.actionPadding,
+                            onTap: () => Navigator.of(ctx).pop(
+                              DateTime(
+                                selectedYear,
+                                selectedMonth,
+                                selectedDay
+                                    .clamp(
+                                      1,
+                                      DateTime(
+                                        selectedYear,
+                                        selectedMonth + 1,
+                                        0,
+                                      ).day,
+                                    )
+                                    .toInt(),
+                                hour,
+                                minute,
+                                second,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+      return picked;
+    } catch (_) {
+      return null;
+    }
+  }
 }
 
 class WheelColumn {
@@ -377,12 +661,15 @@ class _WheelColumnState extends State<_WheelColumn> {
                 if (!isSelected) {
                   return Container(
                     alignment: Alignment.center,
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: bort.fg,
-                        fontSize: linkSize,
-                        decoration: TextDecoration.none,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: bort.fg,
+                          fontSize: linkSize,
+                          decoration: TextDecoration.none,
+                        ),
                       ),
                     ),
                   );
@@ -398,13 +685,16 @@ class _WheelColumnState extends State<_WheelColumn> {
                         horizontal: linkSize * 0.3,
                         vertical: linkSize * 0.15,
                       ),
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          color: bort.bgsignal,
-                          fontSize: linkSize,
-                          height: 1.0,
-                          decoration: TextDecoration.none,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label,
+                          style: TextStyle(
+                            color: bort.bgsignal,
+                            fontSize: linkSize,
+                            height: 1.0,
+                            decoration: TextDecoration.none,
+                          ),
                         ),
                       ),
                     ),

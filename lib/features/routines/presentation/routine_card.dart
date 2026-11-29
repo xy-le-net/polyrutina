@@ -16,7 +16,6 @@ import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
-import 'package:polyrutina/shared/presentation/pickers/bort_date_picker.dart';
 import 'package:polyrutina/shared/presentation/widgets/wheel_picker.dart';
 import 'package:polyrutina/features/routines/presentation/routine_block_view.dart';
 
@@ -234,7 +233,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
         ? DateTime.fromMillisecondsSinceEpoch(r.scheduledAt! * 1000)
         : DateTime(now.year, now.month, now.day);
 
-    final picked = await showBortDatePicker(context, initial);
+    final picked = await WheelValuePicker.showDateWheelPicker(context, initial);
     if (picked == null) return;
 
     await routineLayer.setSchedule(
