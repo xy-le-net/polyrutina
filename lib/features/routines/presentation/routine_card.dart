@@ -223,7 +223,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     await routineLayer.setSchedule(journal, r.id, null);
   }
 
-  Future<void> _pickSchedule(Routine r) async {
+  Future<void> _pickSchedule(Routine r, {required String title}) async {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
 
@@ -233,7 +233,11 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
         ? DateTime.fromMillisecondsSinceEpoch(r.scheduledAt! * 1000)
         : DateTime(now.year, now.month, now.day);
 
-    final picked = await WheelValuePicker.showDateWheelPicker(context, initial);
+    final picked = await WheelValuePicker.showDateWheelPicker(
+      context,
+      initial,
+      title: title,
+    );
     if (picked == null) return;
 
     await routineLayer.setSchedule(
@@ -430,7 +434,9 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
         onToggleShowAll: () => setState(() => _showAllSlots = !_showAllSlots),
         parity: parity,
         scheduledActive: r.scheduledAt != null,
-        onPickDate: kind == 'note' ? () => _pickSchedule(r) : null,
+        onPickDate: kind == 'note'
+            ? () => _pickSchedule(r, title: i18n.t('routine.block.$kind'))
+            : null,
         onClearDate: kind == 'note' ? () => _clearSchedule(r) : null,
         // Show notice controls only for scheduled routines.
         onPickNotice: (kind == 'note' && r.scheduledAt != null)

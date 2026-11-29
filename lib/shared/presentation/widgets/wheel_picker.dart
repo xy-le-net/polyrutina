@@ -75,6 +75,7 @@ class WheelValuePicker extends StatelessWidget {
     final ceiling = showDays ? 86399999 : 86399;
     final cappedMax = maxSeconds.clamp(0, ceiling).toInt();
     final clampedSeconds = initialSeconds.clamp(0, cappedMax).toInt();
+
     var days = showDays ? clampedSeconds ~/ 86400 : 0;
     var hours = (clampedSeconds % 86400) ~/ 3600;
     var minutes = (clampedSeconds % 3600) ~/ 60;
@@ -86,15 +87,12 @@ class WheelValuePicker extends StatelessWidget {
       barrierColor: Colors.transparent,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) {
-          final bort = ProviderScope.containerOf(
-            context,
-            listen: false,
-          ).read(operationalLayerProvider);
           int currentTotal() =>
               (days * 86400 + hours * 3600 + minutes * 60 + seconds).clamp(
                 0,
                 cappedMax,
               );
+
           final columns = <WheelColumn>[
             if (showDays)
               WheelColumn(
@@ -129,107 +127,31 @@ class WheelValuePicker extends StatelessWidget {
               formatter: (value) => value.toString().padLeft(2, '0'),
             ),
           ];
-          return Focus(
-            autofocus: true,
-            child: CallbackShortcuts(
-              bindings: {
-                const SingleActivator(LogicalKeyboardKey.escape): () =>
-                    Navigator.of(dialogContext).pop(),
-                const SingleActivator(LogicalKeyboardKey.enter): () =>
-                    Navigator.of(dialogContext).pop(currentTotal()),
-                const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
-                    Navigator.of(dialogContext).pop(currentTotal()),
-              },
-              child: DialogFrame(
-                onDismiss: () => Navigator.of(dialogContext).pop(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null)
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: bort.fg,
-                          fontSize: BortMetrics.of(
-                            context,
-                            compact: true,
-                          ).textSize(BortTextRole.base),
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    if (title != null) SizedBox(height: side * 0.35),
-                    SizedBox(
-                      width: side * (columns.length * 1.2 + 0.4),
-                      height: side * BortMetrics.wheelHeightFactor,
-                      child: WheelValuePicker(columns: columns, side: side),
-                    ),
-                    SizedBox(height: side * 0.3),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Pult(
-                          spec: PultSpec(
-                            id: 'wheel_reset',
-                            icon: Icons.replay,
-                            confirm: true,
-                            onTap: () => setState(() {
-                              days = 0;
-                              hours = 0;
-                              minutes = 0;
-                              seconds = 0;
-                            }),
-                          ),
-                          fg: bort.fg,
-                          bg: bort.bg,
-                          signal: bort.fgsignal,
-                          overrideSize: side,
-                        ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            LinkText(
-                              text: i18n.t('common.cancel'),
-                              fontSize: BortMetrics.of(
-                                context,
-                                compact: true,
-                              ).actionFontSize,
-                              padding: BortMetrics.of(
-                                context,
-                                compact: true,
-                              ).actionPadding,
-                              onTap: () => Navigator.of(dialogContext).pop(),
-                            ),
-                            SizedBox(
-                              width: BortMetrics.of(
-                                context,
-                                compact: true,
-                              ).actionGap,
-                            ),
-                            LinkText(
-                              text: i18n.t('common.ok'),
-                              fontSize: BortMetrics.of(
-                                context,
-                                compact: true,
-                              ).actionFontSize,
-                              padding: BortMetrics.of(
-                                context,
-                                compact: true,
-                              ).actionPadding,
-                              onTap: () => Navigator.of(
-                                dialogContext,
-                              ).pop(currentTotal()),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+
+          return _WheelPickerDialog(
+            title: title,
+            side: side,
+            content: SizedBox(
+              width: side * (columns.length * 1.2 + 0.4),
+              height: side * BortMetrics.wheelHeightFactor,
+              child: WheelValuePicker(columns: columns, side: side),
             ),
+            onReset: () => setState(() {
+              days = 0;
+              hours = 0;
+              minutes = 0;
+              seconds = 0;
+            }),
+            onConfirm: () => Navigator.of(dialogContext).pop(currentTotal()),
+            onCancel: () => Navigator.of(dialogContext).pop(),
+            shortcuts: {
+              const SingleActivator(LogicalKeyboardKey.escape): () =>
+                  Navigator.of(dialogContext).pop(),
+              const SingleActivator(LogicalKeyboardKey.enter): () =>
+                  Navigator.of(dialogContext).pop(currentTotal()),
+              const SingleActivator(LogicalKeyboardKey.numpadEnter): () =>
+                  Navigator.of(dialogContext).pop(currentTotal()),
+            },
           );
         },
       ),
@@ -240,9 +162,9 @@ class WheelValuePicker extends StatelessWidget {
     BuildContext context,
     DateTime initial, {
     bool withTime = true,
+    String? title,
   }) async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final bort = container.read(operationalLayerProvider);
     final i18n = container.read(i18nProvider)!;
     final metrics = BortMetrics.of(context, compact: true);
     final side = metrics.side;
@@ -299,7 +221,9 @@ class WheelValuePicker extends StatelessWidget {
                     alignment: Alignment.center,
                     decoration: isSelected
                         ? BoxDecoration(
-                            color: bort.bgsignal,
+                            color: container
+                                .read(operationalLayerProvider)
+                                .bgsignal,
                             borderRadius: BorderRadius.circular(
                               metrics.unit(0.16),
                             ),
@@ -310,7 +234,11 @@ class WheelValuePicker extends StatelessWidget {
                       child: Text(
                         '$dayNum',
                         style: TextStyle(
-                          color: isSelected ? bort.fgsignal : bort.fg,
+                          color: isSelected
+                              ? container
+                                    .read(operationalLayerProvider)
+                                    .fgsignal
+                              : container.read(operationalLayerProvider).fg,
                           fontSize: metrics.textSize(BortTextRole.base),
                           height: 1,
                         ),
@@ -324,9 +252,40 @@ class WheelValuePicker extends StatelessWidget {
             final gridW = metrics.unit(4.9);
             final gridH = gridW / 7 * rows;
 
-            return DialogFrame(
-              onDismiss: () => Navigator.of(ctx).pop(),
-              child: Column(
+            final timeColumns = <WheelColumn>[
+              WheelColumn(
+                label: i18n.t('notice.hours'),
+                separator: ':',
+                value: hour,
+                itemCount: 24,
+                onChanged: (v) => setState(() => hour = v),
+                formatter: two,
+                textRole: BortTextRole.caption,
+              ),
+              WheelColumn(
+                label: i18n.t('notice.minutes'),
+                separator: ':',
+                value: minute,
+                itemCount: 60,
+                onChanged: (v) => setState(() => minute = v),
+                formatter: two,
+                textRole: BortTextRole.caption,
+              ),
+              WheelColumn(
+                label: i18n.t('notice.seconds'),
+                separator: '',
+                value: second,
+                itemCount: 60,
+                onChanged: (v) => setState(() => second = v),
+                formatter: two,
+                textRole: BortTextRole.caption,
+              ),
+            ];
+
+            return _WheelPickerDialog(
+              title: title,
+              side: side,
+              content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Row(
@@ -344,22 +303,51 @@ class WheelValuePicker extends StatelessWidget {
                             );
                           }),
                         ),
-                        fg: bort.fg,
-                        bg: bort.bg,
-                        signal: bort.fgsignal,
+                        fg: container.read(operationalLayerProvider).fg,
+                        bg: container.read(operationalLayerProvider).bg,
+                        signal: container
+                            .read(operationalLayerProvider)
+                            .fgsignal,
                         overrideSize: side,
                       ),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${viewing.year}.${two(viewing.month)}',
-                            style: TextStyle(
-                              color: bort.fg,
-                              fontSize: metrics.textSize(BortTextRole.header),
-                              decoration: TextDecoration.none,
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${viewing.year}.${two(viewing.month)}',
+                                style: TextStyle(
+                                  color: container
+                                      .read(operationalLayerProvider)
+                                      .fg,
+                                  fontSize: metrics.textSize(
+                                    BortTextRole.header,
+                                  ),
+                                  height: 1.0,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
                             ),
-                          ),
+                            SizedBox(height: metrics.unit(0.05)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '(${i18n.t('month.${viewing.month}')})',
+                                style: TextStyle(
+                                  color: container
+                                      .read(operationalLayerProvider)
+                                      .mid,
+                                  fontSize: metrics.textSize(
+                                    BortTextRole.caption,
+                                  ),
+                                  height: 1.0,
+                                  decoration: TextDecoration.none,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       Pult(
@@ -374,141 +362,85 @@ class WheelValuePicker extends StatelessWidget {
                             );
                           }),
                         ),
-                        fg: bort.fg,
-                        bg: bort.bg,
-                        signal: bort.fgsignal,
+                        fg: container.read(operationalLayerProvider).fg,
+                        bg: container.read(operationalLayerProvider).bg,
+                        signal: container
+                            .read(operationalLayerProvider)
+                            .fgsignal,
                         overrideSize: side,
                       ),
                     ],
                   ),
-                  SizedBox(height: metrics.unit(0.15)),
-                  Text(
-                    '(${i18n.t('month.${viewing.month}')})',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: bort.mid,
-                      fontSize: metrics.textSize(BortTextRole.caption),
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
                   SizedBox(height: metrics.unit(0.35)),
-                  SizedBox(
-                    width: gridW,
-                    height: gridH,
-                    child: GridView.count(
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisCount: 7,
-                      childAspectRatio: 1,
-                      children: grid,
+                  GestureDetector(
+                    onHorizontalDragEnd: (details) {
+                      if (details.primaryVelocity == null) return;
+                      if (details.primaryVelocity! > 200) {
+                        setState(() {
+                          viewing = DateTime(
+                            viewing.year,
+                            viewing.month - 1,
+                            1,
+                          );
+                        });
+                      } else if (details.primaryVelocity! < -200) {
+                        setState(() {
+                          viewing = DateTime(
+                            viewing.year,
+                            viewing.month + 1,
+                            1,
+                          );
+                        });
+                      }
+                    },
+                    child: SizedBox(
+                      width: gridW,
+                      height: gridH,
+                      child: GridView.count(
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 7,
+                        childAspectRatio: 1,
+                        children: grid,
+                      ),
                     ),
                   ),
                   if (withTime) ...[
                     SizedBox(height: metrics.unit(0.5)),
                     SizedBox(
                       height: metrics.wheelPickerHeight,
-                      child: WheelValuePicker(
-                        columns: [
-                          WheelColumn(
-                            label: i18n.t('notice.hours'),
-                            separator: ':',
-                            value: hour,
-                            itemCount: 24,
-                            onChanged: (v) => setState(() => hour = v),
-                            formatter: two,
-                            textRole: BortTextRole.caption,
-                          ),
-                          WheelColumn(
-                            label: i18n.t('notice.minutes'),
-                            separator: ':',
-                            value: minute,
-                            itemCount: 60,
-                            onChanged: (v) => setState(() => minute = v),
-                            formatter: two,
-                            textRole: BortTextRole.caption,
-                          ),
-                          WheelColumn(
-                            label: i18n.t('notice.seconds'),
-                            separator: '',
-                            value: second,
-                            itemCount: 60,
-                            onChanged: (v) => setState(() => second = v),
-                            formatter: two,
-                            textRole: BortTextRole.caption,
-                          ),
-                        ],
-                        side: side,
-                      ),
+                      child: WheelValuePicker(columns: timeColumns, side: side),
                     ),
                   ],
-                  SizedBox(height: metrics.unit(0.5)),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Pult(
-                        spec: PultSpec(
-                          id: 'date_reset',
-                          icon: Icons.replay,
-                          confirm: true,
-                          onTap: () {
-                            final today = DateTime.now();
-                            setState(() {
-                              selectedDay = today.day;
-                              selectedMonth = today.month;
-                              selectedYear = today.year;
-                              viewing = DateTime(today.year, today.month, 1);
-                              hour = today.hour;
-                              minute = today.minute;
-                              second = today.second;
-                            });
-                          },
-                        ),
-                        fg: bort.fg,
-                        bg: bort.bg,
-                        signal: bort.fgsignal,
-                        overrideSize: side,
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          LinkText(
-                            text: i18n.t('common.cancel'),
-                            fontSize: metrics.actionFontSize,
-                            padding: metrics.actionPadding,
-                            onTap: () => Navigator.of(ctx).pop(),
-                          ),
-                          SizedBox(width: metrics.actionGap),
-                          LinkText(
-                            text: i18n.t('common.ok'),
-                            fontSize: metrics.actionFontSize,
-                            padding: metrics.actionPadding,
-                            onTap: () => Navigator.of(ctx).pop(
-                              DateTime(
-                                selectedYear,
-                                selectedMonth,
-                                selectedDay
-                                    .clamp(
-                                      1,
-                                      DateTime(
-                                        selectedYear,
-                                        selectedMonth + 1,
-                                        0,
-                                      ).day,
-                                    )
-                                    .toInt(),
-                                hour,
-                                minute,
-                                second,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
                 ],
               ),
+              onReset: () {
+                final today = DateTime.now();
+                setState(() {
+                  selectedDay = today.day;
+                  selectedMonth = today.month;
+                  selectedYear = today.year;
+                  viewing = DateTime(today.year, today.month, 1);
+                  hour = today.hour;
+                  minute = today.minute;
+                  second = today.second;
+                });
+              },
+              onConfirm: () => Navigator.of(ctx).pop(
+                DateTime(
+                  selectedYear,
+                  selectedMonth,
+                  selectedDay
+                      .clamp(
+                        1,
+                        DateTime(selectedYear, selectedMonth + 1, 0).day,
+                      )
+                      .toInt(),
+                  hour,
+                  minute,
+                  second,
+                ),
+              ),
+              onCancel: () => Navigator.of(ctx).pop(),
             );
           },
         ),
@@ -517,6 +449,110 @@ class WheelValuePicker extends StatelessWidget {
     } catch (_) {
       return null;
     }
+  }
+}
+
+class _WheelPickerDialog extends StatelessWidget {
+  final String? title;
+  final double side;
+  final Widget content;
+  final VoidCallback onReset;
+  final VoidCallback onConfirm;
+  final VoidCallback onCancel;
+  final Map<ShortcutActivator, VoidCallback>? shortcuts;
+
+  const _WheelPickerDialog({
+    required this.side,
+    required this.content,
+    required this.onReset,
+    required this.onConfirm,
+    required this.onCancel,
+    this.title,
+    this.shortcuts,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bort = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(operationalLayerProvider);
+    final metrics = BortMetrics.of(context, compact: true);
+
+    Widget child = DialogFrame(
+      onDismiss: onCancel,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (title != null) ...[
+            Text(
+              title!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: bort.fg,
+                fontSize: metrics.textSize(BortTextRole.base),
+                decoration: TextDecoration.none,
+              ),
+            ),
+            SizedBox(height: side * 0.35),
+          ],
+          content,
+          SizedBox(height: side * 0.3),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Pult(
+                spec: PultSpec(
+                  id: 'wheel_reset',
+                  icon: Icons.replay,
+                  confirm: true,
+                  onTap: onReset,
+                ),
+                fg: bort.fg,
+                bg: bort.bg,
+                signal: bort.fgsignal,
+                overrideSize: side,
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  LinkText(
+                    text: ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    ).read(i18nProvider)!.t('common.cancel'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
+                    onTap: onCancel,
+                  ),
+                  SizedBox(width: metrics.actionGap),
+                  LinkText(
+                    text: ProviderScope.containerOf(
+                      context,
+                      listen: false,
+                    ).read(i18nProvider)!.t('common.ok'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
+                    onTap: onConfirm,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (shortcuts != null) {
+      child = Focus(
+        autofocus: true,
+        child: CallbackShortcuts(bindings: shortcuts!, child: child),
+      );
+    }
+
+    return child;
   }
 }
 
