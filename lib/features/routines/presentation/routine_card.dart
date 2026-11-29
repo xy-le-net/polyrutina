@@ -374,6 +374,8 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     final i18n = ref.read(i18nProvider)!;
     final routineLayer = ref.read(routineLayerProvider);
     final side = PultScope.of(context).smallSide;
+    final metrics = BortMetrics.of(context);
+    final nameIdleFontSize = metrics.textSize(BortTextRole.caption) * 0.85;
 
     final r = routineLayer.findRoutine(widget.routineId);
     if (r == null) {
@@ -481,6 +483,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                       ? i18n.t('media.orphan')
                       : i18n.t('routine.no_name'),
                   idleTextRole: BortTextRole.caption,
+                  fontSize: nameIdleFontSize,
                   onCommit: (v) => routineLayer.renameRoutine(
                     readProvider(context, journalLayerProvider),
                     r.id,

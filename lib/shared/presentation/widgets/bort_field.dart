@@ -76,6 +76,7 @@ class BortField extends StatefulWidget {
   final bool showBorder;
   final bool autofocus;
   final BortTextRole? idleTextRole;
+  final double? fontSize;
 
   const BortField({
     super.key,
@@ -89,6 +90,7 @@ class BortField extends StatefulWidget {
     this.showBorder = true,
     this.autofocus = false,
     this.idleTextRole,
+    this.fontSize,
   });
 
   @override
@@ -159,11 +161,13 @@ class _BortFieldState extends State<BortField> {
   Widget build(BuildContext context) {
     final metrics = BortMetrics.of(context);
     final bort = metrics.bort;
-    final fontSize = metrics.textSize(
-      widget.readOnly || !_focus.hasFocus
-          ? widget.idleTextRole ?? BortTextRole.base
-          : BortTextRole.edit,
-    );
+    final fontSize =
+        widget.fontSize ??
+        metrics.textSize(
+          widget.readOnly || !_focus.hasFocus
+              ? widget.idleTextRole ?? BortTextRole.base
+              : BortTextRole.edit,
+        );
     return TextField(
       controller: _ctrl,
       focusNode: _focus,
