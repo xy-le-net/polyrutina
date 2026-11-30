@@ -21,6 +21,8 @@ class PultSpec {
   final VoidCallback? onLongPress;
   final bool stayOpen;
   final bool compactLabel;
+  // Show the label plate even when global button labels are off.
+  final bool alwaysLabel;
   final Listenable? rebuildOn;
   final double indent;
 
@@ -38,6 +40,7 @@ class PultSpec {
     this.onLongPress,
     this.stayOpen = false,
     this.compactLabel = false,
+    this.alwaysLabel = false,
     this.rebuildOn,
     this.indent = 0,
   });
@@ -301,7 +304,8 @@ class Pult extends ConsumerWidget {
     Widget content;
     final screenW = MediaQuery.of(context).size.width;
     final maxLabelW = screenW - side - 32;
-    final hasLabel = spec.label != null && bort.labelsButtons;
+    final hasLabel =
+        spec.label != null && (bort.labelsButtons || spec.alwaysLabel);
 
     if (!hasLabel || maxLabelW < side * 1.5) {
       content = scaledCore;

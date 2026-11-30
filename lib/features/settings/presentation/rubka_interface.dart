@@ -86,6 +86,7 @@ class RubkaInterface extends ConsumerWidget {
     ).read(i18nProvider)!;
 
     const langs = <(String, String)>[('ru', 'lang.ru'), ('en', 'lang.en')];
+    const shortNames = {'ru': 'РУ', 'en': 'EN'};
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -104,7 +105,9 @@ class RubkaInterface extends ConsumerWidget {
                 spec: PultSpec(
                   id: 'lang',
                   icon: Icons.language,
-                  centerText: i18n.t('lang.${bort.lang}'),
+                  centerText: shortNames[bort.lang],
+                  label: i18n.t('lang.${bort.lang}'),
+                  alwaysLabel: true,
                   subsBuilder: () {
                     final out = <PultSpec>[];
                     for (final l in langs) {
@@ -113,7 +116,9 @@ class RubkaInterface extends ConsumerWidget {
                         PultSpec(
                           id: 'lang_${l.$1}',
                           icon: Icons.language,
-                          centerText: i18n.t(l.$2),
+                          centerText: shortNames[l.$1],
+                          label: i18n.t(l.$2),
+                          alwaysLabel: true,
                           onTap: () => onSet('lang', l.$1),
                         ),
                       );

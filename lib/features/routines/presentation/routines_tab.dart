@@ -191,6 +191,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             ? (rootIcon ?? Icons.layers)
             : (childIcon ?? Icons.subdirectory_arrow_right),
         label: node.name.isEmpty ? '—' : node.name,
+        alwaysLabel: true,
         selected: selectedIds?.contains(node.id) ?? false,
         indent: depth * 20.0,
         onTap: () => onTap(node),
@@ -697,6 +698,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             id: 'switch_${f.id}',
             icon: Icons.layers,
             label: f.id == fieldLayer.rootId ? i18n.t('field.root') : f.name,
+            alwaysLabel: true,
             selected: f.id == currentId,
             onTap: () => fieldLayer.setActiveField(f.id),
           ),
