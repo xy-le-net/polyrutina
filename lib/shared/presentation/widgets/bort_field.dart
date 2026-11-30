@@ -38,7 +38,7 @@ InputDecoration bortInputDecoration(
         hintStyle ??
         TextStyle(
           color: metrics.bort.mid,
-          fontSize: fontSize ?? metrics.baseFontSize,
+          fontSize: metrics.textSize(BortTextRole.caption),
         ),
     border: inputBorder,
     enabledBorder: inputBorder,

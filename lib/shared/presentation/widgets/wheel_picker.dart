@@ -63,7 +63,7 @@ class WheelValuePicker extends StatelessWidget {
   static Future<int?> showDurationWheelPicker(
     BuildContext context, {
     required int initialSeconds,
-    int maxSeconds = 86399,
+    int? maxSeconds,
     bool showDays = false,
     String? title,
   }) {
@@ -73,7 +73,8 @@ class WheelValuePicker extends StatelessWidget {
       listen: false,
     ).read(i18nProvider)!;
     final ceiling = showDays ? 86399999 : 86399;
-    final cappedMax = maxSeconds.clamp(0, ceiling).toInt();
+    final requested = maxSeconds ?? ceiling;
+    final cappedMax = requested.clamp(0, ceiling).toInt();
     final clampedSeconds = initialSeconds.clamp(0, cappedMax).toInt();
 
     var days = showDays ? clampedSeconds ~/ 86400 : 0;
@@ -502,7 +503,7 @@ class _WheelPickerDialog extends StatelessWidget {
               title!,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: bort.fg,
+                color: bort.fgsignal,
                 fontSize: metrics.textSize(BortTextRole.base),
                 decoration: TextDecoration.none,
               ),

@@ -26,9 +26,13 @@ class _ShiftRowState extends ConsumerState<ShiftRow> {
   static const int _fieldId = 0;
 
   Future<void> _editShift(int seconds) async {
+    final i18n = readProvider(context, i18nProvider)!;
     final edited = await WheelValuePicker.showDurationWheelPicker(
       context,
       initialSeconds: seconds,
+      maxSeconds: 86399,
+      showDays: false,
+      title: i18n.t('bort.shift'),
     );
     if (edited == null || !mounted) return;
     final bort = ref.read(operationalLayerProvider);

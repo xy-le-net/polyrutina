@@ -1268,7 +1268,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                                 color: signal,
                                 fontSize: BortMetrics.of(
                                   context,
-                                ).textSize(BortTextRole.caption),
+                                ).textSize(BortTextRole.header),
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1365,7 +1365,7 @@ class _FieldPlate extends ConsumerWidget {
                   color: bort.fg,
                   fontSize: BortMetrics.of(
                     context,
-                  ).textSize(BortTextRole.caption),
+                  ).textSize(BortTextRole.header),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

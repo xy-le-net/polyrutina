@@ -191,9 +191,12 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     final initialSeconds = b.secondsNowAt(
       DateTime.now().millisecondsSinceEpoch ~/ 1000,
     );
+    final i18n = readProvider(context, i18nProvider)!;
     final edited = await WheelValuePicker.showDurationWheelPicker(
       context,
       initialSeconds: initialSeconds,
+      showDays: true,
+      title: i18n.t('routine.block.$kind'),
     );
     if (edited == null || !mounted || edited == initialSeconds) return;
     await routineLayer.setBlockTime(journal, r.id, kind, edited);
@@ -257,7 +260,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     final total = await WheelValuePicker.showDurationWheelPicker(
       context,
       initialSeconds: r.noticeSet ? r.noticeBeforeSec : 0,
-      maxSeconds: 86399999,
       showDays: true,
       title: i18n.t('routine.notice_title'),
     );
@@ -473,14 +475,14 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                 alignment: Alignment.centerLeft,
                 child: BortField(
                   initial: r.name,
-                  fg: bort.fg,
+                  fg: bort.fgsignal,
                   readOnly: false,
                   showBorder: false,
                   autofocus: widget.autofocusName,
                   hint: r.fieldParents.isEmpty
                       ? i18n.t('media.orphan')
                       : i18n.t('routine.no_name'),
-                  idleTextRole: BortTextRole.caption,
+                  idleTextRole: BortTextRole.header,
                   onCommit: (v) => routineLayer.renameRoutine(
                     readProvider(context, journalLayerProvider),
                     r.id,
