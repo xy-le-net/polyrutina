@@ -26,7 +26,7 @@ class JournalFlag {
   static const int important = 1 << 2;
   static const int disputable = 1 << 3;
   static const int complexOp = 1 << 4;
-  static const int local = 1 << 5;
+  static const int busted = 1 << 5;
   static const int synced = 1 << 6;
   static const int correction = 1 << 7;
 
@@ -38,7 +38,7 @@ class JournalFlag {
     important,
     disputable,
     complexOp,
-    local,
+    busted,
     synced,
     correction,
   ];
