@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 Future<void> showNotice(
   BuildContext context, {
@@ -36,10 +37,13 @@ Future<void> showNotice(
               ),
             ],
             SizedBox(height: metrics.unit(metrics.bort.kFramePad * 0.8)),
-            DialogActions(
-              actions: [
-                DialogAction(
-                  label: i18n.t('common.ok'),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                LinkText(
+                  text: i18n.t('common.ok'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
                   onTap: () => Navigator.of(ctx).pop(),
                 ),
               ],

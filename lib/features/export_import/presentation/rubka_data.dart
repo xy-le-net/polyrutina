@@ -176,10 +176,13 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                       ),
               ),
               SizedBox(height: metrics.unit(0.4)),
-              DialogActions(
-                actions: [
-                  DialogAction(
-                    label: i18n.t('common.cancel'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  LinkText(
+                    text: i18n.t('common.cancel'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
                     onTap: () => Navigator.of(ctx).pop(),
                   ),
                 ],

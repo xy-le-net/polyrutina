@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 Future<bool> showConfirm(
   BuildContext context, {
@@ -34,14 +35,19 @@ Future<bool> showConfirm(
               ),
             ],
             SizedBox(height: metrics.unit(metrics.bort.kFramePad * 0.8)),
-            DialogActions(
-              actions: [
-                DialogAction(
-                  label: cancelLabel,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                LinkText(
+                  text: cancelLabel,
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
                   onTap: () => Navigator.of(ctx).pop(false),
                 ),
-                DialogAction(
-                  label: confirmLabel,
+                LinkText(
+                  text: confirmLabel,
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
                   onTap: () => Navigator.of(ctx).pop(true),
                 ),
               ],

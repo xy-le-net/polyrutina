@@ -13,9 +13,9 @@ import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
-import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/widgets/wheel_picker.dart';
 import 'package:polyrutina/features/routines/presentation/routine_block_view.dart';
 
@@ -374,8 +374,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     final i18n = ref.read(i18nProvider)!;
     final routineLayer = ref.read(routineLayerProvider);
     final side = PultScope.of(context).smallSide;
-    final metrics = BortMetrics.of(context);
-    final nameIdleFontSize = metrics.textSize(BortTextRole.caption) * 0.85;
 
     final r = routineLayer.findRoutine(widget.routineId);
     if (r == null) {
@@ -483,7 +481,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                       ? i18n.t('media.orphan')
                       : i18n.t('routine.no_name'),
                   idleTextRole: BortTextRole.caption,
-                  fontSize: nameIdleFontSize,
                   onCommit: (v) => routineLayer.renameRoutine(
                     readProvider(context, journalLayerProvider),
                     r.id,

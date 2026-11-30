@@ -19,6 +19,7 @@ import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/features/routines/presentation/routine_plate.dart';
 import 'package:polyrutina/features/settings/presentation/shift_row.dart';
 
@@ -557,13 +558,21 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 onSubmitted: confirm,
               ),
               SizedBox(height: metrics.unit(0.5)),
-              DialogActions(
-                actions: [
-                  DialogAction(
-                    label: i18n.t('common.cancel'),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  LinkText(
+                    text: i18n.t('common.cancel'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
                     onTap: () => Navigator.of(ctx).pop(),
                   ),
-                  DialogAction(label: i18n.t('common.ok'), onTap: confirm),
+                  LinkText(
+                    text: i18n.t('common.ok'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
+                    onTap: confirm,
+                  ),
                 ],
               ),
             ],

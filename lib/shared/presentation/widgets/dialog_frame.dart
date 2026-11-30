@@ -3,14 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
-import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
-
-class DialogAction {
-  final String label;
-  final VoidCallback? onTap;
-
-  const DialogAction({required this.label, required this.onTap});
-}
 
 class DialogTitle extends StatelessWidget {
   final String text;
@@ -29,31 +21,6 @@ class DialogTitle extends StatelessWidget {
       text,
       textAlign: textAlign,
       style: TextStyle(color: metrics.bort.fg, fontSize: metrics.titleFontSize),
-    );
-  }
-}
-
-class DialogActions extends StatelessWidget {
-  final List<DialogAction> actions;
-
-  const DialogActions({super.key, required this.actions});
-
-  @override
-  Widget build(BuildContext context) {
-    final metrics = BortMetrics.of(context, compact: true);
-    return Wrap(
-      alignment: WrapAlignment.end,
-      spacing: metrics.actionGap,
-      runSpacing: metrics.unit(0.2),
-      children: [
-        for (final action in actions)
-          LinkText(
-            text: action.label,
-            fontSize: metrics.actionFontSize,
-            padding: metrics.actionPadding,
-            onTap: action.onTap,
-          ),
-      ],
     );
   }
 }
@@ -121,22 +88,24 @@ class _DialogFrameState extends State<DialogFrame> {
             child: Center(
               child: GestureDetector(
                 onTap: () {},
-                child: Container(
-                  margin: EdgeInsets.symmetric(horizontal: hMargin),
-                  constraints: BoxConstraints(
-                    maxWidth: widget.maxWidth ?? double.infinity,
-                    maxHeight: frameMaxHeight,
+                child: IntrinsicWidth(
+                  child: Container(
+                    margin: EdgeInsets.symmetric(horizontal: hMargin),
+                    constraints: BoxConstraints(
+                      maxWidth: widget.maxWidth ?? double.infinity,
+                      maxHeight: frameMaxHeight,
+                    ),
+                    decoration: BoxDecoration(
+                      color: bort.bg,
+                      border: Border.all(color: bort.fgsignal, width: strokeW),
+                      borderRadius: BorderRadius.circular(radius),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    padding: EdgeInsets.all(pad),
+                    child: widget.scrollable
+                        ? SingleChildScrollView(child: widget.child)
+                        : widget.child,
                   ),
-                  decoration: BoxDecoration(
-                    color: bort.bg,
-                    border: Border.all(color: bort.fgsignal, width: strokeW),
-                    borderRadius: BorderRadius.circular(radius),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  padding: EdgeInsets.all(pad),
-                  child: widget.scrollable
-                      ? SingleChildScrollView(child: widget.child)
-                      : widget.child,
                 ),
               ),
             ),

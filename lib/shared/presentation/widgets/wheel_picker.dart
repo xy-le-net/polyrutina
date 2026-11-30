@@ -217,13 +217,16 @@ class WheelValuePicker extends StatelessWidget {
                     selectedYear = viewing.year;
                   }),
                   child: Container(
-                    margin: EdgeInsets.all(metrics.unit(0.05)),
+                    margin: EdgeInsets.symmetric(
+                      horizontal: metrics.unit(0.10),
+                      vertical: metrics.unit(0.025),
+                    ),
                     alignment: Alignment.center,
                     decoration: isSelected
                         ? BoxDecoration(
                             color: container
                                 .read(operationalLayerProvider)
-                                .bgsignal,
+                                .fgsignal,
                             borderRadius: BorderRadius.circular(
                               metrics.unit(0.16),
                             ),
@@ -237,7 +240,7 @@ class WheelValuePicker extends StatelessWidget {
                           color: isSelected
                               ? container
                                     .read(operationalLayerProvider)
-                                    .fgsignal
+                                    .bgsignal
                               : container.read(operationalLayerProvider).fg,
                           fontSize: metrics.textSize(BortTextRole.base),
                           height: 1,
@@ -375,6 +378,9 @@ class WheelValuePicker extends StatelessWidget {
                   GestureDetector(
                     onHorizontalDragEnd: (details) {
                       if (details.primaryVelocity == null) return;
+                      // Жёсткий порог срабатывания оставляем, но
+                      // масштаб перелистывания делаем плавным через
+                      // AnimatedSwitcher ниже.
                       if (details.primaryVelocity! > 200) {
                         setState(() {
                           viewing = DateTime(
@@ -393,14 +399,21 @@ class WheelValuePicker extends StatelessWidget {
                         });
                       }
                     },
-                    child: SizedBox(
-                      width: gridW,
-                      height: gridH,
-                      child: GridView.count(
-                        physics: const NeverScrollableScrollPhysics(),
-                        crossAxisCount: 7,
-                        childAspectRatio: 1,
-                        children: grid,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      transitionBuilder: (child, animation) {
+                        return FadeTransition(opacity: animation, child: child);
+                      },
+                      child: SizedBox(
+                        key: ValueKey('${viewing.year}-${viewing.month}'),
+                        width: gridW,
+                        height: gridH,
+                        child: GridView.count(
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisCount: 7,
+                          childAspectRatio: 1,
+                          children: grid,
+                        ),
                       ),
                     ),
                   ),
@@ -527,7 +540,6 @@ class _WheelPickerDialog extends StatelessWidget {
                     padding: metrics.actionPadding,
                     onTap: onCancel,
                   ),
-                  SizedBox(width: metrics.actionGap),
                   LinkText(
                     text: ProviderScope.containerOf(
                       context,
@@ -713,7 +725,7 @@ class _WheelColumnState extends State<_WheelColumn> {
                 return Center(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: bort.fgsignal,
+                      color: bort.fg,
                       borderRadius: BorderRadius.circular(linkSize * 0.22),
                     ),
                     child: Padding(
@@ -726,7 +738,7 @@ class _WheelColumnState extends State<_WheelColumn> {
                         child: Text(
                           label,
                           style: TextStyle(
-                            color: bort.bgsignal,
+                            color: bort.bg,
                             fontSize: linkSize,
                             height: 1.0,
                             decoration: TextDecoration.none,

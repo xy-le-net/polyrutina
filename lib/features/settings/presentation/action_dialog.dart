@@ -11,6 +11,7 @@ import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/widgets/notice_dialog.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 class _SeriesUi {
   final String labelKey;
@@ -189,50 +190,62 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
 
     return DialogFrame(
       onDismiss: () => Navigator.of(context).pop(),
-      maxHeight: MediaQuery.sizeOf(context).height * 0.96,
+      maxHeight: MediaQuery.sizeOf(context).height * 0.9,
       scrollable: false,
       child: Column(
         mainAxisSize: MainAxisSize.max,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Pult(
-                spec: PultSpec(
-                  id: '${widget.seriesKey}_prev',
-                  icon: Icons.chevron_left,
-                  onTap: () => _shift(-1),
-                ),
-                fg: bort.fg,
-                bg: bort.bg,
-                signal: bort.fgsignal,
-                overrideSize: side * bort.kPultSmall,
+          Center(
+            child: Text(
+              i18n.t(ui.labelKey),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: bort.fgsignal,
+                fontSize: BortMetrics.of(context).textSize(BortTextRole.base),
               ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    _monthTitle(),
-                    style: TextStyle(
-                      color: bort.fg,
-                      fontSize: BortMetrics.of(
-                        context,
-                      ).textSize(BortTextRole.base),
-                    ),
+            ),
+          ),
+          SizedBox(height: side * bort.kFramePad * 0.5),
+          Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Pult(
+                  spec: PultSpec(
+                    id: '${widget.seriesKey}_prev',
+                    icon: Icons.chevron_left,
+                    onTap: () => _shift(-1),
+                  ),
+                  fg: bort.fg,
+                  bg: bort.bg,
+                  signal: bort.fgsignal,
+                  overrideSize: side * bort.kPultSmall,
+                ),
+                SizedBox(width: side * 0.3),
+                Text(
+                  _monthTitle(),
+                  style: TextStyle(
+                    color: bort.fg,
+                    fontSize: BortMetrics.of(
+                      context,
+                    ).textSize(BortTextRole.base),
                   ),
                 ),
-              ),
-              Pult(
-                spec: PultSpec(
-                  id: '${widget.seriesKey}_next',
-                  icon: Icons.chevron_right,
-                  onTap: () => _shift(1),
+                SizedBox(width: side * 0.3),
+                Pult(
+                  spec: PultSpec(
+                    id: '${widget.seriesKey}_next',
+                    icon: Icons.chevron_right,
+                    onTap: () => _shift(1),
+                  ),
+                  fg: bort.fg,
+                  bg: bort.bg,
+                  signal: bort.fgsignal,
+                  overrideSize: side * bort.kPultSmall,
                 ),
-                fg: bort.fg,
-                bg: bort.bg,
-                signal: bort.fgsignal,
-                overrideSize: side * bort.kPultSmall,
-              ),
-            ],
+              ],
+            ),
           ),
           SizedBox(height: side * bort.kFramePad * 0.5),
           Text(
@@ -298,13 +311,11 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
                 ),
                 SizedBox(width: side * 0.3),
               ],
-              DialogActions(
-                actions: [
-                  DialogAction(
-                    label: i18n.t('common.ok'),
-                    onTap: () => Navigator.of(context).pop(),
-                  ),
-                ],
+              LinkText(
+                text: i18n.t('common.ok'),
+                fontSize: BortMetrics.of(context, compact: true).actionFontSize,
+                padding: BortMetrics.of(context, compact: true).actionPadding,
+                onTap: () => Navigator.of(context).pop(),
               ),
             ],
           ),
