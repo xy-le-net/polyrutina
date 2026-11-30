@@ -237,7 +237,7 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       titleSize: BortMetrics.of(
         context,
         compact: true,
-      ).textSize(BortTextRole.header),
+      ).textSize(BortTextRole.caption),
       pad: side * bort.kFramePad,
       gap: side * bort.kBlockGap,
       strokeW: side * bort.kStroke,

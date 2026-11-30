@@ -482,7 +482,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                   hint: r.fieldParents.isEmpty
                       ? i18n.t('media.orphan')
                       : i18n.t('routine.no_name'),
-                  idleTextRole: BortTextRole.header,
+                  idleTextRole: BortTextRole.caption,
                   onCommit: (v) => routineLayer.renameRoutine(
                     readProvider(context, journalLayerProvider),
                     r.id,

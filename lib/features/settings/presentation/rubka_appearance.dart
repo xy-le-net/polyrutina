@@ -37,7 +37,7 @@ class RubkaAppearance extends ConsumerWidget {
     final side = PultScope.of(context).smallSide;
 
     final metrics = BortMetrics.of(context, compact: true);
-    final titleSize = metrics.textSize(BortTextRole.header);
+    final titleSize = metrics.textSize(BortTextRole.caption);
     final pad = side * bort.kFramePad;
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;

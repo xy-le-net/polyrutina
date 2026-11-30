@@ -50,3 +50,13 @@ app.*.map.json
 .widget_preview/
 android/build/reports/problems/problems-report.html
 android/build/reports/problems/problems-report.html
+
+# Koda AI assistant artifacts (private session data — never committed)
+.koda-backup/
+.koda-tmp/
+KODA.md
+docs/
+tools/
+
+# Author's private drafts (not part of the product)
+lib/dox/
