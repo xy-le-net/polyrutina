@@ -9,8 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/features/routines/application/providers.dart';
+import 'package:polyrutina/features/routines/application/routine_layer.dart';
 import 'package:polyrutina/features/fields/application/field_layer.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
+import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
@@ -23,7 +25,85 @@ import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/features/routines/presentation/routine_plate.dart';
 import 'package:polyrutina/features/settings/presentation/shift_row.dart';
 
-typedef _RoutineItemBuilder = Widget Function(BuildContext context);
+typedef _RoutineSectionBuilder =
+    Widget Function(BuildContext context, int index);
+
+class _RoutineListSection {
+  const _RoutineListSection({
+    required this.itemCount,
+    required this.itemBuilder,
+  });
+
+  final int itemCount;
+  final _RoutineSectionBuilder itemBuilder;
+}
+
+class _RoutineListModel {
+  _RoutineListModel(List<_RoutineListSection> sections)
+    : sections = List.unmodifiable(sections),
+      _sectionEnds = [] {
+    var count = 0;
+    for (final section in this.sections) {
+      count += section.itemCount;
+      _sectionEnds.add(count);
+    }
+    itemCount = count;
+  }
+
+  final List<_RoutineListSection> sections;
+  final List<int> _sectionEnds;
+  late final int itemCount;
+
+  Widget itemAt(BuildContext context, int index) {
+    if (index < 0 || index >= itemCount) {
+      throw RangeError.index(index, sections);
+    }
+
+    var low = 0;
+    var high = _sectionEnds.length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (index < _sectionEnds[middle]) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
+    }
+
+    final start = low == 0 ? 0 : _sectionEnds[low - 1];
+    return sections[low].itemBuilder(context, index - start);
+  }
+}
+
+class _FieldTreePlan {
+  const _FieldTreePlan({
+    required this.node,
+    required this.depth,
+    required this.expanded,
+    required this.hasChildren,
+    required this.overdue,
+    required this.active,
+    required this.done,
+    required this.doneExpanded,
+    required this.traceCount,
+    required this.children,
+    required this.childEnds,
+    required this.itemCount,
+  });
+
+  final FieldNode node;
+  final int depth;
+  final bool expanded;
+  final bool hasChildren;
+  final List<Routine> overdue;
+  final List<Routine> active;
+  final List<Routine> done;
+  final bool doneExpanded;
+  final int traceCount;
+  final List<_FieldTreePlan> children;
+  final List<int> childEnds;
+  final int itemCount;
+}
 
 class RoutinesTab extends ConsumerStatefulWidget {
   const RoutinesTab({super.key});
@@ -255,7 +335,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         icon: Icons.copy,
         label: i18n.t('bort.duplicate'),
         onTap: () async {
-          await routines.duplicateRoutine(journal, r.id);
+          await routines.duplicateRoutine(
+            journal,
+            r.id,
+            copyPrefix: i18n.t('routine.copy_prefix'),
+          );
           if (mounted) setState(() {});
         },
       ),
@@ -854,132 +938,154 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  void _buildTree(
-    int nodeId,
-    int depth,
-    Set<int> visited,
-    List<_RoutineItemBuilder> out, {
-    bool includeOrphans = true,
-    Set<int> excludedRoutineIds = const {},
+  _FieldTreePlan? _buildFieldTreePlan({
+    required int nodeId,
+    required int depth,
+    required Set<int> visited,
+    required FieldLayer fieldLayer,
+    required RoutineLayer routineLayer,
+    required TraceLayer traceLayer,
+    required int now,
+    required Set<int> excludedRoutineIds,
+    required bool includeOrphans,
+    required List<Routine> orphans,
   }) {
-    final fieldLayer = ref.read(fieldLayerProvider);
     final node = fieldLayer.nodes[nodeId];
-    if (node == null || visited.contains(nodeId)) return;
+    if (node == null || !visited.add(nodeId)) return null;
 
-    final nextVisited = Set<int>.from(visited)..add(nodeId);
-    final isExpanded = _expanded.contains(nodeId) || node.isRoot;
+    final nodeRoutines = routineLayer.routinesForNode(nodeId);
+    if (includeOrphans && nodeId == fieldLayer.rootId) {
+      nodeRoutines.addAll(orphans);
+    }
 
-    // Show unattached routines only under the default root.
-    final nodeRoutines = <Routine>[];
-    for (final r in ref.read(routineLayerProvider).routines) {
-      if (r.fieldParents.contains(nodeId)) {
-        nodeRoutines.add(r);
-      } else if (includeOrphans &&
-          nodeId == fieldLayer.rootId &&
-          r.fieldParents.isEmpty) {
-        nodeRoutines.add(r);
+    final traceCount = traceLayer.traceCountForField(nodeId);
+    final expanded = _expanded.contains(nodeId) || node.isRoot;
+    final split = expanded
+        ? _splitRoutines(nodeRoutines, now, excludedIds: excludedRoutineIds)
+        : (overdue: <Routine>[], active: <Routine>[], done: <Routine>[]);
+    final doneExpanded = _expandedDone.contains(nodeId);
+
+    final children = <_FieldTreePlan>[];
+    if (expanded) {
+      for (final childId in node.children) {
+        final child = _buildFieldTreePlan(
+          nodeId: childId,
+          depth: depth + 1,
+          visited: visited,
+          fieldLayer: fieldLayer,
+          routineLayer: routineLayer,
+          traceLayer: traceLayer,
+          now: now,
+          excludedRoutineIds: excludedRoutineIds,
+          includeOrphans: includeOrphans,
+          orphans: orphans,
+        );
+        if (child != null) children.add(child);
+      }
+    }
+    visited.remove(nodeId);
+
+    var itemCount = node.isRoot ? 0 : 1;
+    final childEnds = <int>[];
+    if (expanded) {
+      itemCount += split.overdue.length + split.active.length;
+      if (split.overdue.isNotEmpty) itemCount++;
+      if (split.done.isNotEmpty) {
+        itemCount++;
+        if (doneExpanded) itemCount += split.done.length;
+      }
+      if (traceCount > 0) itemCount++;
+      for (final child in children) {
+        itemCount += child.itemCount;
+        childEnds.add(
+          (childEnds.isEmpty ? 0 : childEnds.last) + child.itemCount,
+        );
       }
     }
 
-    final hasChildren =
-        node.children.isNotEmpty ||
-        nodeRoutines.isNotEmpty ||
-        ref.read(traceLayerProvider).attachedToField(nodeId).isNotEmpty;
+    return _FieldTreePlan(
+      node: node,
+      depth: depth,
+      expanded: expanded,
+      hasChildren:
+          node.children.isNotEmpty || nodeRoutines.isNotEmpty || traceCount > 0,
+      overdue: split.overdue,
+      active: split.active,
+      done: split.done,
+      doneExpanded: doneExpanded,
+      traceCount: traceCount,
+      children: children,
+      childEnds: childEnds,
+      itemCount: itemCount,
+    );
+  }
+
+  Widget _treeItemAt(BuildContext context, _FieldTreePlan plan, int itemIndex) {
+    var index = itemIndex;
+    final node = plan.node;
+    final plateIndent = _indent(plan.depth + 1);
 
     if (!node.isRoot) {
-      out.add(
-        (_) => Padding(
+      if (index == 0) {
+        return Padding(
           padding: EdgeInsets.only(
-            left: _indent(depth),
+            left: _indent(plan.depth),
             top: 4,
             bottom: 4,
             right: 4,
           ),
           child: _FieldPlate(
             title: node.name,
-            expanded: isExpanded,
-            hasChildren: hasChildren,
-            onTap: () => _toggleExpand(nodeId),
-            onLongPress: () => _showNodeActions(nodeId),
+            expanded: plan.expanded,
+            hasChildren: plan.hasChildren,
+            onTap: () => _toggleExpand(node.id),
+            onLongPress: () => _showNodeActions(node.id),
           ),
-        ),
-      );
+        );
+      }
+      index--;
     }
 
-    if (!isExpanded) return;
-
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final split = _splitRoutines(
-      nodeRoutines,
-      now,
-      excludedIds: excludedRoutineIds,
+    Widget routineRow(Routine routine) => Padding(
+      padding: EdgeInsets.only(left: plateIndent, top: 4, bottom: 4, right: 4),
+      child: _routinePlate(routine),
     );
 
-    final double plateIndent = _indent(depth + 1);
+    if (index < plan.overdue.length) {
+      return routineRow(plan.overdue[index]);
+    }
+    index -= plan.overdue.length;
+    if (plan.overdue.isNotEmpty) {
+      if (index == 0) return _bareDivider(plateIndent);
+      index--;
+    }
 
-    for (final r in split.overdue) {
-      out.add(
-        (_) => Padding(
-          padding: EdgeInsets.only(
-            left: plateIndent,
-            top: 4,
-            bottom: 4,
-            right: 4,
-          ),
-          child: _routinePlate(r),
-        ),
-      );
+    if (index < plan.active.length) {
+      return routineRow(plan.active[index]);
     }
-    if (split.overdue.isNotEmpty) {
-      out.add((_) => _bareDivider(plateIndent));
-    }
-    for (final r in split.active) {
-      out.add(
-        (_) => Padding(
-          padding: EdgeInsets.only(
-            left: plateIndent,
-            top: 4,
-            bottom: 4,
-            right: 4,
-          ),
-          child: _routinePlate(r),
-        ),
-      );
-    }
-    if (split.done.isNotEmpty) {
-      final doneExpanded = _expandedDone.contains(nodeId);
-      out.add(
-        (_) => _doneDivider(
+    index -= plan.active.length;
+
+    if (plan.done.isNotEmpty) {
+      if (index == 0) {
+        return _doneDivider(
           plateIndent,
-          count: split.done.length,
-          expanded: doneExpanded,
-          onTap: () => _toggleDone(nodeId),
-        ),
-      );
-      if (doneExpanded) {
-        for (final r in split.done) {
-          out.add(
-            (_) => Padding(
-              padding: EdgeInsets.only(
-                left: plateIndent,
-                top: 4,
-                bottom: 4,
-                right: 4,
-              ),
-              child: _routinePlate(r),
-            ),
-          );
-        }
+          count: plan.done.length,
+          expanded: plan.doneExpanded,
+          onTap: () => _toggleDone(node.id),
+        );
+      }
+      index--;
+      if (plan.doneExpanded) {
+        if (index < plan.done.length) return routineRow(plan.done[index]);
+        index -= plan.done.length;
       }
     }
 
-    final traces = ref.read(traceLayerProvider).attachedToField(nodeId);
-    if (traces.isNotEmpty) {
-      final bort = ref.read(operationalLayerProvider);
-      final side = PultScope.of(context).smallSide;
-      final pultSide = side * bort.kPultSmall;
-      out.add(
-        (_) => Padding(
+    if (plan.traceCount > 0) {
+      if (index == 0) {
+        final bort = ref.read(operationalLayerProvider);
+        final side = PultScope.of(context).smallSide;
+        return Padding(
           padding: EdgeInsets.only(
             left: plateIndent,
             top: 4,
@@ -990,39 +1096,77 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             alignment: Alignment.centerLeft,
             child: Pult(
               spec: PultSpec(
-                id: 'traces_$nodeId',
+                id: 'traces_${node.id}',
                 icon: Icons.text_snippet,
-                centerText: '${traces.length}',
+                centerText: '${plan.traceCount}',
                 selected: false,
-                onTap: () => _showTraceList(nodeId),
+                onTap: () => _showTraceList(node.id),
               ),
               fg: bort.fg,
               bg: bort.bg,
               signal: bort.fgsignal,
-              overrideSize: pultSide,
+              overrideSize: side * bort.kPultSmall,
             ),
           ),
-        ),
-      );
+        );
+      }
+      index--;
     }
 
-    for (final c in node.children) {
-      _buildTree(
-        c,
-        depth + 1,
-        nextVisited,
-        out,
-        includeOrphans: includeOrphans,
-        excludedRoutineIds: excludedRoutineIds,
-      );
+    var low = 0;
+    var high = plan.childEnds.length;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (index < plan.childEnds[middle]) {
+        high = middle;
+      } else {
+        low = middle + 1;
+      }
     }
+    if (low < plan.children.length) {
+      final start = low == 0 ? 0 : plan.childEnds[low - 1];
+      return _treeItemAt(context, plan.children[low], index - start);
+    }
+
+    throw StateError('No field-tree row at index $itemIndex');
   }
 
-  // Keep unattached routines separate from attached root entries.
-  void _buildAllFields(
-    List<_RoutineItemBuilder> out,
-    FieldLayer fieldLayer, {
-    Set<int> excludedRoutineIds = const {},
+  void _addSingleSection(
+    List<_RoutineListSection> sections,
+    Widget Function(BuildContext context) itemBuilder,
+  ) {
+    sections.add(
+      _RoutineListSection(
+        itemCount: 1,
+        itemBuilder: (context, _) => itemBuilder(context),
+      ),
+    );
+  }
+
+  void _addRoutineRows(
+    List<_RoutineListSection> sections,
+    List<Routine> routines, {
+    required double indent,
+  }) {
+    if (routines.isEmpty) return;
+    sections.add(
+      _RoutineListSection(
+        itemCount: routines.length,
+        itemBuilder: (context, index) => Padding(
+          padding: EdgeInsets.only(left: indent, top: 4, bottom: 4, right: 4),
+          child: _routinePlate(routines[index]),
+        ),
+      ),
+    );
+  }
+
+  void _appendAllFieldSections(
+    List<_RoutineListSection> sections, {
+    required FieldLayer fieldLayer,
+    required RoutineLayer routineLayer,
+    required TraceLayer traceLayer,
+    required int now,
+    required Set<int> excludedRoutineIds,
   }) {
     final roots = fieldLayer.nodes.values.where((node) => node.isRoot).toList()
       ..sort((a, b) => a.id.compareTo(b.id));
@@ -1036,11 +1180,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       ..clear()
       ..addAll(rootIds);
 
-    final routines = ref.read(routineLayerProvider).routines;
-    final i18n = ref.read(i18nProvider)!;
+    final routines = routineLayer.routines;
     final orphans = routines.where((r) => r.fieldParents.isEmpty).toList();
+    final i18n = ref.read(i18nProvider)!;
     if (orphans.isNotEmpty) {
-      out.add(
+      _addSingleSection(
+        sections,
         (_) => _doneDivider(
           _indent(1),
           title: i18n.t('field.orphans'),
@@ -1050,43 +1195,19 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         ),
       );
       if (_orphansExpanded) {
-        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
         final split = _splitRoutines(
           orphans,
           now,
           excludedIds: excludedRoutineIds,
         );
-        for (final routine in split.overdue) {
-          out.add(
-            (_) => Padding(
-              padding: EdgeInsets.only(
-                left: _indent(1),
-                top: 4,
-                bottom: 4,
-                right: 4,
-              ),
-              child: _routinePlate(routine),
-            ),
-          );
-        }
+        _addRoutineRows(sections, split.overdue, indent: _indent(1));
         if (split.overdue.isNotEmpty) {
-          out.add((_) => _bareDivider(_indent(1)));
+          _addSingleSection(sections, (_) => _bareDivider(_indent(1)));
         }
-        for (final routine in split.active) {
-          out.add(
-            (_) => Padding(
-              padding: EdgeInsets.only(
-                left: _indent(1),
-                top: 4,
-                bottom: 4,
-                right: 4,
-              ),
-              child: _routinePlate(routine),
-            ),
-          );
-        }
+        _addRoutineRows(sections, split.active, indent: _indent(1));
         if (split.done.isNotEmpty) {
-          out.add(
+          _addSingleSection(
+            sections,
             (_) => _doneDivider(
               _indent(1),
               count: split.done.length,
@@ -1096,19 +1217,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             ),
           );
           if (_orphansDoneExpanded) {
-            for (final routine in split.done) {
-              out.add(
-                (_) => Padding(
-                  padding: EdgeInsets.only(
-                    left: _indent(1),
-                    top: 4,
-                    bottom: 4,
-                    right: 4,
-                  ),
-                  child: _routinePlate(routine),
-                ),
-              );
-            }
+            _addRoutineRows(sections, split.done, indent: _indent(1));
           }
         }
       }
@@ -1118,7 +1227,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       final expanded =
           root.id == fieldLayer.rootId || _expandedAllFields.contains(root.id);
       if (root.id != fieldLayer.rootId && root.name != i18n.t('field.root')) {
-        out.add(
+        _addSingleSection(
+          sections,
           (_) => _doneDivider(
             _indent(1),
             title: root.name.isEmpty ? '—' : root.name,
@@ -1128,16 +1238,27 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           ),
         );
       }
-      if (expanded) {
-        _buildTree(
-          root.id,
-          0,
-          {},
-          out,
-          includeOrphans: false,
-          excludedRoutineIds: excludedRoutineIds,
-        );
-      }
+      if (!expanded) continue;
+
+      final plan = _buildFieldTreePlan(
+        nodeId: root.id,
+        depth: 0,
+        visited: {},
+        fieldLayer: fieldLayer,
+        routineLayer: routineLayer,
+        traceLayer: traceLayer,
+        now: now,
+        excludedRoutineIds: excludedRoutineIds,
+        includeOrphans: false,
+        orphans: const [],
+      );
+      if (plan == null || plan.itemCount == 0) continue;
+      sections.add(
+        _RoutineListSection(
+          itemCount: plan.itemCount,
+          itemBuilder: (context, index) => _treeItemAt(context, plan, index),
+        ),
+      );
     }
   }
 
@@ -1153,7 +1274,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  List<Routine> _runningRoutinesForCurrentField(FieldLayer fieldLayer) {
+  List<Routine> _runningRoutinesForCurrentField(
+    FieldLayer fieldLayer,
+    RoutineLayer routineLayer,
+  ) {
     final activeId = fieldLayer.activeFieldId;
     if (activeId == null) return const [];
 
@@ -1166,7 +1290,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
 
     final isAllFields = activeId == fieldLayer.rootId;
-    final running = ref.read(routineLayerProvider).routines.where((routine) {
+    final running = routineLayer.routines.where((routine) {
       if (routine.runningBlock == null) return false;
       if (routine.fieldParents.isEmpty) return isAllFields;
       return routine.fieldParents.any(fieldIds.contains);
@@ -1190,14 +1314,21 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final dim = bort.mid;
     final side = PultScope.of(context).smallSide;
 
-    final itemBuilders = <_RoutineItemBuilder>[];
     final fieldLayer = ref.read(fieldLayerProvider);
+    final routineLayer = ref.read(routineLayerProvider);
+    final traceLayer = ref.read(traceLayerProvider);
     final activeFieldId = fieldLayer.activeFieldId;
-    final runningRoutines = _runningRoutinesForCurrentField(fieldLayer);
+    final runningRoutines = _runningRoutinesForCurrentField(
+      fieldLayer,
+      routineLayer,
+    );
     final runningIds = runningRoutines.map((routine) => routine.id).toSet();
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final sections = <_RoutineListSection>[];
     if (runningRoutines.isNotEmpty) {
-      itemBuilders.add(
-        (_) => Padding(
+      _addSingleSection(
+        sections,
+        (context) => Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
           child: Text(
             '${i18n.t('routine.in_work')} (${runningRoutines.length})',
@@ -1208,39 +1339,64 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           ),
         ),
       );
-      for (final routine in runningRoutines) {
-        itemBuilders.add(
-          (_) => Padding(
+      sections.add(
+        _RoutineListSection(
+          itemCount: runningRoutines.length,
+          itemBuilder: (context, index) => Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: _routinePlate(routine),
+            child: _routinePlate(runningRoutines[index]),
+          ),
+        ),
+      );
+    }
+    if (activeFieldId != null && activeFieldId == fieldLayer.rootId) {
+      _appendAllFieldSections(
+        sections,
+        fieldLayer: fieldLayer,
+        routineLayer: routineLayer,
+        traceLayer: traceLayer,
+        now: now,
+        excludedRoutineIds: runningIds,
+      );
+    } else if (activeFieldId != null) {
+      final orphans = routineLayer.routines
+          .where((routine) => routine.fieldParents.isEmpty)
+          .toList();
+      final plan = _buildFieldTreePlan(
+        nodeId: activeFieldId,
+        depth: 0,
+        visited: {},
+        fieldLayer: fieldLayer,
+        routineLayer: routineLayer,
+        traceLayer: traceLayer,
+        now: now,
+        excludedRoutineIds: runningIds,
+        includeOrphans: true,
+        orphans: orphans,
+      );
+      if (plan != null && plan.itemCount > 0) {
+        sections.add(
+          _RoutineListSection(
+            itemCount: plan.itemCount,
+            itemBuilder: (context, index) => _treeItemAt(context, plan, index),
           ),
         );
       }
     }
-    if (activeFieldId != null && activeFieldId == fieldLayer.rootId) {
-      _buildAllFields(itemBuilders, fieldLayer, excludedRoutineIds: runningIds);
-    } else if (activeFieldId != null) {
-      _buildTree(
-        activeFieldId,
-        0,
-        {},
-        itemBuilders,
-        excludedRoutineIds: runningIds,
-      );
-    }
+    final listModel = _RoutineListModel(sections);
 
     return LayoutBuilder(
       builder: (context, constraints) {
         Widget body;
-        if (itemBuilders.isEmpty) {
+        if (listModel.itemCount == 0) {
           body = Center(
             child: Text(i18n.t('routine.none'), style: TextStyle(color: dim)),
           );
         } else {
           body = ListView.builder(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 80),
-            itemCount: itemBuilders.length,
-            itemBuilder: (context, index) => itemBuilders[index](context),
+            itemCount: listModel.itemCount,
+            itemBuilder: listModel.itemAt,
           );
         }
         body = Center(child: body);

@@ -431,7 +431,11 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   @override
-  Future<Routine?> duplicateRoutine(JournalLayer journal, int sourceId) async {
+  Future<Routine?> duplicateRoutine(
+    JournalLayer journal,
+    int sourceId, {
+    String copyPrefix = 'копия',
+  }) async {
     final src = findRoutine(sourceId);
     if (src == null) return null;
 
@@ -443,7 +447,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final snapshot = Routine(
         id: r.id,
-        name: src.name,
+        name: "$copyPrefix '${src.name}'",
         createdAt: now,
         blocks: RoutineBlock.kinds.map((k) => RoutineBlock(kind: k)).toList(),
         flags: src.flags,
@@ -460,8 +464,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
 
       await _copyTraces(journal, src.id, r.id, const [
         'note',
-        'prep',
-        'closeout',
+        ...RoutineBlock.kinds,
       ]);
     });
 
@@ -877,10 +880,11 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     final ids = _nodeRoutinesIndex[nodeId];
     if (ids == null || ids.isEmpty) return [];
 
-    final out = <Routine>[];
-    for (final r in routines) {
-      if (ids.contains(r.id)) out.add(r);
-    }
+    final out = [
+      for (final id in ids)
+        if (_routineIndex[id] case final routine?) routine,
+    ];
+    out.sort((a, b) => a.id.compareTo(b.id));
     return out;
   }
 

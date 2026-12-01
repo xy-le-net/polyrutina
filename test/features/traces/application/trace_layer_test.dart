@@ -30,30 +30,125 @@ void main() {
     expect(layer.traces.values.single.parents, [42]);
   });
 
-  test('attaching media creates text trace and preserves the attached file',
-      () async {
-    final journalRepository = MemoryJournalRepository();
-    final journal = JournalLayer(journalRepository);
+  test(
+    'attaching media creates text trace and preserves the attached file',
+    () async {
+      final journalRepository = MemoryJournalRepository();
+      final journal = JournalLayer(journalRepository);
+      final layer = TraceLayer(_MissingTraceRepository());
+      addTearDown(journal.dispose);
+      addTearDown(layer.dispose);
+
+      await layer.init(journal);
+      await layer.attachFile(
+        journal,
+        objectId: 42,
+        slot: 'prep',
+        file: TraceFile(
+          kind: MediaKind.photo,
+          path: '/media/photo.jpg',
+          name: 'photo.jpg',
+        ),
+      );
+
+      final trace = layer.findFirstByKindSlot(42, TraceKind.text, 'prep');
+      expect(trace, isNotNull);
+      expect(trace!.files.single.kind, MediaKind.photo);
+      expect(trace.files.single.path, '/media/photo.jpg');
+    },
+  );
+
+  test('copies routine traces and links non-editable traces', () async {
+    final journal = JournalLayer(MemoryJournalRepository());
     final layer = TraceLayer(_MissingTraceRepository());
     addTearDown(journal.dispose);
     addTearDown(layer.dispose);
 
     await layer.init(journal);
+    const sourceId = 42;
+    const targetId = 43;
+    final noteId = await layer.createText(
+      journal,
+      slot: 'note',
+      text: 'Source note',
+      parents: [sourceId],
+    );
     await layer.attachFile(
       journal,
-      objectId: 42,
-      slot: 'prep',
+      objectId: sourceId,
+      slot: 'note',
       file: TraceFile(
         kind: MediaKind.photo,
         path: '/media/photo.jpg',
         name: 'photo.jpg',
       ),
     );
+    final checklistId = await layer.createChecklist(
+      journal,
+      slot: 'note',
+      items: ['First', 'Second'],
+      parents: [sourceId],
+    );
+    await layer.updateItems(journal, checklistId, [
+      TraceItem(text: 'First', done: true),
+      TraceItem(text: 'Second'),
+    ]);
+    final linkedId = await journal.log(
+      type: JournalType.trace,
+      body: jsonEncode({
+        'kind': 'immutable',
+        'slot': 'prep',
+        'parents': [sourceId],
+      }),
+    );
+    await journal.pump();
 
-    final trace = layer.findFirstByKindSlot(42, TraceKind.text, 'prep');
-    expect(trace, isNotNull);
-    expect(trace!.files.single.kind, MediaKind.photo);
-    expect(trace.files.single.path, '/media/photo.jpg');
+    await layer.copyForParent(
+      journal,
+      sourceId: sourceId,
+      targetId: targetId,
+      slots: const ['note', 'prep'],
+    );
+
+    final copiedNote = layer.findFirstByKindSlot(
+      targetId,
+      TraceKind.text,
+      'note',
+    )!;
+    final copiedChecklist = layer.findFirstByKindSlot(
+      targetId,
+      TraceKind.checklist,
+      'note',
+    )!;
+    expect(copiedNote.id, isNot(noteId));
+    expect(copiedNote.text, 'Source note');
+    expect(copiedNote.files.single.path, '/media/photo.jpg');
+    expect(copiedChecklist.id, isNot(checklistId));
+    expect(copiedChecklist.items.map((item) => item.text), ['First', 'Second']);
+    expect(copiedChecklist.items.every((item) => !item.done), isTrue);
+    expect(layer.find(linkedId)!.parents, [sourceId, targetId]);
+  });
+
+  test('attachedToField index follows field-link updates', () async {
+    final journal = JournalLayer(MemoryJournalRepository());
+    final layer = TraceLayer(_MissingTraceRepository());
+    addTearDown(journal.dispose);
+    addTearDown(layer.dispose);
+
+    await layer.init(journal);
+    final traceId = await layer.createText(
+      journal,
+      fieldParents: [7],
+      text: 'Field note',
+    );
+    expect(layer.attachedToField(7).map((trace) => trace.id), [traceId]);
+    expect(layer.traceCountForField(7), 1);
+
+    await layer.detachFromField(journal, traceId, 7);
+    expect(layer.attachedToField(7), isEmpty);
+
+    await layer.attachToField(journal, traceId, 9);
+    expect(layer.attachedToField(9).map((trace) => trace.id), [traceId]);
   });
 }
 

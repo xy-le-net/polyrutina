@@ -11,7 +11,11 @@ abstract interface class RoutineAccess implements Listenable {
   Routine? findRoutine(int id);
   Routine? findRoutineBySourceKey(String key);
 
-  Future<Routine?> duplicateRoutine(JournalLayer journal, int sourceId);
+  Future<Routine?> duplicateRoutine(
+    JournalLayer journal,
+    int sourceId, {
+    String copyPrefix = 'копия',
+  });
   Future<Routine> createRoutine(
     JournalLayer journal, {
     String sourceKey,

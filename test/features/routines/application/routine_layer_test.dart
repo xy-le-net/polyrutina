@@ -79,13 +79,36 @@ void main() {
     await layer.init(journal);
     expect(layer.routines.single.fieldParents, [5]);
     final source = await layer.createRoutine(journal);
+    source.name = 'утренняя';
     final duplicate = await layer.duplicateRoutine(journal, source.id);
 
     expect(source.fieldParents, [12]);
     expect(duplicate, isNotNull);
+    expect(duplicate!.name, "копия 'утренняя'");
     expect(copiedFrom, source.id);
-    expect(copiedTo, duplicate!.id);
-    expect(copiedSlots, ['note', 'prep', 'closeout']);
+    expect(copiedTo, duplicate.id);
+    expect(copiedSlots, ['note', ...RoutineBlock.kinds]);
+  });
+
+  test('routinesForNode follows field-link index updates', () async {
+    final journal = JournalLayer(MemoryJournalRepository());
+    final layer = RoutineLayer(
+      repository: _MemoryRoutineRepository(),
+      fieldContext: () => (activeFieldId: null, rootId: null),
+      copyTraces: (journal, sourceId, targetId, slots) async {},
+    );
+    addTearDown(journal.dispose);
+    addTearDown(layer.dispose);
+
+    await layer.init(journal);
+    final routine = await layer.createRoutine(journal, fieldParents: [7]);
+    expect(layer.routinesForNode(7), [routine]);
+
+    await layer.detachFromField(journal, routine.id, 7);
+    expect(layer.routinesForNode(7), isEmpty);
+
+    await layer.attachToField(journal, routine.id, 9);
+    expect(layer.routinesForNode(9), [routine]);
   });
 
   test(

@@ -22,6 +22,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
 
   // Index: parentId -> "kind:slot" -> minimum trace ID
   final Map<int, Map<String, int>> _traceIndex = {};
+  final Map<int, Set<int>> _fieldTraceIndex = {};
 
   Timer? _saveTimer;
   int _lastJournalId = 0;
@@ -61,6 +62,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
 
   void _rebuildIndices() {
     _traceIndex.clear();
+    _fieldTraceIndex.clear();
     for (final t in traces.values) {
       if (t.deleted) continue;
       for (final pId in t.parents) {
@@ -69,6 +71,9 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
         if (existingId == null || t.id < existingId) {
           _traceIndex.putIfAbsent(pId, () => {})[key] = t.id;
         }
+      }
+      for (final fieldId in t.fieldParents) {
+        _fieldTraceIndex.putIfAbsent(fieldId, () => {}).add(t.id);
       }
     }
   }
@@ -81,6 +86,9 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       if (existingId == null || t.id < existingId) {
         _traceIndex.putIfAbsent(pId, () => {})[key] = t.id;
       }
+    }
+    for (final fieldId in t.fieldParents) {
+      _fieldTraceIndex.putIfAbsent(fieldId, () => {}).add(t.id);
     }
   }
 
@@ -155,6 +163,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   void _resetMemory() {
     traces.clear();
     _traceIndex.clear();
+    _fieldTraceIndex.clear();
     notifyListeners();
   }
 
@@ -171,14 +180,17 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   }
 
   List<Trace> attachedToField(int nodeId) {
-    final out = <Trace>[];
-    for (final t in traces.values) {
-      if (t.deleted) continue;
-      if (t.fieldParents.contains(nodeId)) out.add(t);
-    }
+    final ids = _fieldTraceIndex[nodeId];
+    if (ids == null || ids.isEmpty) return [];
+    final out = [
+      for (final id in ids)
+        if (traces[id] case final trace?) trace,
+    ];
     out.sort((a, b) => a.id.compareTo(b.id));
     return out;
   }
+
+  int traceCountForField(int nodeId) => _fieldTraceIndex[nodeId]?.length ?? 0;
 
   Set<String> attachedMediaNames({
     required Set<int> parentIds,
@@ -373,32 +385,43 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     required int targetId,
     required List<String> slots,
   }) async {
-    for (final slot in slots) {
-      final trace = findFirstBySlot(sourceId, slot);
-      if (trace == null) continue;
+    for (final trace in attachedTo(sourceId)) {
+      if (!slots.contains(trace.slot)) continue;
 
-      if (trace.kind == TraceKind.text && trace.text.isNotEmpty) {
-        await createText(
+      if (trace.kind == TraceKind.text) {
+        final copiedId = await createText(
           journal,
-          slot: slot,
+          slot: trace.slot,
           text: trace.text,
           parents: [targetId],
         );
-      }
-
-      if (trace.kind == TraceKind.checklist) {
-        final items = trace.items
-            .where((item) => item.text.trim().isNotEmpty)
-            .map((item) => item.text)
-            .toList();
-        if (items.isNotEmpty) {
-          await createChecklist(
-            journal,
-            slot: slot,
-            items: items,
-            parents: [targetId],
-          );
+        if (trace.files.isNotEmpty) {
+          final copiedTrace = traces[copiedId]!;
+          copiedTrace.files = [
+            for (final file in trace.files)
+              TraceFile(
+                kind: file.kind,
+                path: file.path,
+                name: file.name,
+                lat: file.lat,
+                lon: file.lon,
+                acc: file.acc,
+              ),
+          ];
+          await _updateBody(journal, copiedId, copiedTrace);
         }
+      } else if (trace.kind == TraceKind.checklist) {
+        await createChecklist(
+          journal,
+          slot: trace.slot,
+          items: trace.items
+              .where((item) => item.text.trim().isNotEmpty)
+              .map((item) => item.text)
+              .toList(),
+          parents: [targetId],
+        );
+      } else {
+        await attach(journal, trace.id, targetId);
       }
     }
   }
@@ -445,6 +468,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     if (t == null) return;
     if (t.fieldParents.contains(nodeId)) return;
     t.fieldParents = [...t.fieldParents, nodeId];
+    _fieldTraceIndex.putIfAbsent(nodeId, () => {}).add(traceId);
     await _updateBody(journal, traceId, t);
     notifyListeners();
   }
@@ -457,6 +481,9 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     final t = traces[traceId];
     if (t == null) return;
     t.fieldParents = t.fieldParents.where((x) => x != nodeId).toList();
+    final ids = _fieldTraceIndex[nodeId];
+    ids?.remove(traceId);
+    if (ids != null && ids.isEmpty) _fieldTraceIndex.remove(nodeId);
     await _updateBody(journal, traceId, t);
     notifyListeners();
   }
@@ -464,6 +491,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   Future<void> resetAll() async {
     traces.clear();
     _traceIndex.clear();
+    _fieldTraceIndex.clear();
     await _saveToFile();
     notifyListeners();
   }

@@ -40,6 +40,7 @@
 
     "routine.none": "рутин нет",
     "routine.no_name": "без имени",
+    "routine.copy_prefix": "копия",
     "routine.noname": "noname",
     "routine.not_found": "рутина не найдена",
     "routine.in_work": "в работе",
@@ -300,6 +301,7 @@
 
     "routine.none": "no routines",
     "routine.no_name": "no name",
+    "routine.copy_prefix": "copy of",
     "routine.noname": "noname",
     "routine.not_found": "routine not found",
     "routine.in_work": "in work",
