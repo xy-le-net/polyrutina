@@ -59,4 +59,5 @@ docs/
 tools/
 
 # Author's private drafts (not part of the product)
-lib/dox/
+_polyx/
+
