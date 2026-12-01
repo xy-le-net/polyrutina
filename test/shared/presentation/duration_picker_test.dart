@@ -60,7 +60,7 @@ void main() {
         kind: PointerDeviceKind.mouse,
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.text(i18n.t('common.ok')));
     await tester.pumpAndSettle();
 

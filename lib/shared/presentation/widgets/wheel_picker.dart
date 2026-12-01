@@ -11,6 +11,13 @@ import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
+double _availableDialogContentWidth(BuildContext context, BortMetrics metrics) {
+  final frameSpace = metrics.unit(1.2) + metrics.framePadding + metrics.stroke;
+  return (MediaQuery.sizeOf(context).width - frameSpace * 2)
+      .clamp(0.0, double.infinity)
+      .toDouble();
+}
+
 class WheelValuePicker extends StatelessWidget {
   final List<WheelColumn> columns;
   final double side;
@@ -67,7 +74,8 @@ class WheelValuePicker extends StatelessWidget {
     bool showDays = false,
     String? title,
   }) {
-    final side = PultScope.of(context).smallSide;
+    final requestedSide = PultScope.of(context).smallSide;
+    final metrics = BortMetrics.of(context, compact: true);
     final i18n = ProviderScope.containerOf(
       context,
       listen: false,
@@ -128,12 +136,22 @@ class WheelValuePicker extends StatelessWidget {
               formatter: (value) => value.toString().padLeft(2, '0'),
             ),
           ];
+          final separatorCount = columns
+              .where((column) => column.separator.isNotEmpty)
+              .length;
+          final widthFactor = columns.length + separatorCount * 0.8;
+          final side = requestedSide
+              .clamp(
+                0.0,
+                _availableDialogContentWidth(context, metrics) / widthFactor,
+              )
+              .toDouble();
 
           return _WheelPickerDialog(
             title: title,
             side: side,
             content: SizedBox(
-              width: side * (columns.length * 1.2 + 0.4),
+              width: side * widthFactor,
               height: side * BortMetrics.wheelHeightFactor,
               child: WheelValuePicker(columns: columns, side: side),
             ),
@@ -168,7 +186,9 @@ class WheelValuePicker extends StatelessWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final i18n = container.read(i18nProvider)!;
     final metrics = BortMetrics.of(context, compact: true);
-    final side = metrics.side;
+    final side = metrics.side
+        .clamp(0.0, _availableDialogContentWidth(context, metrics) / 4.9)
+        .toDouble();
 
     DateTime viewing = DateTime(initial.year, initial.month, 1);
 
@@ -219,8 +239,8 @@ class WheelValuePicker extends StatelessWidget {
                   }),
                   child: Container(
                     margin: EdgeInsets.symmetric(
-                      horizontal: metrics.unit(0.10),
-                      vertical: metrics.unit(0.025),
+                      horizontal: side * 0.10,
+                      vertical: side * 0.025,
                     ),
                     alignment: Alignment.center,
                     decoration: isSelected
@@ -228,9 +248,7 @@ class WheelValuePicker extends StatelessWidget {
                             color: container
                                 .read(operationalLayerProvider)
                                 .fgsignal,
-                            borderRadius: BorderRadius.circular(
-                              metrics.unit(0.16),
-                            ),
+                            borderRadius: BorderRadius.circular(side * 0.16),
                           )
                         : null,
                     child: FittedBox(
@@ -253,7 +271,7 @@ class WheelValuePicker extends StatelessWidget {
               );
             }
 
-            final gridW = metrics.unit(4.9);
+            final gridW = side * 4.9;
             final gridH = gridW / 7 * rows;
 
             final timeColumns = <WheelColumn>[
@@ -375,7 +393,7 @@ class WheelValuePicker extends StatelessWidget {
                       ),
                     ],
                   ),
-                  SizedBox(height: metrics.unit(0.35)),
+                  SizedBox(height: side * 0.35),
                   GestureDetector(
                     onHorizontalDragEnd: (details) {
                       if (details.primaryVelocity == null) return;
@@ -419,9 +437,9 @@ class WheelValuePicker extends StatelessWidget {
                     ),
                   ),
                   if (withTime) ...[
-                    SizedBox(height: metrics.unit(0.5)),
+                    SizedBox(height: side * 0.5),
                     SizedBox(
-                      height: metrics.wheelPickerHeight,
+                      height: side * BortMetrics.wheelHeightFactor,
                       child: WheelValuePicker(columns: timeColumns, side: side),
                     ),
                   ],
@@ -492,9 +510,13 @@ class _WheelPickerDialog extends StatelessWidget {
       listen: false,
     ).read(operationalLayerProvider);
     final metrics = BortMetrics.of(context, compact: true);
+    final maxWidth = (MediaQuery.sizeOf(context).width - metrics.unit(1.2) * 2)
+        .clamp(0.0, double.infinity)
+        .toDouble();
 
     Widget child = DialogFrame(
       onDismiss: onCancel,
+      maxWidth: maxWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -528,29 +550,34 @@ class _WheelPickerDialog extends StatelessWidget {
                 signal: bort.fgsignal,
                 overrideSize: side,
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  LinkText(
-                    text: ProviderScope.containerOf(
-                      context,
-                      listen: false,
-                    ).read(i18nProvider)!.t('common.cancel'),
-                    fontSize: metrics.actionFontSize,
-                    padding: metrics.actionPadding,
-                    onTap: onCancel,
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LinkText(
+                        text: ProviderScope.containerOf(
+                          context,
+                          listen: false,
+                        ).read(i18nProvider)!.t('common.cancel'),
+                        fontSize: metrics.actionFontSize,
+                        padding: metrics.actionPadding,
+                        onTap: onCancel,
+                      ),
+                      LinkText(
+                        text: ProviderScope.containerOf(
+                          context,
+                          listen: false,
+                        ).read(i18nProvider)!.t('common.ok'),
+                        fontSize: metrics.actionFontSize,
+                        padding: metrics.actionPadding,
+                        onTap: onConfirm,
+                      ),
+                    ],
                   ),
-                  LinkText(
-                    text: ProviderScope.containerOf(
-                      context,
-                      listen: false,
-                    ).read(i18nProvider)!.t('common.ok'),
-                    fontSize: metrics.actionFontSize,
-                    padding: metrics.actionPadding,
-                    onTap: onConfirm,
-                  ),
-                ],
+                ),
               ),
             ],
           ),
