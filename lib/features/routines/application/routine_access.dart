@@ -37,6 +37,7 @@ abstract interface class RoutineAccess implements Listenable {
     int routineId,
     String kind,
     int seconds,
+    {bool? timeEdited}
   );
   Future<void> toggleBlock(
     JournalLayer journal,

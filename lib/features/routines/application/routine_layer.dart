@@ -410,9 +410,14 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
           final kind = data['block'] as String?;
           final secs = (data['seconds'] as num?)?.toInt();
           final at = (data['at'] as num?)?.toInt() ?? e.time;
+          final timeEdited = data['time_edited'] as bool?;
           final r = findRoutine(id);
           if (r != null && kind != null && secs != null) {
-            r.blockOf(kind)?.setEditedTime(secs, at: at);
+            final block = r.blockOf(kind);
+            if (block != null) {
+              block.setEditedTime(secs, at: at);
+              if (timeEdited != null) block.timeEdited = timeEdited;
+            }
           }
           break;
       }
@@ -722,6 +727,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int routineId,
     String kind,
     int seconds,
+    {bool? timeEdited}
   ) async {
     final r = findRoutine(routineId);
     if (r == null) return;
@@ -729,11 +735,18 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     if (b == null) return;
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     b.setEditedTime(seconds, at: now);
+    if (timeEdited != null) b.timeEdited = timeEdited;
+    final body = <String, Object>{
+      'action': 'set_block_time',
+      'routine': routineId,
+      'block': kind,
+      'seconds': seconds,
+      'at': now,
+      if (timeEdited != null) 'time_edited': timeEdited,
+    };
     await journal.log(
       type: JournalType.routine,
-      body:
-          '{"action":"set_block_time","routine":$routineId,'
-          '"block":"$kind","seconds":$seconds,"at":$now}',
+      body: jsonEncode(body),
     );
     _scheduleSave();
     notifyListeners();

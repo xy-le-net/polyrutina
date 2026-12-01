@@ -431,17 +431,22 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     if (t == null) return;
     if (index < 0 || index >= t.files.length) return;
     t.files = [...t.files]..removeAt(index);
+    if (t.kind == TraceKind.text && t.text.trim().isEmpty && t.files.isEmpty) {
+      await remove(journal, traceId);
+      return;
+    }
     await _updateBody(journal, traceId, t);
     notifyListeners();
   }
 
   Future<void> remove(JournalLayer journal, int traceId) async {
     final t = traces[traceId];
-    if (t == null) return;
+    if (t == null || t.deleted) return;
     t.deleted = true;
     await _updateBody(journal, traceId, t);
     _rebuildIndices();
     // Index will fallback and find the next available trace or none.
+    notifyListeners();
   }
 
   Future<void> attach(JournalLayer journal, int traceId, int objectId) async {

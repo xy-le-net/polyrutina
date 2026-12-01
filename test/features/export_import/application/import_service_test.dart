@@ -37,6 +37,10 @@ void main() {
             'source_first_run': 10,
             'source_routine_id': 3,
             'name': 'Imported',
+            'blocks': [
+              {'kind': 'work', 'accumulator': 50, 'time_edited': false},
+              {'kind': 'prep', 'accumulator': 30, 'time_edited': true},
+            ],
             'traces': [
               {
                 'kind': TraceKind.text,
@@ -88,6 +92,8 @@ void main() {
       expect(routine?.id, isNot(3));
       expect(routine?.name, 'Imported');
       expect(routine?.fieldParents, [9]);
+      expect(routine?.blockOf(RoutineBlock.work)?.timeEdited, isFalse);
+      expect(routine?.blockOf(RoutineBlock.prep)?.timeEdited, isTrue);
       expect(
         traces.traces.values.single.files.single.path,
         startsWith('memory:'),

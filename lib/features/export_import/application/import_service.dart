@@ -328,7 +328,13 @@ Future<void> _applyParsed(
 
   for (final b in p.blocks) {
     if (b.accumulator > 0) {
-      await routineLayer.setBlockTime(journal, r.id, b.kind, b.accumulator);
+      await routineLayer.setBlockTime(
+        journal,
+        r.id,
+        b.kind,
+        b.accumulator,
+        timeEdited: b.timeEdited,
+      );
     }
   }
 

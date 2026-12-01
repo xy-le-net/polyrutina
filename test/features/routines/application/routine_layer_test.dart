@@ -144,6 +144,47 @@ void main() {
       expect(routine.lastActionAt, lastPulseAt);
     },
   );
+
+  test('block time edit marker survives journal replay', () async {
+    final journalRepository = MemoryJournalRepository();
+    final journal = JournalLayer(journalRepository);
+    final layer = RoutineLayer(
+      repository: _MemoryRoutineRepository(),
+      fieldContext: () => (activeFieldId: null, rootId: null),
+      copyTraces: (journal, sourceId, targetId, slots) async {},
+    );
+    await layer.init(journal);
+    final routine = await layer.createRoutine(journal);
+    await layer.setBlockTime(
+      journal,
+      routine.id,
+      RoutineBlock.work,
+      50,
+      timeEdited: false,
+    );
+    expect(routine.blockOf(RoutineBlock.work)!.timeEdited, isFalse);
+
+    layer.dispose();
+    journal.dispose();
+
+    final replayJournal = JournalLayer(journalRepository);
+    final replayLayer = RoutineLayer(
+      repository: _MemoryRoutineRepository(),
+      fieldContext: () => (activeFieldId: null, rootId: null),
+      copyTraces: (journal, sourceId, targetId, slots) async {},
+    );
+    addTearDown(replayJournal.dispose);
+    addTearDown(replayLayer.dispose);
+    await replayLayer.init(replayJournal);
+
+    expect(
+      replayLayer
+          .findRoutine(routine.id)!
+          .blockOf(RoutineBlock.work)!
+          .timeEdited,
+      isFalse,
+    );
+  });
 }
 
 class _MemoryRoutineRepository implements RoutineRepository {

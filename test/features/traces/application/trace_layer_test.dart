@@ -58,6 +58,60 @@ void main() {
     },
   );
 
+  test(
+    'removing the final media deletes an empty text trace but keeps its note',
+    () async {
+      final journal = JournalLayer(MemoryJournalRepository());
+      final layer = TraceLayer(_MissingTraceRepository());
+      addTearDown(journal.dispose);
+      addTearDown(layer.dispose);
+
+      await layer.init(journal);
+      var notifications = 0;
+      layer.addListener(() => notifications++);
+      await layer.attachFile(
+        journal,
+        objectId: 42,
+        slot: 'prep',
+        file: TraceFile(
+          kind: MediaKind.photo,
+          path: '/media/photo.jpg',
+          name: 'photo.jpg',
+        ),
+      );
+      final emptyTrace = layer.findFirstByKindSlot(42, TraceKind.text, 'prep')!;
+      final beforeRemoval = notifications;
+
+      await layer.removeFile(journal, emptyTrace.id, 0);
+
+      expect(emptyTrace.deleted, isTrue);
+      expect(layer.attachedTo(42), isEmpty);
+      expect(notifications, greaterThan(beforeRemoval));
+
+      final noteId = await layer.createText(
+        journal,
+        slot: 'prep',
+        text: 'Keep this note',
+        parents: [42],
+      );
+      await layer.attachFile(
+        journal,
+        objectId: 42,
+        slot: 'prep',
+        file: TraceFile(
+          kind: MediaKind.photo,
+          path: '/media/another.jpg',
+          name: 'another.jpg',
+        ),
+      );
+      await layer.removeFile(journal, noteId, 0);
+
+      expect(layer.find(noteId)!.deleted, isFalse);
+      expect(layer.find(noteId)!.text, 'Keep this note');
+      expect(layer.find(noteId)!.files, isEmpty);
+    },
+  );
+
   test('copies routine traces and links non-editable traces', () async {
     final journal = JournalLayer(MemoryJournalRepository());
     final layer = TraceLayer(_MissingTraceRepository());
