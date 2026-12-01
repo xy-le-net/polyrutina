@@ -103,6 +103,9 @@ void main() {
     expect(find.byType(TimerText), findsOneWidget);
     expect(find.byIcon(Icons.edit_note), findsOneWidget);
     expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget);
+    final tickerPult = tester.getRect(find.byIcon(Icons.pause));
+    final firstTraceIcon = tester.getRect(find.byIcon(Icons.edit_note));
+    expect(firstTraceIcon.top, greaterThan(tickerPult.bottom));
   });
 }
 

@@ -282,37 +282,44 @@ class RoutinePlate extends ConsumerWidget {
                   t: i18n.t,
                   ticker: ticker,
                 ),
-                if (traceIndicators.isNotEmpty) ...[
-                  SizedBox(height: dateSize * 0.25),
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: dateSize * 0.25,
-                      vertical: dateSize * 0.15,
-                    ),
-                    decoration: BoxDecoration(
-                      color: textSoft.withAlpha(55),
-                      borderRadius: BorderRadius.circular(radiusW * 0.35),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var i = 0; i < traceIndicators.length; i++) ...[
-                          if (i != 0) SizedBox(width: dateSize * 0.15),
-                          Icon(
-                            traceIndicators[i],
-                            size: dateSize,
-                            color: textMain,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ],
           SizedBox(width: side * 0.15),
-          Center(child: rightControl),
+          if (hasTicker && traceIndicators.isNotEmpty)
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                rightControl,
+                SizedBox(height: dateSize * 0.25),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: dateSize * 0.25,
+                    vertical: dateSize * 0.15,
+                  ),
+                  decoration: BoxDecoration(
+                    color: textSoft.withAlpha(55),
+                    borderRadius: BorderRadius.circular(radiusW * 0.35),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < traceIndicators.length; i++) ...[
+                        if (i != 0) SizedBox(width: dateSize * 0.15),
+                        Icon(
+                          traceIndicators[i],
+                          size: dateSize,
+                          color: textMain,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            )
+          else
+            Center(child: rightControl),
         ],
       ),
     );

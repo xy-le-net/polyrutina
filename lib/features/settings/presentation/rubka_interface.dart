@@ -12,6 +12,7 @@ import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
+import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 class RubkaInterface extends ConsumerWidget {
   final void Function(String key, String value) onSet;
@@ -95,58 +96,45 @@ class RubkaInterface extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: HelpLabel(
-                helpKey: 'bort.lang',
-                text: i18n.t('bort.lang'),
-                style: TextStyle(color: fg),
-              ),
-            ),
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: HelpLabel(
+          helpKey: 'bort.lang',
+          text: i18n.t('bort.lang'),
+          style: TextStyle(color: fg),
+          textAlign: TextAlign.right,
+        ),
+        controls: Pult(
+          spec: PultSpec(
+            id: 'lang',
+            icon: Icons.language,
+            centerText: shortNames[bort.lang],
+            label: i18n.t('lang.${bort.lang}'),
+            alwaysLabel: true,
+            subsBuilder: () {
+              final out = <PultSpec>[];
+              for (final l in langs) {
+                if (l.$1 == bort.lang) continue;
+                out.add(
+                  PultSpec(
+                    id: 'lang_${l.$1}',
+                    icon: Icons.language,
+                    centerText: shortNames[l.$1],
+                    label: i18n.t(l.$2),
+                    alwaysLabel: true,
+                    onTap: () => onSet('lang', l.$1),
+                  ),
+                );
+              }
+              return out;
+            },
           ),
-          Expanded(
-            flex: 1,
-            child: Align(
-              alignment: bort.leftHanded
-                  ? AlignmentDirectional.centerEnd
-                  : AlignmentDirectional.centerStart,
-              child: Pult(
-                spec: PultSpec(
-                  id: 'lang',
-                  icon: Icons.language,
-                  centerText: shortNames[bort.lang],
-                  label: i18n.t('lang.${bort.lang}'),
-                  alwaysLabel: true,
-                  subsBuilder: () {
-                    final out = <PultSpec>[];
-                    for (final l in langs) {
-                      if (l.$1 == bort.lang) continue;
-                      out.add(
-                        PultSpec(
-                          id: 'lang_${l.$1}',
-                          icon: Icons.language,
-                          centerText: shortNames[l.$1],
-                          label: i18n.t(l.$2),
-                          alwaysLabel: true,
-                          onTap: () => onSet('lang', l.$1),
-                        ),
-                      );
-                    }
-                    return out;
-                  },
-                ),
-                fg: fg,
-                bg: bg,
-                signal: signal,
-                overrideSize: side,
-              ),
-            ),
-          ),
-        ],
+          fg: fg,
+          bg: bg,
+          signal: signal,
+          overrideSize: side,
+        ),
       ),
     );
   }
@@ -173,37 +161,24 @@ class RubkaInterface extends ConsumerWidget {
       out.add(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    i18n.t('routine.block.$k'),
-                    style: TextStyle(color: fg),
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 1,
-                child: Align(
-                  alignment: bort.leftHanded
-                      ? AlignmentDirectional.centerStart
-                      : AlignmentDirectional.centerEnd,
-                  child: PultTick(
-                    id: 'slot_$k',
-                    value: on,
-                    binary: true,
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    overrideSize: side,
-                    onTap: () => bort.setDefaultSlot(k, !on),
-                  ),
-                ),
-              ),
-            ],
+          child: RubkaColumns(
+            side: side,
+            leftHanded: bort.leftHanded,
+            content: Text(
+              i18n.t('routine.block.$k'),
+              textAlign: TextAlign.right,
+              style: TextStyle(color: fg),
+            ),
+            controls: PultTick(
+              id: 'slot_$k',
+              value: on,
+              binary: true,
+              fg: fg,
+              bg: bg,
+              signal: signal,
+              overrideSize: side,
+              onTap: () => bort.setDefaultSlot(k, !on),
+            ),
           ),
         ),
       );
@@ -251,38 +226,25 @@ class RubkaInterface extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 3,
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: HelpLabel(
-                helpKey: 'bort.$key',
-                text: i18n.t('bort.$key'),
-                style: TextStyle(color: fg),
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 1,
-            child: Align(
-              alignment: bort.leftHanded
-                  ? AlignmentDirectional.centerStart
-                  : AlignmentDirectional.centerEnd,
-              child: _settingField(
-                context,
-                key,
-                type,
-                value,
-                fg,
-                bg,
-                signal,
-                side,
-              ),
-            ),
-          ),
-        ],
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: HelpLabel(
+          helpKey: 'bort.$key',
+          text: i18n.t('bort.$key'),
+          style: TextStyle(color: fg),
+          textAlign: TextAlign.right,
+        ),
+        controls: _settingField(
+          context,
+          key,
+          type,
+          value,
+          fg,
+          bg,
+          signal,
+          side,
+        ),
       ),
     );
   }

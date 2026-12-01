@@ -1,5 +1,6 @@
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
+import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/settings/data/theme_store.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,9 @@ import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
+import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
+import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 class RubkaAppearance extends ConsumerWidget {
   final int parity;
@@ -48,23 +52,45 @@ class RubkaAppearance extends ConsumerWidget {
 
     final scaleRow = Padding(
       padding: EdgeInsets.symmetric(vertical: side * 0.05),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          HelpLabel(
-            helpKey: 'bort.scale',
-            text: i18n.t('bort.scale'),
-            style: TextStyle(color: fg),
-          ),
-          BortField(
-            initial: bort.scale.toStringAsFixed(2),
-            fg: fg,
-            readOnly: false,
-            onChanged: (v) => bort.setDraft('scale', v),
-            onCommit: (v) async => set('scale', v),
-          ),
-        ],
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                HelpLabel(
+                  helpKey: 'bort.scale',
+                  text: i18n.t('bort.scale'),
+                  style: TextStyle(color: fg),
+                ),
+                Text(
+                  '${bort.scale.toStringAsFixed(1)}×',
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: metrics.textSize(BortTextRole.caption),
+                  ),
+                ),
+              ],
+            ),
+            Slider(
+              value: bort.scale,
+              min: OperationalLayer.minScale,
+              max: OperationalLayer.maxScale,
+              divisions: 12,
+              label: '${bort.scale.toStringAsFixed(1)}×',
+              activeColor: fgsignal,
+              onChanged: (value) => bort.set(
+                'scale',
+                (value * 10).roundToDouble().toStringAsFixed(1),
+              ),
+            ),
+          ],
+        ),
+        controls: const SizedBox.shrink(),
       ),
     );
 
@@ -150,33 +176,24 @@ class RubkaAppearance extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
-            Expanded(
-              flex: 3,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: HelpLabel(
-                  helpKey: helpKey,
-                  text: label,
-                  style: TextStyle(color: fg),
-                ),
+            RubkaColumns(
+              side: side,
+              leftHanded: bort.leftHanded,
+              content: HelpLabel(
+                helpKey: helpKey,
+                text: label,
+                style: TextStyle(color: fg),
+                textAlign: TextAlign.right,
               ),
-            ),
-            Expanded(
-              flex: 1,
-              child: Align(
-                alignment: bort.leftHanded
-                    ? AlignmentDirectional.centerStart
-                    : AlignmentDirectional.centerEnd,
-                child: PultTick(
-                  id: id,
-                  value: value,
-                  binary: true,
-                  fg: fg,
-                  bg: bg,
-                  signal: fgsignal,
-                  overrideSize: side,
-                  onTap: onTap,
-                ),
+              controls: PultTick(
+                id: id,
+                value: value,
+                binary: true,
+                fg: fg,
+                bg: bg,
+                signal: fgsignal,
+                overrideSize: side,
+                onTap: onTap,
               ),
             ),
           ],
@@ -229,17 +246,23 @@ class RubkaAppearance extends ConsumerWidget {
     final key = 'theme.$themeName.$role';
     final value = bort.allAsStrings[key] ?? '';
     final c = parseColor(value) ?? Colors.transparent;
+    final metrics = BortMetrics.of(context, compact: true);
+    final captionSize = metrics.textSize(BortTextRole.caption);
+    final fieldWidth =
+        metrics.textSize(BortTextRole.edit) * 4.8 + metrics.fieldPadding * 2;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(role, style: TextStyle(color: fg)),
-          Row(
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: SizedBox(
+          width: fieldWidth,
+          child: Stack(
+            clipBehavior: Clip.none,
             children: [
-              Expanded(
+              Padding(
+                padding: EdgeInsets.only(top: captionSize * 0.45),
                 child: BortField(
                   initial: value,
                   fg: fg,
@@ -248,18 +271,143 @@ class RubkaAppearance extends ConsumerWidget {
                   onCommit: (v) async => bort.set(key, v),
                 ),
               ),
-              const SizedBox(width: 8),
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: c,
-                  border: Border.all(color: fg),
+              Positioned(
+                left: metrics.fieldPadding,
+                top: 0,
+                child: Container(
+                  color: bg,
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: Text(
+                    role,
+                    style: TextStyle(color: fg, fontSize: captionSize),
+                  ),
                 ),
               ),
             ],
           ),
-        ],
+        ),
+        controls: Pult(
+          spec: PultSpec(
+            id: 'color_$role',
+            icon: Icons.color_lens_outlined,
+            selected: true,
+            onTap: () async {
+              final selected = await _pickColor(context, role, c);
+              if (selected != null) {
+                bort.set(key, colorToHex(selected));
+              }
+            },
+          ),
+          fg: fg,
+          bg: bg,
+          signal: c,
+          overrideSize: side,
+        ),
+      ),
+    );
+  }
+
+  Future<Color?> _pickColor(
+    BuildContext context,
+    String role,
+    Color initial,
+  ) async {
+    final i18n = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(i18nProvider)!;
+    var hsv = HSVColor.fromColor(initial);
+    return showDialog<Color>(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setPickerState) {
+          final color = hsv.toColor();
+          final metrics = BortMetrics.of(context, compact: true);
+
+          Widget channel(
+            String label,
+            double value,
+            double max,
+            ValueChanged<double> onChanged,
+          ) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$label ${value.toStringAsFixed(0)}',
+                style: TextStyle(
+                  color: metrics.bort.fg,
+                  fontSize: metrics.smallFontSize,
+                ),
+              ),
+              Slider(
+                value: value,
+                min: 0,
+                max: max,
+                activeColor: color,
+                onChanged: onChanged,
+              ),
+            ],
+          );
+
+          return DialogFrame(
+            onDismiss: () => Navigator.of(dialogContext).pop(),
+            maxWidth: MediaQuery.sizeOf(context).width * 0.9,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DialogTitle(text: role),
+                SizedBox(height: metrics.unit(0.3)),
+                Container(
+                  width: double.infinity,
+                  height: metrics.unit(1.4),
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(metrics.radius * 0.5),
+                  ),
+                ),
+                channel(
+                  'H',
+                  hsv.hue,
+                  360,
+                  (value) => setPickerState(() => hsv = hsv.withHue(value)),
+                ),
+                channel(
+                  'S',
+                  hsv.saturation * 100,
+                  100,
+                  (value) => setPickerState(
+                    () => hsv = hsv.withSaturation(value / 100),
+                  ),
+                ),
+                channel(
+                  'V',
+                  hsv.value * 100,
+                  100,
+                  (value) =>
+                      setPickerState(() => hsv = hsv.withValue(value / 100)),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    LinkText(
+                      text: i18n.t('common.cancel'),
+                      fontSize: metrics.actionFontSize,
+                      padding: metrics.actionPadding,
+                      onTap: () => Navigator.of(dialogContext).pop(),
+                    ),
+                    LinkText(
+                      text: i18n.t('common.ok'),
+                      fontSize: metrics.actionFontSize,
+                      padding: metrics.actionPadding,
+                      onTap: () => Navigator.of(dialogContext).pop(color),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

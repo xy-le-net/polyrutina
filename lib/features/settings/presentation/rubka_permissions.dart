@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 class _PermEntry {
   final String key;
@@ -214,40 +215,30 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       rows.add(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
+          child: RubkaColumns(
             key: ValueKey('perm_row_${e.key}'),
-            children: [
-              Expanded(
-                flex: 3,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(i18n.t(e.key), style: TextStyle(color: fg)),
+            side: side,
+            leftHanded: bort.leftHanded,
+            content: Text(
+              i18n.t(e.key),
+              textAlign: TextAlign.right,
+              style: TextStyle(color: fg),
+            ),
+            controls: Tooltip(
+              message: isWindows ? i18n.t('perm.open_settings') : '',
+              child: Pult(
+                spec: PultSpec(
+                  id: 'perm_${e.key}',
+                  icon: isWindows ? Icons.settings_outlined : _iconFor(s),
+                  selected: selected,
+                  onTap: _loading ? null : () => _onTap(e),
                 ),
+                fg: fg,
+                bg: bg,
+                signal: fgsignal,
+                overrideSize: side,
               ),
-              Expanded(
-                flex: 1,
-                child: Align(
-                  alignment: bort.leftHanded
-                      ? AlignmentDirectional.centerStart
-                      : AlignmentDirectional.centerEnd,
-                  child: Tooltip(
-                    message: isWindows ? i18n.t('perm.open_settings') : '',
-                    child: Pult(
-                      spec: PultSpec(
-                        id: 'perm_${e.key}',
-                        icon: isWindows ? Icons.settings_outlined : _iconFor(s),
-                        selected: selected,
-                        onTap: _loading ? null : () => _onTap(e),
-                      ),
-                      fg: fg,
-                      bg: bg,
-                      signal: fgsignal,
-                      overrideSize: side,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       );

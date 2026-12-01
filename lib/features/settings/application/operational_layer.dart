@@ -69,7 +69,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   @override
   int nextMediaIndex() => _install.nextMediaIndex();
 
-  static const double minScale = 0.5;
+  static const double minScale = 0.8;
   static const double maxScale = 2.0;
   double _scale = 1.4;
   double get scale => _scale;

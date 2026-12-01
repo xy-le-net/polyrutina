@@ -48,6 +48,8 @@
     "routine.collapse_all": "свернуть всё",
     "routine.waiting": "ожидает",
     "routine.completed": "завершено",
+    "routine.collapse_completed": "свернуть выполненные",
+    "routine.expand_completed": "развернуть выполненные",
     "routine.mark_completed": "завершено",
     "routine.overdue": "срочно",
 
@@ -319,6 +321,8 @@
     "routine.collapse_all": "collapse all",
     "routine.waiting": "waiting",
     "routine.completed": "completed",
+    "routine.collapse_completed": "collapse completed",
+    "routine.expand_completed": "expand completed",
     "routine.mark_completed": "completed",
     "routine.overdue": "urgent",
 

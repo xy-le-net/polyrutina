@@ -1537,28 +1537,25 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               ),
             ),
             PositionedDirectional(
-              start: 12,
+              start: 12 + side + 8,
               bottom: 12,
               child: Pult(
                 spec: PultSpec(
                   id: 'expand_all_fields',
                   icon: _allExpanded ? Icons.unfold_less : Icons.unfold_more,
-                  subsBuilder: () => [
+                  onTap: () => _setAllExpanded(!_allExpanded),
+                  longSubs: () => [
                     PultSpec(
-                      id: 'expand_all_nodes',
-                      icon: _allExpanded
-                          ? Icons.unfold_less
-                          : Icons.unfold_more,
-                      label: i18n.t('routine.all'),
-                      onTap: () => _setAllExpanded(!_allExpanded),
+                      id: 'collapse_all_done',
+                      icon: Icons.unfold_less,
+                      label: i18n.t('routine.collapse_completed'),
+                      onTap: () => _setAllDoneExpanded(false),
                     ),
                     PultSpec(
                       id: 'expand_all_done',
-                      icon: Icons.check_box_outlined,
-                      label: i18n.t('routine.completed'),
-                      onTap: () => _setAllDoneExpanded(
-                        !_expandedDone.contains(activeFieldId),
-                      ),
+                      icon: Icons.unfold_more,
+                      label: i18n.t('routine.expand_completed'),
+                      onTap: () => _setAllDoneExpanded(true),
                     ),
                   ],
                 ),
