@@ -28,7 +28,8 @@ class MemoryJournalRepository implements JournalRepository {
   }
 
   @override
-  Stream<List<JournalEntry>> watchAll() => Stream.value(List.of(_entries));
+  Stream<int> watchLastEntryId() =>
+      Stream.value(_entries.isEmpty ? 0 : _entries.last.id);
 
   @override
   Future<List<JournalEntry>> entriesAfter(int fromId, {int? type}) async =>

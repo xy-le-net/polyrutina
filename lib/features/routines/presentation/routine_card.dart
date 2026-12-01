@@ -370,7 +370,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     ref.watch(routineLayerProvider);
     ref.watch(traceLayerProvider);
     ref.watch(fieldLayerProvider);
-    ref.watch(tickerProvider);
     ref.watch(i18nProvider);
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.read(i18nProvider)!;

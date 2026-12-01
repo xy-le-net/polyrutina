@@ -23,6 +23,8 @@ import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/features/routines/presentation/routine_plate.dart';
 import 'package:polyrutina/features/settings/presentation/shift_row.dart';
 
+typedef _RoutineItemBuilder = Widget Function(BuildContext context);
+
 class RoutinesTab extends ConsumerStatefulWidget {
   const RoutinesTab({super.key});
 
@@ -856,7 +858,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     int nodeId,
     int depth,
     Set<int> visited,
-    List<Widget> out, {
+    List<_RoutineItemBuilder> out, {
     bool includeOrphans = true,
     Set<int> excludedRoutineIds = const {},
   }) {
@@ -886,7 +888,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     if (!node.isRoot) {
       out.add(
-        Padding(
+        (_) => Padding(
           padding: EdgeInsets.only(
             left: _indent(depth),
             top: 4,
@@ -917,7 +919,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     for (final r in split.overdue) {
       out.add(
-        Padding(
+        (_) => Padding(
           padding: EdgeInsets.only(
             left: plateIndent,
             top: 4,
@@ -929,11 +931,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       );
     }
     if (split.overdue.isNotEmpty) {
-      out.add(_bareDivider(plateIndent));
+      out.add((_) => _bareDivider(plateIndent));
     }
     for (final r in split.active) {
       out.add(
-        Padding(
+        (_) => Padding(
           padding: EdgeInsets.only(
             left: plateIndent,
             top: 4,
@@ -947,7 +949,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     if (split.done.isNotEmpty) {
       final doneExpanded = _expandedDone.contains(nodeId);
       out.add(
-        _doneDivider(
+        (_) => _doneDivider(
           plateIndent,
           count: split.done.length,
           expanded: doneExpanded,
@@ -957,7 +959,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       if (doneExpanded) {
         for (final r in split.done) {
           out.add(
-            Padding(
+            (_) => Padding(
               padding: EdgeInsets.only(
                 left: plateIndent,
                 top: 4,
@@ -977,7 +979,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       final side = PultScope.of(context).smallSide;
       final pultSide = side * bort.kPultSmall;
       out.add(
-        Padding(
+        (_) => Padding(
           padding: EdgeInsets.only(
             left: plateIndent,
             top: 4,
@@ -1018,7 +1020,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   // Keep unattached routines separate from attached root entries.
   void _buildAllFields(
-    List<Widget> out,
+    List<_RoutineItemBuilder> out,
     FieldLayer fieldLayer, {
     Set<int> excludedRoutineIds = const {},
   }) {
@@ -1039,7 +1041,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final orphans = routines.where((r) => r.fieldParents.isEmpty).toList();
     if (orphans.isNotEmpty) {
       out.add(
-        _doneDivider(
+        (_) => _doneDivider(
           _indent(1),
           title: i18n.t('field.orphans'),
           count: orphans.length,
@@ -1056,7 +1058,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         );
         for (final routine in split.overdue) {
           out.add(
-            Padding(
+            (_) => Padding(
               padding: EdgeInsets.only(
                 left: _indent(1),
                 top: 4,
@@ -1068,11 +1070,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           );
         }
         if (split.overdue.isNotEmpty) {
-          out.add(_bareDivider(_indent(1)));
+          out.add((_) => _bareDivider(_indent(1)));
         }
         for (final routine in split.active) {
           out.add(
-            Padding(
+            (_) => Padding(
               padding: EdgeInsets.only(
                 left: _indent(1),
                 top: 4,
@@ -1085,7 +1087,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         }
         if (split.done.isNotEmpty) {
           out.add(
-            _doneDivider(
+            (_) => _doneDivider(
               _indent(1),
               count: split.done.length,
               expanded: _orphansDoneExpanded,
@@ -1096,7 +1098,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           if (_orphansDoneExpanded) {
             for (final routine in split.done) {
               out.add(
-                Padding(
+                (_) => Padding(
                   padding: EdgeInsets.only(
                     left: _indent(1),
                     top: 4,
@@ -1117,7 +1119,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           root.id == fieldLayer.rootId || _expandedAllFields.contains(root.id);
       if (root.id != fieldLayer.rootId && root.name != i18n.t('field.root')) {
         out.add(
-          _doneDivider(
+          (_) => _doneDivider(
             _indent(1),
             title: root.name.isEmpty ? '—' : root.name,
             expanded: expanded,
@@ -1179,7 +1181,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     ref.watch(routineLayerProvider);
     ref.watch(traceLayerProvider);
     ref.watch(fieldLayerProvider);
-    ref.watch(tickerProvider);
     ref.watch(i18nProvider);
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.read(i18nProvider)!;
@@ -1189,14 +1190,14 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final dim = bort.mid;
     final side = PultScope.of(context).smallSide;
 
-    final items = <Widget>[];
+    final itemBuilders = <_RoutineItemBuilder>[];
     final fieldLayer = ref.read(fieldLayerProvider);
     final activeFieldId = fieldLayer.activeFieldId;
     final runningRoutines = _runningRoutinesForCurrentField(fieldLayer);
     final runningIds = runningRoutines.map((routine) => routine.id).toSet();
     if (runningRoutines.isNotEmpty) {
-      items.add(
-        Padding(
+      itemBuilders.add(
+        (_) => Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
           child: Text(
             '${i18n.t('routine.in_work')} (${runningRoutines.length})',
@@ -1208,8 +1209,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         ),
       );
       for (final routine in runningRoutines) {
-        items.add(
-          Padding(
+        itemBuilders.add(
+          (_) => Padding(
             padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
             child: _routinePlate(routine),
           ),
@@ -1217,22 +1218,29 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       }
     }
     if (activeFieldId != null && activeFieldId == fieldLayer.rootId) {
-      _buildAllFields(items, fieldLayer, excludedRoutineIds: runningIds);
+      _buildAllFields(itemBuilders, fieldLayer, excludedRoutineIds: runningIds);
     } else if (activeFieldId != null) {
-      _buildTree(activeFieldId, 0, {}, items, excludedRoutineIds: runningIds);
+      _buildTree(
+        activeFieldId,
+        0,
+        {},
+        itemBuilders,
+        excludedRoutineIds: runningIds,
+      );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
         Widget body;
-        if (items.isEmpty) {
+        if (itemBuilders.isEmpty) {
           body = Center(
             child: Text(i18n.t('routine.none'), style: TextStyle(color: dim)),
           );
         } else {
-          body = ListView(
+          body = ListView.builder(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 80),
-            children: items,
+            itemCount: itemBuilders.length,
+            itemBuilder: (context, index) => itemBuilders[index](context),
           );
         }
         body = Center(child: body);

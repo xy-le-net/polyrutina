@@ -93,7 +93,7 @@ class RoutineBlockView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
-    final ticker = ref.watch(tickerProvider);
+    final ticker = ref.read(tickerProvider);
     final colonVisible = ticker.colonVisible;
     final side = PultScope.of(context).smallSide;
     final metrics = BortMetrics.of(context);

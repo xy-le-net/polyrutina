@@ -38,7 +38,7 @@ class RoutinePlate extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
-    final ticker = ref.watch(tickerProvider);
+    final ticker = ref.read(tickerProvider);
     final routineLayer = ref.watch(routineLayerProvider);
     final fieldId =
         ref.watch(fieldLayerProvider).activeFieldId ??

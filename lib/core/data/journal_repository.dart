@@ -6,7 +6,7 @@ import 'package:polyrutina/core/domain/journal_types.dart';
 abstract interface class JournalRepository {
   Future<T> transaction<T>(Future<T> Function() action);
   Future<int> insert({required int type, required String body, int flags = 0});
-  Stream<List<JournalEntry>> watchAll();
+  Stream<int> watchLastEntryId();
   Future<List<JournalEntry>> entriesAfter(int fromId, {int? type});
   Future<List<JournalEntry>> all();
   Future<void> clearEntries();
@@ -42,11 +42,12 @@ class DriftJournalRepository implements JournalRepository {
   }
 
   @override
-  Stream<List<JournalEntry>> watchAll() {
-    return (_db.select(_db.journal)
-          ..orderBy([(table) => OrderingTerm.asc(table.id)]))
-        .watch()
-        .map((rows) => rows.map(_toEntry).toList());
+  Stream<int> watchLastEntryId() {
+    final lastId = _db.journal.id.max();
+    return (_db.selectOnly(_db.journal)..addColumns([lastId]))
+        .watchSingle()
+        .map((row) => row.read(lastId) ?? 0)
+        .distinct();
   }
 
   @override

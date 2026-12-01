@@ -42,9 +42,10 @@ class JournalLayer extends ChangeNotifier {
 
   bool _stateDirty = false;
   bool _pumping = false;
+  bool _pumpRequested = false;
   int _txDepth = 0;
 
-  StreamSubscription<List<JournalEntry>>? _sub;
+  StreamSubscription<int>? _sub;
 
   Future<void> init() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -53,7 +54,13 @@ class JournalLayer extends ChangeNotifier {
   }
 
   void start() {
-    _sub ??= watchAll().listen((_) => pump());
+    _sub ??= repository.watchLastEntryId().listen((lastId) {
+      if (_layers.isEmpty) return;
+      final minLast = _layers.values
+          .map((layer) => layer.lastId)
+          .reduce((a, b) => a < b ? a : b);
+      if (lastId > minLast) pump();
+    });
   }
 
   @override
@@ -107,30 +114,36 @@ class JournalLayer extends ChangeNotifier {
   }
 
   Future<void> pump() async {
-    if (_pumping) return;
+    if (_pumping) {
+      _pumpRequested = true;
+      return;
+    }
     if (_layers.isEmpty) return;
     _pumping = true;
     try {
-      while (true) {
-        final minLast = _layers.values
-            .map((l) => l.lastId)
-            .reduce((a, b) => a < b ? a : b);
-        final entries = await entriesAfter(minLast);
-        if (entries.isEmpty) break;
-        for (final e in entries) {
-          for (final l in _layers.values) {
-            if (e.id <= l.lastId) continue;
-            if (l.types.contains(e.type)) {
-              try {
-                l.apply(e);
-              } catch (_) {}
+      do {
+        _pumpRequested = false;
+        while (true) {
+          final minLast = _layers.values
+              .map((l) => l.lastId)
+              .reduce((a, b) => a < b ? a : b);
+          final entries = await entriesAfter(minLast);
+          if (entries.isEmpty) break;
+          for (final e in entries) {
+            for (final l in _layers.values) {
+              if (e.id <= l.lastId) continue;
+              if (l.types.contains(e.type)) {
+                try {
+                  l.apply(e);
+                } catch (_) {}
+              }
+              l.lastId = e.id;
+              l.onProgress?.call(e.id);
+              _stateDirty = true;
             }
-            l.lastId = e.id;
-            l.onProgress?.call(e.id);
-            _stateDirty = true;
           }
         }
-      }
+      } while (_pumpRequested);
     } finally {
       _pumping = false;
     }
@@ -158,10 +171,6 @@ class JournalLayer extends ChangeNotifier {
     final id = await repository.insert(type: type, body: body, flags: flags);
     if (_txDepth == 0) await pump();
     return id;
-  }
-
-  Stream<List<JournalEntry>> watchAll() {
-    return repository.watchAll();
   }
 
   Future<List<JournalEntry>> entriesAfter(int fromId, {int? type}) {

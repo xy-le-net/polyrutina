@@ -50,7 +50,6 @@ class _ShiftRowState extends ConsumerState<ShiftRow> {
   Widget build(BuildContext context) {
     final bort = ref.watch(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
-    final ticker = ref.watch(tickerProvider);
     final side = PultScope.of(context).smallSide;
     final fg = bort.fg;
     final dim = bort.mid;
@@ -88,10 +87,8 @@ class _ShiftRowState extends ConsumerState<ShiftRow> {
         context,
         compact: true,
       ).textSize(BortTextRole.base),
-      colonVisible: ticker.colonVisible,
       pultSize: side * 0.95,
       t: i18n.t,
-      ticker: ticker,
       showTimer: false,
     );
 

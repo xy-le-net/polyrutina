@@ -85,6 +85,7 @@ void main() {
       expect(result.media, 1);
       expect(result.bytes, 3);
       final routine = routines.findRoutineBySourceKey('source/10/3');
+      expect(routine?.id, isNot(3));
       expect(routine?.name, 'Imported');
       expect(routine?.fieldParents, [9]);
       expect(
