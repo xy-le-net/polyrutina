@@ -47,24 +47,22 @@ class RubkaAppearance extends ConsumerWidget {
     void set(String key, String value) => bort.set(key, value);
 
     final scaleRow = Padding(
-      padding: EdgeInsets.symmetric(vertical: side * 0.1),
-      child: Row(
+      padding: EdgeInsets.symmetric(vertical: side * 0.05),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: HelpLabel(
-              helpKey: 'bort.scale',
-              text: i18n.t('bort.scale'),
-              style: TextStyle(color: fg),
-            ),
+          HelpLabel(
+            helpKey: 'bort.scale',
+            text: i18n.t('bort.scale'),
+            style: TextStyle(color: fg),
           ),
-          Expanded(
-            child: BortField(
-              initial: bort.scale.toStringAsFixed(2),
-              fg: fg,
-              readOnly: false,
-              onChanged: (v) => bort.setDraft('scale', v),
-              onCommit: (v) async => set('scale', v),
-            ),
+          BortField(
+            initial: bort.scale.toStringAsFixed(2),
+            fg: fg,
+            readOnly: false,
+            onChanged: (v) => bort.setDraft('scale', v),
+            onCommit: (v) async => set('scale', v),
           ),
         ],
       ),
@@ -153,15 +151,22 @@ class RubkaAppearance extends ConsumerWidget {
         child: Row(
           children: [
             Expanded(
-              child: HelpLabel(
-                helpKey: helpKey,
-                text: label,
-                style: TextStyle(color: fg),
+              flex: 3,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: HelpLabel(
+                  helpKey: helpKey,
+                  text: label,
+                  style: TextStyle(color: fg),
+                ),
               ),
             ),
             Expanded(
+              flex: 1,
               child: Align(
-                alignment: AlignmentDirectional.centerStart,
+                alignment: bort.leftHanded
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
                 child: PultTick(
                   id: id,
                   value: value,
@@ -227,34 +232,32 @@ class RubkaAppearance extends ConsumerWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: Text(role, style: TextStyle(color: fg)),
-          ),
-          Expanded(
-            child: Row(
-              children: [
-                Expanded(
-                  child: BortField(
-                    initial: value,
-                    fg: fg,
-                    readOnly: false,
-                    onChanged: (v) => bort.setDraft(key, v),
-                    onCommit: (v) async => bort.set(key, v),
-                  ),
+          Text(role, style: TextStyle(color: fg)),
+          Row(
+            children: [
+              Expanded(
+                child: BortField(
+                  initial: value,
+                  fg: fg,
+                  readOnly: false,
+                  onChanged: (v) => bort.setDraft(key, v),
+                  onCommit: (v) async => bort.set(key, v),
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: c,
-                    border: Border.all(color: fg),
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: c,
+                  border: Border.all(color: fg),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

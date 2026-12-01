@@ -218,11 +218,18 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
             key: ValueKey('perm_row_${e.key}'),
             children: [
               Expanded(
-                child: Text(i18n.t(e.key), style: TextStyle(color: fg)),
+                flex: 3,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(i18n.t(e.key), style: TextStyle(color: fg)),
+                ),
               ),
               Expanded(
+                flex: 1,
                 child: Align(
-                  alignment: AlignmentDirectional.centerStart,
+                  alignment: bort.leftHanded
+                      ? AlignmentDirectional.centerStart
+                      : AlignmentDirectional.centerEnd,
                   child: Tooltip(
                     message: isWindows ? i18n.t('perm.open_settings') : '',
                     child: Pult(

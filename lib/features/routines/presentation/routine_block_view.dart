@@ -118,7 +118,9 @@ class RoutineBlockView extends ConsumerWidget {
       signal = bort.fgsignal;
     }
 
-    final titleSize = metrics.textSize(BortTextRole.header);
+    final titleSize = metrics.textSize(
+      collapsed ? BortTextRole.header : BortTextRole.caption,
+    );
     final expandMarkSize = metrics.textSize(BortTextRole.caption);
     final pad = side * bort.kFramePad;
     final gap = side * bort.kBlockGap;
@@ -434,6 +436,7 @@ class RoutineBlockView extends ConsumerWidget {
       dim: dim,
       fg: fg,
       signal: signal,
+      titleColor: signal,
       titleSize: titleSize,
       expandMarkSize: expandMarkSize,
       pad: pad,

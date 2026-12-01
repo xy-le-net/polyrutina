@@ -55,13 +55,25 @@ class RubkaControl extends ConsumerWidget {
         child: Row(
           children: [
             Expanded(
-              child: HelpLabel(
-                helpKey: helpKey,
-                text: label,
-                style: TextStyle(color: fg),
+              flex: 3,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: HelpLabel(
+                  helpKey: helpKey,
+                  text: label,
+                  style: TextStyle(color: fg),
+                ),
               ),
             ),
-            Expanded(child: control),
+            Expanded(
+              flex: 1,
+              child: Align(
+                alignment: bort.leftHanded
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
+                child: control,
+              ),
+            ),
           ],
         ),
       );
@@ -81,15 +93,25 @@ class RubkaControl extends ConsumerWidget {
       );
     }
 
-    final midnightRow = row(
-      helpKey: 'bort.midnight',
-      label: i18n.t('bort.midnight'),
-      control: BortField(
-        initial: bort.midnight,
-        fg: fg,
-        readOnly: false,
-        onChanged: (v) => bort.setDraft('midnight', v),
-        onCommit: (v) async => bort.set('midnight', v),
+    final midnightRow = Padding(
+      padding: rowPad,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          HelpLabel(
+            helpKey: 'bort.midnight',
+            text: i18n.t('bort.midnight'),
+            style: TextStyle(color: fg),
+          ),
+          BortField(
+            initial: bort.midnight,
+            fg: fg,
+            readOnly: false,
+            onChanged: (v) => bort.setDraft('midnight', v),
+            onCommit: (v) async => bort.set('midnight', v),
+          ),
+        ],
       ),
     );
 
@@ -98,24 +120,44 @@ class RubkaControl extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: HelpLabel(
-              helpKey: 'bort.bort',
-              text: i18n.t('bort.bort'),
-              style: TextStyle(color: fg),
-            ),
+            flex: bort.leftHanded ? 1 : 3,
+            child: bort.leftHanded
+                ? Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: LinkText(
+                      text: bort.bortTime <= 0
+                          ? '0${i18n.t('time.m')}'
+                          : fmtTime(bort.bortTime, i18n.t),
+                      fontSize: metrics.textSize(BortTextRole.base),
+                      fontFamily: 'monospace',
+                      onTap: () => showTimeHistory(context, key: 'bort'),
+                    ),
+                  )
+                : HelpLabel(
+                    helpKey: 'bort.bort',
+                    text: i18n.t('bort.bort'),
+                    style: TextStyle(color: fg),
+                  ),
           ),
           Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: LinkText(
-                text: bort.bortTime <= 0
-                    ? '0${i18n.t('time.m')}'
-                    : fmtTime(bort.bortTime, i18n.t),
-                fontSize: metrics.textSize(BortTextRole.base),
-                fontFamily: 'monospace',
-                onTap: () => showTimeHistory(context, key: 'bort'),
-              ),
-            ),
+            flex: bort.leftHanded ? 3 : 1,
+            child: bort.leftHanded
+                ? HelpLabel(
+                    helpKey: 'bort.bort',
+                    text: i18n.t('bort.bort'),
+                    style: TextStyle(color: fg),
+                  )
+                : Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: LinkText(
+                      text: bort.bortTime <= 0
+                          ? '0${i18n.t('time.m')}'
+                          : fmtTime(bort.bortTime, i18n.t),
+                      fontSize: metrics.textSize(BortTextRole.base),
+                      fontFamily: 'monospace',
+                      onTap: () => showTimeHistory(context, key: 'bort'),
+                    ),
+                  ),
           ),
         ],
       ),
@@ -158,26 +200,50 @@ class RubkaControl extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: AlignmentDirectional.centerStart,
-              child: shiftLabel,
-            ),
+            flex: bort.leftHanded ? 1 : 3,
+            child: bort.leftHanded
+                ? Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: PultTick(
+                      id: 'shift_enabled',
+                      value: bort.shiftEnabled,
+                      binary: true,
+                      fg: fg,
+                      bg: bg,
+                      signal: fgsignal,
+                      overrideSize: side,
+                      onTap: () =>
+                          bort.setBool('shift_enabled', !bort.shiftEnabled),
+                    ),
+                  )
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: shiftLabel,
+                  ),
           ),
           Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: PultTick(
-                id: 'shift_enabled',
-                value: bort.shiftEnabled,
-                binary: true,
-                fg: fg,
-                bg: bg,
-                signal: fgsignal,
-                overrideSize: side,
-                onTap: () => bort.setBool('shift_enabled', !bort.shiftEnabled),
-              ),
-            ),
+            flex: bort.leftHanded ? 3 : 1,
+            child: bort.leftHanded
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: shiftLabel,
+                  )
+                : Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: PultTick(
+                      id: 'shift_enabled',
+                      value: bort.shiftEnabled,
+                      binary: true,
+                      fg: fg,
+                      bg: bg,
+                      signal: fgsignal,
+                      overrideSize: side,
+                      onTap: () =>
+                          bort.setBool('shift_enabled', !bort.shiftEnabled),
+                    ),
+                  ),
           ),
         ],
       ),

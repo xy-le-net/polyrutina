@@ -98,15 +98,22 @@ class RubkaInterface extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: HelpLabel(
-              helpKey: 'bort.lang',
-              text: i18n.t('bort.lang'),
-              style: TextStyle(color: fg),
+            flex: 3,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: HelpLabel(
+                helpKey: 'bort.lang',
+                text: i18n.t('bort.lang'),
+                style: TextStyle(color: fg),
+              ),
             ),
           ),
           Expanded(
+            flex: 1,
             child: Align(
-              alignment: AlignmentDirectional.centerStart,
+              alignment: bort.leftHanded
+                  ? AlignmentDirectional.centerEnd
+                  : AlignmentDirectional.centerStart,
               child: Pult(
                 spec: PultSpec(
                   id: 'lang',
@@ -168,19 +175,22 @@ class RubkaInterface extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             children: [
-              // Slot row labels are not wrapped in HelpLabel: they
-              // name the blocks, not settings with an explanation of
-              // their own; the section heading above carries the
-              // help text for the whole group.
               Expanded(
-                child: Text(
-                  i18n.t('routine.block.$k'),
-                  style: TextStyle(color: fg),
+                flex: 3,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    i18n.t('routine.block.$k'),
+                    style: TextStyle(color: fg),
+                  ),
                 ),
               ),
               Expanded(
+                flex: 1,
                 child: Align(
-                  alignment: AlignmentDirectional.centerStart,
+                  alignment: bort.leftHanded
+                      ? AlignmentDirectional.centerStart
+                      : AlignmentDirectional.centerEnd,
                   child: PultTick(
                     id: 'slot_$k',
                     value: on,
@@ -221,27 +231,55 @@ class RubkaInterface extends ConsumerWidget {
     final type = OperationalLayer.settingTypes[key] ?? 'string';
     final value = bort.allAsStrings[key] ?? '';
 
+    if (type == 'string') {
+      return Padding(
+        padding: EdgeInsets.only(top: side * 0.05),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HelpLabel(
+              helpKey: 'bort.$key',
+              text: i18n.t('bort.$key'),
+              style: TextStyle(color: fg),
+            ),
+            _settingField(context, key, type, value, fg, bg, signal, side),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Expanded(
-            child: HelpLabel(
-              helpKey: 'bort.$key',
-              text: i18n.t('bort.$key'),
-              style: TextStyle(color: fg),
+            flex: 3,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: HelpLabel(
+                helpKey: 'bort.$key',
+                text: i18n.t('bort.$key'),
+                style: TextStyle(color: fg),
+              ),
             ),
           ),
           Expanded(
-            child: _settingField(
-              context,
-              key,
-              type,
-              value,
-              fg,
-              bg,
-              signal,
-              side,
+            flex: 1,
+            child: Align(
+              alignment: bort.leftHanded
+                  ? AlignmentDirectional.centerStart
+                  : AlignmentDirectional.centerEnd,
+              child: _settingField(
+                context,
+                key,
+                type,
+                value,
+                fg,
+                bg,
+                signal,
+                side,
+              ),
             ),
           ),
         ],

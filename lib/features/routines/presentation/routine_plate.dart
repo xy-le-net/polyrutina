@@ -7,6 +7,8 @@ import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:polyrutina/features/traces/application/providers.dart';
+import 'package:polyrutina/features/traces/domain/trace.dart';
 import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
@@ -40,6 +42,7 @@ class RoutinePlate extends ConsumerWidget {
     final i18n = ref.watch(i18nProvider)!;
     final ticker = ref.read(tickerProvider);
     final routineLayer = ref.watch(routineLayerProvider);
+    final traceLayer = ref.watch(traceLayerProvider);
     final fieldId =
         ref.watch(fieldLayerProvider).activeFieldId ??
         ref.read(fieldLayerProvider).rootId;
@@ -79,6 +82,24 @@ class RoutinePlate extends ConsumerWidget {
     final radiusW = side * bort.kRadius;
     final framePad = side * bort.kFramePad * 0.6;
     final hasTicker = routine.hasTicker;
+    final traceKinds = <String>{};
+    final traceMediaKinds = <String>{};
+    for (final trace in traceLayer.attachedTo(routine.id)) {
+      traceKinds.add(trace.kind);
+      for (final file in trace.files) {
+        traceMediaKinds.add(file.kind);
+      }
+    }
+    final traceIndicators = <IconData>[
+      if (traceKinds.contains(TraceKind.text)) Icons.edit_note,
+      if (traceKinds.contains(TraceKind.checklist)) Icons.check_box_outlined,
+      if (traceMediaKinds.contains(MediaKind.audio)) Icons.mic_none,
+      if (traceMediaKinds.contains(MediaKind.photo))
+        Icons.photo_camera_outlined,
+      if (traceMediaKinds.contains(MediaKind.video)) Icons.videocam_outlined,
+      if (traceMediaKinds.contains(MediaKind.geo)) Icons.place_outlined,
+      if (traceMediaKinds.contains(MediaKind.file)) Icons.attach_file,
+    ];
 
     final frame = borderFor(
       parity: parity,
@@ -194,10 +215,7 @@ class RoutinePlate extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (flagsColumn != null) ...[
-            flagsColumn,
-            SizedBox(width: side * 0.15),
-          ],
+          if (flagsColumn != null) ...[flagsColumn],
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerStart,
@@ -250,17 +268,47 @@ class RoutinePlate extends ConsumerWidget {
           ),
           if (hasTicker) ...[
             SizedBox(width: side * 0.15),
-            Center(
-              child: TimerText(
-                seconds: routine.totalSeconds,
-                running: running,
-                fg: textMain,
-                dim: textSoft,
-                numberSize: numberSize,
-                colonVisible: ticker.colonVisible,
-                t: i18n.t,
-                ticker: ticker,
-              ),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TimerText(
+                  seconds: routine.totalSeconds,
+                  running: running,
+                  fg: textMain,
+                  dim: textSoft,
+                  numberSize: numberSize,
+                  colonVisible: ticker.colonVisible,
+                  t: i18n.t,
+                  ticker: ticker,
+                ),
+                if (traceIndicators.isNotEmpty) ...[
+                  SizedBox(height: dateSize * 0.25),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: dateSize * 0.25,
+                      vertical: dateSize * 0.15,
+                    ),
+                    decoration: BoxDecoration(
+                      color: textSoft.withAlpha(55),
+                      borderRadius: BorderRadius.circular(radiusW * 0.35),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (var i = 0; i < traceIndicators.length; i++) ...[
+                          if (i != 0) SizedBox(width: dateSize * 0.15),
+                          Icon(
+                            traceIndicators[i],
+                            size: dateSize,
+                            color: textMain,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
           ],
           SizedBox(width: side * 0.15),

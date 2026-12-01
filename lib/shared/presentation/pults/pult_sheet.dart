@@ -15,6 +15,7 @@ Future<void> showPultSheet({
   required Color signal,
   required double side,
   Listenable? rebuildOn,
+  bool leftHanded = false,
 }) async {
   if (subs.isEmpty) return;
   final state = PultScope.of(context);
@@ -55,9 +56,12 @@ Future<void> showPultSheet({
         side: side,
         state: state,
         closeSheet: closeNow,
+        leftHanded: leftHanded,
       );
       return Align(
-        alignment: AlignmentDirectional.centerStart,
+        alignment: leftHanded
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
         child: Padding(
           // Keep the submenu clear of the fixed root pult.
           padding: EdgeInsets.only(top: ControlRow.reserve(state.smallSide)),
@@ -73,6 +77,7 @@ Future<void> showPultSheet({
                     side: side,
                     state: state,
                     closeSheet: closeNow,
+                    leftHanded: leftHanded,
                   ),
                 ),
         ),
@@ -99,6 +104,7 @@ class _SheetBody extends StatelessWidget {
   final double side;
   final PultState state;
   final VoidCallback closeSheet;
+  final bool leftHanded;
 
   const _SheetBody({
     required this.subs,
@@ -108,6 +114,7 @@ class _SheetBody extends StatelessWidget {
     required this.side,
     required this.state,
     required this.closeSheet,
+    required this.leftHanded,
   });
 
   @override
@@ -142,14 +149,24 @@ class _SheetBody extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadiusDirectional.only(
-              topEnd: Radius.circular(radiusR),
-              bottomEnd: Radius.circular(radiusR),
-            ),
+            borderRadius: leftHanded
+                ? BorderRadiusDirectional.only(
+                    topStart: Radius.circular(radiusR),
+                    bottomStart: Radius.circular(radiusR),
+                  )
+                : BorderRadiusDirectional.only(
+                    topEnd: Radius.circular(radiusR),
+                    bottomEnd: Radius.circular(radiusR),
+                  ),
             border: Border(
               top: BorderSide(color: signal, width: strokeW),
               bottom: BorderSide(color: signal, width: strokeW),
-              right: BorderSide(color: signal, width: strokeW),
+              left: leftHanded
+                  ? BorderSide(color: signal, width: strokeW)
+                  : BorderSide.none,
+              right: leftHanded
+                  ? BorderSide.none
+                  : BorderSide(color: signal, width: strokeW),
             ),
           ),
           child: SafeArea(

@@ -149,6 +149,7 @@ class Pult extends ConsumerWidget {
         signal: signal,
         side: state.smallSide,
         rebuildOn: spec.rebuildOn,
+        leftHanded: readProvider(context, operationalLayerProvider).leftHanded,
       );
       return;
     }
@@ -162,6 +163,7 @@ class Pult extends ConsumerWidget {
         signal: signal,
         side: state.smallSide,
         rebuildOn: spec.rebuildOn,
+        leftHanded: readProvider(context, operationalLayerProvider).leftHanded,
       );
       return;
     }
@@ -194,6 +196,7 @@ class Pult extends ConsumerWidget {
         signal: signal,
         side: state.smallSide,
         rebuildOn: spec.rebuildOn,
+        leftHanded: readProvider(context, operationalLayerProvider).leftHanded,
       );
       return;
     }

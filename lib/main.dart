@@ -466,6 +466,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       bg: _bort.bg,
       signal: _bort.fgsignal,
       side: side,
+      leftHanded: _bort.leftHanded,
     ).whenComplete(() {
       _sheetOpen = false;
     });
@@ -712,7 +713,9 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                     context,
                   ).copyWith(textScaler: TextScaler.noScaling),
                   child: AnnotatedRegion<SystemUiOverlayStyle>(
-                    value: _overlayStyle(_effectiveBrightness(systemBrightness)),
+                    value: _overlayStyle(
+                      _effectiveBrightness(systemBrightness),
+                    ),
                     child: ColoredBox(
                       color: _bort.bg,
                       child: Listener(
@@ -745,7 +748,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                     ),
                   ),
                 ),
-                              ),
+              ),
             ),
           ),
         );

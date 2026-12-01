@@ -19,6 +19,9 @@ import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 import 'package:polyrutina/features/routines/presentation/timer_text.dart';
+import 'package:polyrutina/features/traces/application/providers.dart';
+import 'package:polyrutina/features/traces/application/trace_layer.dart';
+import 'package:polyrutina/features/traces/application/trace_repository.dart';
 
 void main() {
   testWidgets('completion pult replaces the routine ticker until a slot runs', (
@@ -78,12 +81,38 @@ void main() {
       expect(icon.size, 20 * 1.2 * 0.65);
     },
   );
+
+  testWidgets('routine ticker shows a common trace-type strip', (tester) async {
+    final routine = Routine.create(1, at: 100)
+      ..startBlockAt(
+        RoutineBlock.work,
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 - 5,
+      );
+    final traceLayer = TraceLayer(_EmptyTraceRepository())
+      ..traces[10] = Trace(
+        id: 10,
+        kind: TraceKind.text,
+        parents: [1],
+        files: [TraceFile(kind: MediaKind.photo, path: '/tmp/photo.jpg')],
+      );
+    final app = await _routinePlateApp(routine, traceLayer: traceLayer);
+    addTearDown(app.dispose);
+
+    await tester.pumpWidget(app.widget);
+
+    expect(find.byType(TimerText), findsOneWidget);
+    expect(find.byIcon(Icons.edit_note), findsOneWidget);
+    expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget);
+  });
 }
 
 Finder _findPult(String id) =>
     find.byWidgetPredicate((widget) => widget is Pult && widget.spec.id == id);
 
-Future<_RoutinePlateApp> _routinePlateApp(Routine routine) async {
+Future<_RoutinePlateApp> _routinePlateApp(
+  Routine routine, {
+  TraceLayer? traceLayer,
+}) async {
   final bort = OperationalLayer();
   final ticker = AppTicker()..pause();
   final fieldLayer = FieldLayer(_EmptyFieldRepository());
@@ -92,6 +121,7 @@ Future<_RoutinePlateApp> _routinePlateApp(Routine routine) async {
     fieldContext: () => (activeFieldId: null, rootId: null),
     copyTraces: (journal, sourceId, targetId, slots) async {},
   )..routines.add(routine);
+  final resolvedTraceLayer = traceLayer ?? TraceLayer(_EmptyTraceRepository());
   final state = PultState();
   final i18n = await I18n.load('ru');
 
@@ -102,6 +132,7 @@ Future<_RoutinePlateApp> _routinePlateApp(Routine routine) async {
         tickerProvider.overrideWith((ref) => ticker),
         fieldLayerProvider.overrideWith((ref) => fieldLayer),
         routineLayerProvider.overrideWith((ref) => routineLayer),
+        traceLayerProvider.overrideWith((ref) => resolvedTraceLayer),
         i18nProvider.overrideWith(() => _TestI18nController(i18n)),
       ],
       child: MaterialApp(
@@ -164,6 +195,17 @@ class _EmptyRoutineRepository implements RoutineRepository {
   Future<void> save({
     required List<Routine> routines,
     required String? lastActiveBlockKind,
+    required int lastJournalId,
+  }) async {}
+}
+
+class _EmptyTraceRepository implements TraceRepository {
+  @override
+  Future<TraceCache> load() async => const TraceCache.empty();
+
+  @override
+  Future<void> save({
+    required List<Trace> traces,
     required int lastJournalId,
   }) async {}
 }

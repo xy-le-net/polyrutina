@@ -170,6 +170,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
             id: 'r_${r.id}',
             icon: _statusIcon(r),
             label: r.name.isEmpty ? '—' : r.name,
+            alwaysLabel: true,
             selected: r.flags != 0,
             onTap: () => openRoutine(r.id),
           ),
@@ -178,6 +179,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 

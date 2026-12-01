@@ -254,6 +254,17 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     });
   }
 
+  void _setAllDoneExpanded(bool expanded) {
+    final fields = ref.read(fieldLayerProvider);
+    setState(() {
+      _allExpanded = false;
+      _expandedDone
+        ..clear()
+        ..addAll(expanded ? fields.nodes.keys : const <int>{});
+      _orphansDoneExpanded = expanded;
+    });
+  }
+
   Set<int> _routineFieldPathIds(Routine routine) {
     final nodes = ref.read(fieldLayerProvider).nodes;
     final selected = <int>{};
@@ -1526,13 +1537,30 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               ),
             ),
             PositionedDirectional(
-              end: 12,
+              start: 12,
               bottom: 12,
               child: Pult(
                 spec: PultSpec(
                   id: 'expand_all_fields',
                   icon: _allExpanded ? Icons.unfold_less : Icons.unfold_more,
-                  onTap: () => _setAllExpanded(!_allExpanded),
+                  subsBuilder: () => [
+                    PultSpec(
+                      id: 'expand_all_nodes',
+                      icon: _allExpanded
+                          ? Icons.unfold_less
+                          : Icons.unfold_more,
+                      label: i18n.t('routine.all'),
+                      onTap: () => _setAllExpanded(!_allExpanded),
+                    ),
+                    PultSpec(
+                      id: 'expand_all_done',
+                      icon: Icons.check_box_outlined,
+                      label: i18n.t('routine.completed'),
+                      onTap: () => _setAllDoneExpanded(
+                        !_expandedDone.contains(activeFieldId),
+                      ),
+                    ),
+                  ],
                 ),
                 fg: fg,
                 bg: bg,
