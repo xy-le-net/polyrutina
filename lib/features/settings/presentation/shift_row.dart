@@ -105,7 +105,7 @@ class _ShiftRowState extends ConsumerState<ShiftRow> {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Align(alignment: Alignment.centerRight, child: pulse),
+      child: Align(alignment: AlignmentDirectional.centerEnd, child: pulse),
     );
   }
 }

@@ -150,6 +150,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
         '${_bort.scale.toStringAsFixed(4)}|'
         '${_bort.systemBrightness.name}|'
         '${_bort.lang}|'
+        '${_bort.leftHanded}|'
         '${_bort.colorToHex(_bort.bg)}|'
         '${_bort.colorToHex(_bort.bgsignal)}|'
         '${_bort.colorToHex(_bort.mid)}|'
@@ -700,46 +701,51 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                   defaultTargetPlatform == TargetPlatform.macOS)
                 const SingleActivator(LogicalKeyboardKey.escape): _handleEscape,
             },
-            child: PultScope(
-              state: _pultState,
-              child: MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: TextScaler.noScaling),
-                child: AnnotatedRegion<SystemUiOverlayStyle>(
-                  value: _overlayStyle(_effectiveBrightness(systemBrightness)),
-                  child: ColoredBox(
-                    color: _bort.bg,
-                    child: Listener(
-                      behavior: HitTestBehavior.translucent,
-                      onPointerDown: (event) {
-                        _bort.pulseBort();
-                        if (event.kind == PointerDeviceKind.mouse &&
-                            (event.buttons & kSecondaryMouseButton) != 0) {
-                          _handleEscape();
-                        }
-                      },
-                      child: SafeArea(
-                        child: Stack(
-                          children: [
-                            child ?? const SizedBox.shrink(),
-                            Positioned(
-                              left: _rootPad,
-                              top: _rootPad,
-                              child: RootPult(
-                                side: rootSide,
-                                fg: _bort.fg,
-                                bg: _bort.bg,
-                                onOpen: _openTabsSheet,
+            child: Directionality(
+              textDirection: _bort.leftHanded
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              child: PultScope(
+                state: _pultState,
+                child: MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: TextScaler.noScaling),
+                  child: AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: _overlayStyle(_effectiveBrightness(systemBrightness)),
+                    child: ColoredBox(
+                      color: _bort.bg,
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (event) {
+                          _bort.pulseBort();
+                          if (event.kind == PointerDeviceKind.mouse &&
+                              (event.buttons & kSecondaryMouseButton) != 0) {
+                            _handleEscape();
+                          }
+                        },
+                        child: SafeArea(
+                          child: Stack(
+                            children: [
+                              child ?? const SizedBox.shrink(),
+                              PositionedDirectional(
+                                start: _rootPad,
+                                top: _rootPad,
+                                child: RootPult(
+                                  side: rootSide,
+                                  fg: _bort.fg,
+                                  bg: _bort.bg,
+                                  onOpen: _openTabsSheet,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
+                              ),
             ),
           ),
         );

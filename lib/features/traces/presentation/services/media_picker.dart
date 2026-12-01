@@ -125,7 +125,8 @@ Future<void> _addPhotoLoop(
 ) async {
   while (true) {
     final took = await _pickOncePhoto(context, objectId, slot);
-    if (!took) return;
+    if (!took || !context.mounted) return;
+    if (!readProvider(context, operationalLayerProvider).serialPhoto) return;
   }
 }
 
@@ -162,7 +163,8 @@ Future<void> _addVideoLoop(
 ) async {
   while (true) {
     final took = await _pickOnceVideo(context, objectId, slot);
-    if (!took) return;
+    if (!took || !context.mounted) return;
+    if (!readProvider(context, operationalLayerProvider).serialVideo) return;
   }
 }
 
@@ -203,6 +205,8 @@ void _showMediaError(
     SnackBar(
       content: Text(
         readProvider(context, i18nProvider)!.t('media.capture_failed'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
     ),
   );

@@ -103,7 +103,7 @@ class RubkaControl extends ConsumerWidget {
           ),
           Expanded(
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: LinkText(
                 text: bort.bortTime <= 0
                     ? '0${i18n.t('time.m')}'
@@ -158,13 +158,13 @@ class RubkaControl extends ConsumerWidget {
             width: _labelW,
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: shiftLabel,
             ),
           ),
           Expanded(
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: PultTick(
                 id: 'shift_enabled',
                 value: bort.shiftEnabled,
@@ -189,7 +189,7 @@ class RubkaControl extends ConsumerWidget {
           helpKey: 'bort.mutex_routines',
           label: i18n.t('bort.mutex_routines'),
           control: Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: PultTick(
               id: 'mutex_routines',
               value: bort.mutexRoutines,
@@ -206,7 +206,7 @@ class RubkaControl extends ConsumerWidget {
           helpKey: 'bort.mutex_slots',
           label: i18n.t('bort.mutex_slots'),
           control: Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: PultTick(
               id: 'mutex_slots',
               value: bort.mutexSlots,
@@ -224,7 +224,7 @@ class RubkaControl extends ConsumerWidget {
             helpKey: 'bort.mutex_shift',
             label: i18n.t('bort.mutex_shift'),
             control: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: PultTick(
                 id: 'mutex_shift',
                 value: bort.mutexShift,

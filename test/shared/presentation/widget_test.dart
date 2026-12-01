@@ -450,6 +450,54 @@ void main() {
     expect(pultState.confirmingId, 'confirm');
   });
 
+  testWidgets('haptic feedback can be disabled in settings', (tester) async {
+    final bort = OperationalLayer()..haptics = false;
+    final pultState = PultState();
+    addTearDown(pultState.dispose);
+
+    final hapticCalls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          hapticCalls.add(call);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => BortScope(
+          bort: bort,
+          child: PultScope(state: pultState, child: child!),
+        ),
+        home: const Scaffold(
+          body: Pult(
+            spec: PultSpec(
+              id: 'confirm',
+              icon: Icons.check,
+              confirm: true,
+              onTap: _noop,
+            ),
+            fg: Colors.black,
+            bg: Colors.white,
+            signal: Colors.red,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(Pult));
+    await tester.pump();
+
+    expect(
+      hapticCalls.where((call) => call.method == 'HapticFeedback.vibrate'),
+      isEmpty,
+    );
+    expect(pultState.confirmingId, 'confirm');
+  });
+
   testWidgets('pult with tap submenu opens from a long press', (tester) async {
     final bort = OperationalLayer();
     final pultState = PultState();

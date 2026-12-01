@@ -92,4 +92,57 @@ void main() {
       greaterThanOrEqualTo(ControlRow.reserve(pultState.smallSide)),
     );
   });
+
+  testWidgets('dialog frame can occupy its configured maximum width', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final bort = OperationalLayer();
+    final pultState = PultState()..baseSide = 32;
+    addTearDown(pultState.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [operationalLayerProvider.overrideWith((ref) => bort)],
+        child: PultScope(
+          state: pultState,
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () {
+                  showDialog<void>(
+                    context: context,
+                    builder: (_) => DialogFrame(
+                      onDismiss: () => Navigator.of(context).pop(),
+                      margin: 20,
+                      maxWidth: 320,
+                      fillWidth: true,
+                      child: const Text('Wide dialog'),
+                    ),
+                  );
+                },
+                child: const Text('Open wide'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open wide'));
+    await tester.pumpAndSettle();
+
+    final surface = find.descendant(
+      of: find.byType(DialogFrame),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is DecoratedBox && widget.decoration is BoxDecoration,
+      ),
+    );
+    expect(tester.getSize(surface.first).width, closeTo(320, 0.1));
+  });
 }

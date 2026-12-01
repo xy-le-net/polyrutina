@@ -195,7 +195,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       children: [
         // Fixed control row: prev · month title · next.
         Padding(
-          padding: const EdgeInsets.only(bottom: 8, right: 12),
+          padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
           child: ControlRow(
             rootSide: side,
             alignment: Alignment.center,
@@ -206,7 +206,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                 Pult(
                   spec: PultSpec(
                     id: 'prev_month',
-                    icon: Icons.chevron_left,
+                    icon: Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_right
+                        : Icons.chevron_left,
                     onTap: () => _shift(-1),
                   ),
                   fg: bort.fg,
@@ -239,7 +241,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                             color: bort.mid,
                             fontSize: BortMetrics.of(
                               context,
-                            ).textSize(BortTextRole.caption),
+                            ).textSize(BortTextRole.header),
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -252,7 +254,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                 Pult(
                   spec: PultSpec(
                     id: 'next_month',
-                    icon: Icons.chevron_right,
+                    icon: Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_left
+                        : Icons.chevron_right,
                     onTap: () => _shift(1),
                   ),
                   fg: bort.fg,
@@ -509,7 +513,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
     final TextStyle style = TextStyle(
       color: numberColor,
-      fontSize: BortMetrics.of(context).textSize(BortTextRole.caption),
+      fontSize: BortMetrics.of(context).textSize(BortTextRole.base),
       height: 1.0,
       decoration: m.completed ? TextDecoration.underline : TextDecoration.none,
       decorationColor: bort.mid,

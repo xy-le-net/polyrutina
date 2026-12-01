@@ -81,6 +81,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   String lang = 'ru';
   String anchor = 'tl';
   bool labelsButtons = true;
+  bool haptics = true;
+  bool leftHanded = false;
+  bool serialPhoto = true;
+  bool serialVideo = false;
   bool blockAppearance = false;
   bool blockInterface = false;
   bool blockData = false;
@@ -322,6 +326,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       lang = data['lang'] as String? ?? lang;
       anchor = data['anchor'] as String? ?? anchor;
       labelsButtons = data['labels_buttons'] as bool? ?? labelsButtons;
+      haptics = data['haptics'] as bool? ?? haptics;
+      leftHanded = data['left_handed'] as bool? ?? leftHanded;
+      serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
+      serialVideo = data['serial_video'] as bool? ?? serialVideo;
       blockAppearance = data['block_appearance'] as bool? ?? blockAppearance;
       blockInterface = data['block_interface'] as bool? ?? blockInterface;
       blockData = data['block_data'] as bool? ?? blockData;
@@ -375,6 +383,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     lang = data['lang'] as String? ?? lang;
     anchor = data['anchor'] as String? ?? anchor;
     labelsButtons = data['labels_buttons'] as bool? ?? labelsButtons;
+    haptics = data['haptics'] as bool? ?? haptics;
+    leftHanded = data['left_handed'] as bool? ?? leftHanded;
+    serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
+    serialVideo = data['serial_video'] as bool? ?? serialVideo;
     blockAppearance = data['block_appearance'] as bool? ?? blockAppearance;
     blockInterface = data['block_interface'] as bool? ?? blockInterface;
     blockData = data['block_data'] as bool? ?? blockData;
@@ -789,6 +801,18 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       case 'labels_buttons':
         labelsButtons = _parseBool(value) ?? labelsButtons;
         break;
+      case 'haptics':
+        haptics = _parseBool(value) ?? haptics;
+        break;
+      case 'left_handed':
+        leftHanded = _parseBool(value) ?? leftHanded;
+        break;
+      case 'serial_photo':
+        serialPhoto = _parseBool(value) ?? serialPhoto;
+        break;
+      case 'serial_video':
+        serialVideo = _parseBool(value) ?? serialVideo;
+        break;
       case 'block_appearance':
         blockAppearance = _parseBool(value) ?? blockAppearance;
         break;
@@ -916,6 +940,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'lang': lang,
       'anchor': anchor,
       'labels_buttons': labelsButtons,
+      'haptics': haptics,
+      'left_handed': leftHanded,
+      'serial_photo': serialPhoto,
+      'serial_video': serialVideo,
       'block_appearance': blockAppearance,
       'block_interface': blockInterface,
       'block_data': blockData,
@@ -968,6 +996,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['scale'] = scale.toStringAsFixed(2);
     out['lang'] = lang;
     out['labels_buttons'] = labelsButtons.toString();
+    out['haptics'] = haptics.toString();
+    out['left_handed'] = leftHanded.toString();
+    out['serial_photo'] = serialPhoto.toString();
+    out['serial_video'] = serialVideo.toString();
     out['block_appearance'] = blockAppearance.toString();
     out['block_interface'] = blockInterface.toString();
     out['block_data'] = blockData.toString();
@@ -999,6 +1031,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'scale': 'string',
     'lang': 'string',
     'labels_buttons': 'bool',
+    'haptics': 'bool',
+    'left_handed': 'bool',
+    'serial_photo': 'bool',
+    'serial_video': 'bool',
     'mutex_routines': 'bool',
     'mutex_slots': 'bool',
     'mutex_shift': 'bool',

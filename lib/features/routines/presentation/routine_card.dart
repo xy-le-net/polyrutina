@@ -318,7 +318,11 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
       subs.add(
         PultSpec(
           id: 'move_${r.id}_${node.id}',
-          icon: node.isRoot ? Icons.layers : Icons.subdirectory_arrow_right,
+          icon: node.isRoot
+              ? Icons.layers
+              : Directionality.of(context) == TextDirection.rtl
+              ? Icons.subdirectory_arrow_left
+              : Icons.subdirectory_arrow_right,
           label: node.name.isEmpty
               ? (node.isRoot ? i18n.t('field.root') : '—')
               : node.name,
@@ -471,7 +475,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
               padding: const EdgeInsets.only(bottom: 8, right: 12),
               child: ControlRow(
                 rootSide: side,
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: BortField(
                   initial: r.name,
                   fg: bort.fgsignal,

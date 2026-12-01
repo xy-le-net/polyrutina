@@ -122,6 +122,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   final Set<int> _knownAllRoots = {};
   bool _orphansExpanded = true;
   bool _orphansDoneExpanded = false;
+  bool _allExpanded = false;
 
   int _lastMinute = 0;
   int _lastSecond = 0;
@@ -200,6 +201,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _toggleExpand(int id) {
     setState(() {
+      _allExpanded = false;
       if (_expanded.contains(id)) {
         _expanded.remove(id);
       } else {
@@ -210,6 +212,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _toggleDone(int id) {
     setState(() {
+      _allExpanded = false;
       if (_expandedDone.contains(id)) {
         _expandedDone.remove(id);
       } else {
@@ -220,11 +223,34 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _toggleAllField(int id) {
     setState(() {
+      _allExpanded = false;
       if (_expandedAllFields.contains(id)) {
         _expandedAllFields.remove(id);
       } else {
         _expandedAllFields.add(id);
       }
+    });
+  }
+
+  void _setAllExpanded(bool expanded) {
+    final fields = ref.read(fieldLayerProvider);
+    final ids = fields.nodes.keys;
+    final roots = fields.nodes.values
+        .where((node) => node.isRoot)
+        .map((node) => node.id);
+    setState(() {
+      _allExpanded = expanded;
+      _expanded
+        ..clear()
+        ..addAll(expanded ? ids : const <int>[]);
+      _expandedDone
+        ..clear()
+        ..addAll(expanded ? ids : const <int>[]);
+      _expandedAllFields
+        ..clear()
+        ..addAll(expanded ? roots : const <int>[]);
+      _orphansExpanded = expanded;
+      _orphansDoneExpanded = expanded;
     });
   }
 
@@ -271,7 +297,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         id: 'node_${node.id}',
         icon: node.isRoot
             ? (rootIcon ?? Icons.layers)
-            : (childIcon ?? Icons.subdirectory_arrow_right),
+            : (childIcon ??
+                  (Directionality.of(context) == TextDirection.rtl
+                      ? Icons.subdirectory_arrow_left
+                      : Icons.subdirectory_arrow_right)),
         label: node.name.isEmpty ? '—' : node.name,
         alwaysLabel: true,
         selected: selectedIds?.contains(node.id) ?? false,
@@ -877,7 +906,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final side = PultScope.of(context).smallSide;
     final strokeW = side * bort.kStroke;
     return Padding(
-      padding: EdgeInsets.only(left: indent, right: 4, top: 6, bottom: 6),
+      padding: EdgeInsetsDirectional.only(
+        start: indent,
+        end: 4,
+        top: 6,
+        bottom: 6,
+      ),
       child: Container(height: strokeW, color: bort.mid),
     );
   }
@@ -888,6 +922,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     int count = 0,
     bool expanded = false,
     VoidCallback? onTap,
+    VoidCallback? onLongPress,
     bool fieldLabel = false,
   }) {
     final bort = ref.read(operationalLayerProvider);
@@ -899,8 +934,14 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Padding(
-        padding: EdgeInsets.only(left: indent, right: 4, top: 6, bottom: 6),
+        padding: EdgeInsetsDirectional.only(
+          start: indent,
+          end: 4,
+          top: 6,
+          bottom: 6,
+        ),
         child: Row(
           children: [
             Expanded(
@@ -1028,11 +1069,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     if (!node.isRoot) {
       if (index == 0) {
         return Padding(
-          padding: EdgeInsets.only(
-            left: _indent(plan.depth),
+          padding: EdgeInsetsDirectional.only(
+            start: _indent(plan.depth),
             top: 4,
             bottom: 4,
-            right: 4,
+            end: 4,
           ),
           child: _FieldPlate(
             title: node.name,
@@ -1047,7 +1088,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
 
     Widget routineRow(Routine routine) => Padding(
-      padding: EdgeInsets.only(left: plateIndent, top: 4, bottom: 4, right: 4),
+      padding: EdgeInsetsDirectional.only(
+        start: plateIndent,
+        top: 4,
+        bottom: 4,
+        end: 4,
+      ),
       child: _routinePlate(routine),
     );
 
@@ -1086,14 +1132,14 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         final bort = ref.read(operationalLayerProvider);
         final side = PultScope.of(context).smallSide;
         return Padding(
-          padding: EdgeInsets.only(
-            left: plateIndent,
+          padding: EdgeInsetsDirectional.only(
+            start: plateIndent,
             top: 4,
             bottom: 4,
-            right: 4,
+            end: 4,
           ),
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Pult(
               spec: PultSpec(
                 id: 'traces_${node.id}',
@@ -1153,7 +1199,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       _RoutineListSection(
         itemCount: routines.length,
         itemBuilder: (context, index) => Padding(
-          padding: EdgeInsets.only(left: indent, top: 4, bottom: 4, right: 4),
+          padding: EdgeInsetsDirectional.only(
+            start: indent,
+            top: 4,
+            bottom: 4,
+            end: 4,
+          ),
           child: _routinePlate(routines[index]),
         ),
       ),
@@ -1191,7 +1242,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           title: i18n.t('field.orphans'),
           count: orphans.length,
           expanded: _orphansExpanded,
-          onTap: () => setState(() => _orphansExpanded = !_orphansExpanded),
+          onTap: () => setState(() {
+            _allExpanded = false;
+            _orphansExpanded = !_orphansExpanded;
+          }),
         ),
       );
       if (_orphansExpanded) {
@@ -1212,8 +1266,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               _indent(1),
               count: split.done.length,
               expanded: _orphansDoneExpanded,
-              onTap: () =>
-                  setState(() => _orphansDoneExpanded = !_orphansDoneExpanded),
+              onTap: () => setState(() {
+                _allExpanded = false;
+                _orphansDoneExpanded = !_orphansDoneExpanded;
+              }),
             ),
           );
           if (_orphansDoneExpanded) {
@@ -1234,6 +1290,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             title: root.name.isEmpty ? '—' : root.name,
             expanded: expanded,
             onTap: () => _toggleAllField(root.id),
+            onLongPress: () => _showNodeActions(root.id),
             fieldLabel: true,
           ),
         );
@@ -1413,10 +1470,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8, right: 12),
+                  padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
                   child: ControlRow(
                     rootSide: side,
-                    alignment: Alignment.centerLeft,
+                    alignment: AlignmentDirectional.centerStart,
                     child: Row(
                       children: [
                         Expanded(
@@ -1441,6 +1498,24 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                             ),
                           ),
                         ),
+                        Pult(
+                          spec: PultSpec(
+                            id: 'expand_all_fields',
+                            icon: _allExpanded
+                                ? Icons.unfold_less
+                                : Icons.unfold_more,
+                            label: i18n.t(
+                              _allExpanded
+                                  ? 'routine.collapse_all'
+                                  : 'routine.expand_all',
+                            ),
+                            onTap: () => _setAllExpanded(!_allExpanded),
+                          ),
+                          fg: fg,
+                          bg: bg,
+                          signal: signal,
+                          overrideSize: side,
+                        ),
                         ShiftRow(
                           onChanged: () {
                             if (mounted) setState(() {});
@@ -1453,8 +1528,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 Expanded(child: body),
               ],
             ),
-            Positioned(
-              left: 12,
+            PositionedDirectional(
+              start: 12,
               bottom: 12,
               child: Pult(
                 spec: PultSpec(
@@ -1517,7 +1592,11 @@ class _FieldPlate extends ConsumerWidget {
               color: mid,
               child: hasChildren
                   ? Icon(
-                      expanded ? Icons.expand_more : Icons.chevron_right,
+                      expanded
+                          ? Icons.expand_more
+                          : Directionality.of(context) == TextDirection.rtl
+                          ? Icons.chevron_left
+                          : Icons.chevron_right,
                       color: signal,
                       size: side * 0.5,
                     )

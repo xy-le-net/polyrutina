@@ -23,14 +23,14 @@ class LinkText extends ConsumerWidget {
     final bort = ref.watch(operationalLayerProvider);
     final linkSize = fontSize;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
           padding: padding,
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: bort.fgsignal,

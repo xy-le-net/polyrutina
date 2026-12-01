@@ -45,38 +45,39 @@ void main() {
     expect(_findPult('routine_1'), findsOneWidget);
   });
 
-  testWidgets('slot collapse mark is smaller and left padding matches right', (
-    tester,
-  ) async {
-    const pad = 8.0;
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: Block(
-            title: 'Slot',
-            bg: Colors.white,
-            dim: Colors.grey,
-            fg: Colors.black,
-            signal: Colors.red,
-            titleSize: 20,
-            pad: pad,
-            gap: 0,
-            strokeW: 1,
-            radiusW: 4,
+  testWidgets(
+    'slot collapse mark fits its backing and keeps symmetric padding',
+    (tester) async {
+      const pad = 8.0;
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Block(
+              title: 'Slot',
+              bg: Colors.white,
+              dim: Colors.grey,
+              fg: Colors.black,
+              signal: Colors.red,
+              titleSize: 20,
+              pad: pad,
+              gap: 0,
+              strokeW: 1,
+              radiusW: 4,
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    final padding = tester.widget<Padding>(
-      find
-          .descendant(of: find.byType(Stack), matching: find.byType(Padding))
-          .first,
-    );
-    expect(padding.padding, const EdgeInsets.fromLTRB(pad, pad, pad, pad));
-    final icon = tester.widget<Icon>(find.byIcon(Icons.unfold_less));
-    expect(icon.size, 20 * 1.2 * 0.35);
-  });
+      final padding = tester.widget<Padding>(
+        find
+            .descendant(of: find.byType(Stack), matching: find.byType(Padding))
+            .first,
+      );
+      expect(padding.padding, const EdgeInsets.fromLTRB(pad, pad, pad, pad));
+      final icon = tester.widget<Icon>(find.byIcon(Icons.unfold_less));
+      expect(icon.size, 20 * 1.2 * 0.65);
+    },
+  );
 }
 
 Finder _findPult(String id) =>

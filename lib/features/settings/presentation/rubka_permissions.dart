@@ -104,7 +104,11 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
         if (!opened && mounted) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
-              content: Text(ref.read(i18nProvider)!.t('perm.settings_failed')),
+              content: Text(
+                ref.read(i18nProvider)!.t('perm.settings_failed'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           );
         }
@@ -115,7 +119,11 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
         if (mounted) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
-              content: Text(ref.read(i18nProvider)!.t('perm.settings_failed')),
+              content: Text(
+                ref.read(i18nProvider)!.t('perm.settings_failed'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           );
         }
@@ -143,7 +151,11 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
         if (!opened && mounted) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
-              content: Text(ref.read(i18nProvider)!.t('perm.settings_failed')),
+              content: Text(
+                ref.read(i18nProvider)!.t('perm.settings_failed'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           );
         }
@@ -154,7 +166,11 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
         if (mounted) {
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
-              content: Text(ref.read(i18nProvider)!.t('perm.settings_failed')),
+              content: Text(
+                ref.read(i18nProvider)!.t('perm.settings_failed'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           );
         }

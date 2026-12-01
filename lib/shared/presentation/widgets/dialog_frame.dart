@@ -21,6 +21,8 @@ class DialogTitle extends StatelessWidget {
       text,
       textAlign: textAlign,
       style: TextStyle(color: metrics.bort.fg, fontSize: metrics.titleFontSize),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
@@ -32,6 +34,7 @@ class DialogFrame extends StatefulWidget {
   final double? maxHeight;
   final double? maxWidth;
   final bool scrollable;
+  final bool fillWidth;
 
   const DialogFrame({
     super.key,
@@ -41,6 +44,7 @@ class DialogFrame extends StatefulWidget {
     this.maxHeight,
     this.maxWidth,
     this.scrollable = true,
+    this.fillWidth = false,
   });
 
   @override
@@ -90,6 +94,7 @@ class _DialogFrameState extends State<DialogFrame> {
                 onTap: () {},
                 child: IntrinsicWidth(
                   child: Container(
+                    width: widget.fillWidth ? widget.maxWidth : null,
                     margin: EdgeInsets.symmetric(horizontal: hMargin),
                     constraints: BoxConstraints(
                       maxWidth: widget.maxWidth ?? double.infinity,

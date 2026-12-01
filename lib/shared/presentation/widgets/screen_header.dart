@@ -36,10 +36,10 @@ class ScreenHeader extends ConsumerWidget {
     final pultSide = side * bort.kPultSmall;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8, right: 6),
+      padding: const EdgeInsetsDirectional.only(bottom: 8, end: 6),
       child: ControlRow(
         rootSide: side,
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [

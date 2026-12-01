@@ -167,7 +167,9 @@ class Pult extends ConsumerWidget {
     }
 
     if (spec.confirm && spec.onTap != null) {
-      unawaited(HapticFeedback.vibrate());
+      if (readProvider(context, operationalLayerProvider).haptics) {
+        unawaited(HapticFeedback.vibrate());
+      }
       state.setConfirming(spec.id);
       return;
     }
@@ -279,8 +281,8 @@ class Pult extends ConsumerWidget {
         clipBehavior: Clip.none,
         children: [
           core,
-          Positioned(
-            right: -dotD / 4,
+          PositionedDirectional(
+            end: -dotD / 4,
             bottom: -dotD / 4,
             child: Container(
               width: dotD,
@@ -341,8 +343,8 @@ class Pult extends ConsumerWidget {
         width: labelWidth,
         decoration: BoxDecoration(
           color: spec.labelBg ?? coreColor,
-          borderRadius: const BorderRadius.horizontal(
-            right: Radius.circular(6),
+          borderRadius: const BorderRadiusDirectional.horizontal(
+            end: Radius.circular(6),
           ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -351,7 +353,7 @@ class Pult extends ConsumerWidget {
             context,
           ).copyWith(textScaler: TextScaler.noScaling),
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: Text(
               spec.label!,
               style:

@@ -10,7 +10,7 @@ class ControlRow extends StatelessWidget {
   // Gap between the pult and content.
   final double gap;
   // Alignment within the remaining width.
-  final Alignment alignment;
+  final AlignmentGeometry alignment;
 
   const ControlRow({
     super.key,
@@ -37,7 +37,7 @@ class ControlRow extends StatelessWidget {
     final controlSide = rootSide * enlargementScale;
     return Container(
       // Align with the root pult; callers should not add top padding.
-      margin: EdgeInsets.only(left: rootPad, top: rootPad),
+      margin: EdgeInsetsDirectional.only(start: rootPad, top: rootPad),
       constraints: BoxConstraints.tightFor(
         height: controlSide * pultVisualScale,
       ),

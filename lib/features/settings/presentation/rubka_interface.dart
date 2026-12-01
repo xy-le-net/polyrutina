@@ -40,6 +40,10 @@ class RubkaInterface extends ConsumerWidget {
       children: [
         _langRow(context, fg, dim, bg, signal, side),
         _settingRow(context, 'labels_buttons', fg, dim, bg, signal, side),
+        _settingRow(context, 'haptics', fg, dim, bg, signal, side),
+        _settingRow(context, 'left_handed', fg, dim, bg, signal, side),
+        _settingRow(context, 'serial_photo', fg, dim, bg, signal, side),
+        _settingRow(context, 'serial_video', fg, dim, bg, signal, side),
         _sectionTitle(context, i18n.t('bort.default_slots'), dim, side),
         ..._slotTicks(context, fg, dim, bg, signal, side),
       ],
@@ -100,7 +104,7 @@ class RubkaInterface extends ConsumerWidget {
           ),
           Expanded(
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: Pult(
                 spec: PultSpec(
                   id: 'lang',
@@ -257,7 +261,7 @@ class RubkaInterface extends ConsumerWidget {
       case 'bool':
         final b = value == 'true';
         return Align(
-          alignment: Alignment.centerLeft,
+          alignment: AlignmentDirectional.centerStart,
           child: PultTick(
             id: 'bool_$key',
             value: b,

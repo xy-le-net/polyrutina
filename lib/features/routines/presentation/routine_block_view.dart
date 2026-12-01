@@ -259,6 +259,7 @@ class RoutineBlockView extends ConsumerWidget {
         routineTitle: routine.name.isEmpty
             ? i18n.t('routine.no_name')
             : routine.name,
+        ticker: kind == 'note' || collapsed ? null : cornerTop,
       );
     }
 
@@ -266,7 +267,8 @@ class RoutineBlockView extends ConsumerWidget {
     final bool showFlags = kind == 'note';
     final bool showSummaryPults = kind == 'summary';
 
-    Widget? topRight = cornerTop;
+    Widget? topRight =
+        kind == 'note' || kind == 'summary' || collapsed ? cornerTop : null;
 
     if (showFlags) {
       final hasFlags = routine.flags != 0;

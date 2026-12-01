@@ -31,6 +31,7 @@ class TraceField extends ConsumerStatefulWidget {
   final double side;
   final String blockTitle;
   final String routineTitle;
+  final Widget? ticker;
 
   const TraceField({
     super.key,
@@ -44,6 +45,7 @@ class TraceField extends ConsumerStatefulWidget {
     required this.side,
     this.blockTitle = '',
     this.routineTitle = '',
+    this.ticker,
   }) : fieldBg = fieldBg ?? bg;
 
   @override
@@ -413,6 +415,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
       final textField = TextField(
         controller: _ctrl,
         focusNode: _focus,
+        textDirection: TextDirection.ltr,
         maxLines: maxLines,
         minLines: minLines,
         style: textStyle,
@@ -445,46 +448,40 @@ class _TraceFieldState extends ConsumerState<TraceField>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Expanded(
-              // Ensure visibility is measured against the field itself.
-              child: KeyedSubtree(key: _fieldKey, child: fieldWidget),
+            if (widget.ticker != null) widget.ticker!,
+            const Spacer(),
+            Pult(
+              spec: PultSpec(
+                id: 'checklist',
+                icon: Icons.check_box_outlined,
+                centerText: chkCenter,
+                selected: chkSelected,
+                onTap: _openChecklist,
+              ),
+              fg: widget.fg,
+              bg: widget.bg,
+              signal: widget.signal,
+              overrideSize: pultSide,
             ),
-            SizedBox(width: widget.side * 0.15),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Pult(
-                  spec: PultSpec(
-                    id: 'checklist',
-                    icon: Icons.check_box_outlined,
-                    centerText: chkCenter,
-                    selected: chkSelected,
-                    onTap: _openChecklist,
-                  ),
-                  fg: widget.fg,
-                  bg: widget.bg,
-                  signal: widget.signal,
-                  overrideSize: pultSide,
-                ),
-                SizedBox(height: widget.side * 0.1),
-                Pult(
-                  spec: PultSpec(
-                    id: 'send_or_media',
-                    icon: canSend ? Icons.edit_note : Icons.attach_file,
-                    selected: canSend,
-                    onTap: canSend ? _send : _openMediaPicker,
-                  ),
-                  fg: widget.fg,
-                  bg: widget.bg,
-                  signal: widget.signal,
-                  overrideSize: pultSide,
-                ),
-              ],
+            SizedBox(width: widget.side * 0.1),
+            Pult(
+              spec: PultSpec(
+                id: 'send_or_media',
+                icon: canSend ? Icons.edit_note : Icons.attach_file,
+                selected: canSend,
+                onTap: canSend ? _send : _openMediaPicker,
+              ),
+              fg: widget.fg,
+              bg: widget.bg,
+              signal: widget.signal,
+              overrideSize: pultSide,
             ),
           ],
         ),
+        SizedBox(height: widget.side * 0.15),
+        KeyedSubtree(key: _fieldKey, child: fieldWidget),
         if (files.isNotEmpty) ...[
           SizedBox(height: widget.side * 0.15),
           TraceMediaRow(

@@ -214,7 +214,9 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
                 Pult(
                   spec: PultSpec(
                     id: '${widget.seriesKey}_prev',
-                    icon: Icons.chevron_left,
+                    icon: Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_right
+                        : Icons.chevron_left,
                     onTap: () => _shift(-1),
                   ),
                   fg: bort.fg,
@@ -236,7 +238,9 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
                 Pult(
                   spec: PultSpec(
                     id: '${widget.seriesKey}_next',
-                    icon: Icons.chevron_right,
+                    icon: Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_left
+                        : Icons.chevron_right,
                     onTap: () => _shift(1),
                   ),
                   fg: bort.fg,

@@ -13,6 +13,17 @@ void main() {
     bort.dispose();
   });
 
+  test('interface capture and input settings have the planned defaults', () {
+    final bort = OperationalLayer();
+
+    expect(bort.haptics, isTrue);
+    expect(bort.leftHanded, isFalse);
+    expect(bort.serialPhoto, isTrue);
+    expect(bort.serialVideo, isFalse);
+
+    bort.dispose();
+  });
+
   test('wheel register labels stay within three characters', () async {
     final ru = await I18n.load('ru');
     final en = await I18n.load('en');

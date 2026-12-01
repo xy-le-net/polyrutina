@@ -316,7 +316,9 @@ class WheelValuePicker extends StatelessWidget {
                       Pult(
                         spec: PultSpec(
                           id: 'date_prev',
-                          icon: Icons.chevron_left,
+                          icon: Directionality.of(context) == TextDirection.rtl
+                              ? Icons.chevron_right
+                              : Icons.chevron_left,
                           onTap: () => setState(() {
                             viewing = DateTime(
                               viewing.year,
@@ -362,7 +364,7 @@ class WheelValuePicker extends StatelessWidget {
                                       .read(operationalLayerProvider)
                                       .mid,
                                   fontSize: metrics.textSize(
-                                    BortTextRole.caption,
+                                    BortTextRole.header,
                                   ),
                                   height: 1.0,
                                   decoration: TextDecoration.none,
@@ -375,7 +377,9 @@ class WheelValuePicker extends StatelessWidget {
                       Pult(
                         spec: PultSpec(
                           id: 'date_next',
-                          icon: Icons.chevron_right,
+                          icon: Directionality.of(context) == TextDirection.rtl
+                              ? Icons.chevron_left
+                              : Icons.chevron_right,
                           onTap: () => setState(() {
                             viewing = DateTime(
                               viewing.year,
@@ -553,7 +557,7 @@ class _WheelPickerDialog extends StatelessWidget {
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

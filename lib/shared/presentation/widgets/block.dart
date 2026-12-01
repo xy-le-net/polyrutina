@@ -98,7 +98,9 @@ class Block extends StatelessWidget {
               children: [
                 // Title — tappable to toggle collapse.
                 Padding(
-                  padding: EdgeInsets.only(left: markSize * 0.75),
+                  padding: EdgeInsetsDirectional.only(
+                    start: markSize * 0.75,
+                  ),
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: canCollapse ? onToggleCollapsed : null,
@@ -142,8 +144,8 @@ class Block extends StatelessWidget {
           ),
           // Collapse mark — top left corner.
           if (canCollapse)
-            Positioned(
-              left: -markSize * 0.25,
+            PositionedDirectional(
+            start: -markSize * 0.25,
               top: -markSize * 0.25,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -158,14 +160,18 @@ class Block extends StatelessWidget {
                   child: Icon(
                     collapsed ? Icons.unfold_more : Icons.unfold_less,
                     color: bg,
-                    size: markSize * 0.35,
+                    size: markSize * 0.65,
                   ),
                 ),
               ),
             ),
           // Pulse — bottom right corner.
           if (cornerRightBottom != null)
-            Positioned(right: pad, bottom: pad, child: cornerRightBottom!),
+            PositionedDirectional(
+              end: pad,
+              bottom: pad,
+              child: cornerRightBottom!,
+            ),
         ],
       ),
     );

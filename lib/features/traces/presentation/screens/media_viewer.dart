@@ -434,7 +434,9 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
           Pult(
             spec: PultSpec(
               id: 'media_parent',
-              icon: Icons.subdirectory_arrow_left,
+              icon: Directionality.of(context) == TextDirection.rtl
+                  ? Icons.subdirectory_arrow_right
+                  : Icons.subdirectory_arrow_left,
               onTap: _openParent,
             ),
             fg: bort.fg,
@@ -447,7 +449,9 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
           Pult(
             spec: PultSpec(
               id: 'media_prev',
-              icon: Icons.chevron_left,
+              icon: Directionality.of(context) == TextDirection.rtl
+                  ? Icons.chevron_right
+                  : Icons.chevron_left,
               onTap: _prev,
             ),
             fg: bort.fg,
@@ -464,7 +468,9 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
           Pult(
             spec: PultSpec(
               id: 'media_next',
-              icon: Icons.chevron_right,
+              icon: Directionality.of(context) == TextDirection.rtl
+                  ? Icons.chevron_left
+                  : Icons.chevron_right,
               onTap: _next,
             ),
             fg: bort.fg,
@@ -524,7 +530,13 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
               inactiveTrackColor: bort.mid,
               thumbColor: bort.fgsignal,
               overlayColor: Colors.transparent,
-              trackHeight: 2,
+              trackHeight: 3,
+              trackShape: const RoundedRectSliderTrackShape(),
+              thumbShape: RoundSliderThumbShape(
+                enabledThumbRadius: side * 0.12,
+                elevation: 0,
+                pressedElevation: 0,
+              ),
             ),
             child: Slider(
               value: v,

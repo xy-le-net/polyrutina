@@ -200,6 +200,8 @@ class _GeoPickerScreenState extends ConsumerState<_GeoPickerScreen> {
           SnackBar(
             content: Text(
               readProvider(context, i18nProvider)!.t('media.location_failed'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         );
@@ -398,16 +400,17 @@ class _GeoPickerScreenState extends ConsumerState<_GeoPickerScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.only(bottom: 8, right: 6),
+              padding: const EdgeInsetsDirectional.only(bottom: 8, end: 6),
               child: ControlRow(
                 rootSide: side,
-                alignment: Alignment.centerLeft,
+                alignment: AlignmentDirectional.centerStart,
                 child: Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: _addressController,
                         focusNode: _addressFocus,
+                        textDirection: TextDirection.ltr,
                         style: bortInputTextStyle(
                           context,
                           color: bort.fg,
@@ -699,7 +702,13 @@ class _GeoMapPreviewState extends ConsumerState<GeoMapPreview> {
       if (mounted) {
         final i18n = readProvider(context, i18nProvider)!;
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          SnackBar(content: Text(i18n.t('media.location_failed'))),
+          SnackBar(
+            content: Text(
+              i18n.t('media.location_failed'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         );
       }
     } finally {
@@ -796,9 +805,9 @@ class _GeoMapPreviewState extends ConsumerState<GeoMapPreview> {
                   ),
                 ),
               ),
-            Positioned(
+            PositionedDirectional(
               top: side * 0.25,
-              right: side * 0.25,
+              end: side * 0.25,
               child: Column(
                 children: [
                   Pult(

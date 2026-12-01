@@ -57,7 +57,7 @@ Future<void> showPultSheet({
         closeSheet: closeNow,
       );
       return Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
         child: Padding(
           // Keep the submenu clear of the fixed root pult.
           padding: EdgeInsets.only(top: ControlRow.reserve(state.smallSide)),
@@ -118,11 +118,11 @@ class _SheetBody extends StatelessWidget {
     final items = <Widget>[
       for (final s in subs)
         Padding(
-          padding: EdgeInsets.only(
+          padding: EdgeInsetsDirectional.only(
             top: 6,
             bottom: 6,
-            left: 8 + s.indent,
-            right: 8,
+            start: 8 + s.indent,
+            end: 8,
           ),
           child: Pult(
             spec: s,
@@ -142,9 +142,9 @@ class _SheetBody extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: BorderRadius.only(
-              topRight: Radius.circular(radiusR),
-              bottomRight: Radius.circular(radiusR),
+            borderRadius: BorderRadiusDirectional.only(
+              topEnd: Radius.circular(radiusR),
+              bottomEnd: Radius.circular(radiusR),
             ),
             border: Border(
               top: BorderSide(color: signal, width: strokeW),

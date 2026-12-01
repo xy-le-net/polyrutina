@@ -347,6 +347,7 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
                               child: TextField(
                                 controller: _controllers[i],
                                 focusNode: _focusNodes[i],
+                                textDirection: TextDirection.ltr,
                                 style: bortInputTextStyle(
                                   context,
                                   color: bort.fg,

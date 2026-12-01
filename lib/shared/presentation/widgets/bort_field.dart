@@ -171,6 +171,7 @@ class _BortFieldState extends State<BortField> {
     return TextField(
       controller: _ctrl,
       focusNode: _focus,
+      textDirection: TextDirection.ltr,
       readOnly: widget.readOnly,
       autofocus: widget.autofocus,
       cursorColor: bort.bgsignal,

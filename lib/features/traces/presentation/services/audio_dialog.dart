@@ -100,8 +100,16 @@ class _AudioDialogState extends State<_AudioDialog> {
     final bort = readProvider(context, operationalLayerProvider);
     final metrics = BortMetrics.of(context, compact: true);
     final side = metrics.side;
+    final dialogMargin = metrics.unit(1.2);
+    final dialogWidth =
+        (MediaQuery.sizeOf(context).width - dialogMargin * 2)
+            .clamp(0.0, double.infinity)
+            .toDouble();
     return DialogFrame(
       onDismiss: () => Navigator.of(context).pop(),
+      margin: dialogMargin,
+      maxWidth: dialogWidth,
+      fillWidth: true,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -114,6 +122,8 @@ class _AudioDialogState extends State<_AudioDialog> {
                 spec: PultSpec(
                   id: 'audio_toggle',
                   icon: _running ? Icons.stop : Icons.fiber_manual_record,
+                  label: _running ? i18n.t('common.ok') : null,
+                  alwaysLabel: _running,
                   selected: _running,
                   onTap: _running ? () => _stop(attach: true) : _start,
                 ),
