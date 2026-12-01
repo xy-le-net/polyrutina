@@ -32,6 +32,7 @@ class RoutineBlockView extends ConsumerWidget {
   final bool showAllSlots;
   final int parity;
   final bool scheduledActive;
+  final TraceFieldActionsController? traceActionsController;
   final VoidCallback? onPickDate;
   final VoidCallback? onClearDate;
   final VoidCallback? onPickNotice;
@@ -66,6 +67,7 @@ class RoutineBlockView extends ConsumerWidget {
     required this.onToggleShowAll,
     this.parity = 0,
     this.scheduledActive = false,
+    this.traceActionsController,
     this.onPickDate,
     this.onClearDate,
     this.onPickNotice,
@@ -262,13 +264,29 @@ class RoutineBlockView extends ConsumerWidget {
         routineTitle: routine.name.isEmpty
             ? i18n.t('routine.no_name')
             : routine.name,
-        ticker: kind == 'note' || collapsed ? null : cornerTop,
+        showControls: false,
+        actionsController: traceActionsController,
       );
     }
 
     final bool canCollapse = kind != 'summary';
     final bool showFlags = kind == 'note';
     final bool showSummaryPults = kind == 'summary';
+    final Widget? traceActions = traceActionsController == null
+        ? null
+        : TraceFieldActions(
+            controller: traceActionsController!,
+            objectId: routine.id,
+            slot: kind,
+            blockTitle: title,
+            routineTitle: routine.name.isEmpty
+                ? i18n.t('routine.no_name')
+                : routine.name,
+            side: side,
+            fg: fg,
+            bg: bg,
+            signal: signal,
+          );
 
     Widget? topRight = kind == 'note' || kind == 'summary' || collapsed
         ? cornerTop
@@ -371,6 +389,18 @@ class RoutineBlockView extends ConsumerWidget {
           flagsPult,
           if (cornerTop != null) SizedBox(width: side * 0.15),
           if (cornerTop != null) cornerTop,
+          if (traceActions != null) SizedBox(width: side * 0.15),
+          if (traceActions != null) traceActions,
+        ],
+      );
+    } else if (traceActions != null) {
+      final tickerWidget = collapsed ? topRight : cornerTop;
+      topRight = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (tickerWidget != null) tickerWidget,
+          if (tickerWidget != null) SizedBox(width: side * 0.15),
+          traceActions,
         ],
       );
     }

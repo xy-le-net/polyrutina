@@ -82,6 +82,68 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the full slot control strip collapses without stealing pult taps',
+    (tester) async {
+      var collapseTaps = 0;
+      var controlTaps = 0;
+      const controlsKey = ValueKey('slot-controls');
+      const pultKey = ValueKey('slot-pult');
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              child: Block(
+                title: 'Slot',
+                collapsed: false,
+                onToggleCollapsed: () => collapseTaps++,
+                cornerRightTop: SizedBox(
+                  key: controlsKey,
+                  width: 80,
+                  height: 40,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: GestureDetector(
+                      key: pultKey,
+                      onTap: () => controlTaps++,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        color: Colors.blue,
+                      ),
+                    ),
+                  ),
+                ),
+                bg: Colors.white,
+                dim: Colors.grey,
+                fg: Colors.black,
+                signal: Colors.red,
+                titleSize: 20,
+                pad: 8,
+                gap: 0,
+                strokeW: 1,
+                radiusW: 4,
+                child: const Text('body'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final controls = tester.getRect(find.byKey(controlsKey));
+      await tester.tapAt(Offset(controls.right - 4, controls.center.dy));
+      await tester.pump();
+      expect(collapseTaps, 1);
+
+      await tester.tap(find.byKey(pultKey));
+      await tester.pump();
+      expect(controlTaps, 1);
+      expect(collapseTaps, 1);
+    },
+  );
+
   testWidgets('routine ticker shows a common trace-type strip', (tester) async {
     final routine = Routine.create(1, at: 100)
       ..startBlockAt(

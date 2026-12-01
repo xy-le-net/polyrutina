@@ -19,6 +19,22 @@ import 'package:polyrutina/features/traces/presentation/screens/media_viewer.dar
 import 'package:polyrutina/features/traces/presentation/services/media_picker.dart';
 import 'package:polyrutina/features/traces/presentation/trace_media_row.dart';
 
+class TraceFieldActionsController extends ChangeNotifier {
+  bool _canSend = false;
+  VoidCallback? _send;
+
+  bool get canSend => _canSend;
+
+  void update({required bool canSend, required VoidCallback? send}) {
+    final changed = _canSend != canSend || (_send == null) != (send == null);
+    _canSend = canSend;
+    _send = send;
+    if (changed) notifyListeners();
+  }
+
+  void send() => _send?.call();
+}
+
 class TraceField extends ConsumerStatefulWidget {
   final int objectId;
   final String slot;
@@ -32,6 +48,8 @@ class TraceField extends ConsumerStatefulWidget {
   final String blockTitle;
   final String routineTitle;
   final Widget? ticker;
+  final bool showControls;
+  final TraceFieldActionsController? actionsController;
 
   const TraceField({
     super.key,
@@ -46,6 +64,8 @@ class TraceField extends ConsumerStatefulWidget {
     this.blockTitle = '',
     this.routineTitle = '',
     this.ticker,
+    this.showControls = true,
+    this.actionsController,
   }) : fieldBg = fieldBg ?? bg;
 
   @override
@@ -94,7 +114,23 @@ class _TraceFieldState extends ConsumerState<TraceField>
       });
       if (f) _ensureVisible();
     }
+    _syncActionController();
     if (!f) _autoSend();
+  }
+
+  void _syncActionController({bool defer = false}) {
+    final controller = widget.actionsController;
+    if (controller == null) return;
+    void update() {
+      if (!mounted) return;
+      controller.update(canSend: _canSend(), send: _send);
+    }
+
+    if (defer) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => update());
+    } else {
+      update();
+    }
   }
 
   // Scroll after layout so the expanded field is visible.
@@ -118,6 +154,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
     if (_initialized) return;
     _initialized = true;
     _reloadFromLayer();
+    _syncActionController(defer: true);
   }
 
   void _reloadFromLayer() {
@@ -140,8 +177,18 @@ class _TraceFieldState extends ConsumerState<TraceField>
   }
 
   @override
+  void didUpdateWidget(covariant TraceField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.actionsController != widget.actionsController) {
+      oldWidget.actionsController?.update(canSend: false, send: null);
+      _syncActionController(defer: true);
+    }
+  }
+
+  @override
   void dispose() {
     _autoSend();
+    widget.actionsController?.update(canSend: false, send: null);
     WidgetsBinding.instance.removeObserver(this);
     _focus.removeListener(_onFocusChanged);
     _focus.dispose();
@@ -175,18 +222,23 @@ class _TraceFieldState extends ConsumerState<TraceField>
 
     // Capture before awaiting; dispose may release the controller.
     final text = _ctrl.text;
-    if (text == _lastSent) return;
+    if (text == _lastSent) {
+      _syncActionController();
+      return;
+    }
 
     if (_traceId != -1) {
       await traceLayer.updateText(journal, _traceId, text);
       _lastSent = text;
       bort.markTraceSent(_key);
+      _syncActionController();
       if (mounted) setState(() {});
       return;
     }
 
     if (text.trim().isEmpty) {
       _lastSent = text;
+      _syncActionController();
       return;
     }
 
@@ -199,6 +251,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
     _traceId = id;
     _lastSent = text;
     bort.markTraceSent(_key);
+    _syncActionController();
     if (mounted) setState(() {});
   }
 
@@ -431,6 +484,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
         onChanged: (v) {
           bort.setDraft(_key, v);
           setState(() {});
+          _syncActionController();
         },
         onSubmitted: (_) {
           _autoSend();
@@ -448,41 +502,43 @@ class _TraceFieldState extends ConsumerState<TraceField>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (widget.ticker != null) widget.ticker!,
-            if (widget.ticker != null) SizedBox(width: widget.side * 0.1),
-            Pult(
-              spec: PultSpec(
-                id: 'checklist',
-                icon: Icons.check_box_outlined,
-                centerText: chkCenter,
-                selected: chkSelected,
-                onTap: _openChecklist,
+        if (widget.showControls) ...[
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (widget.ticker != null) widget.ticker!,
+              if (widget.ticker != null) SizedBox(width: widget.side * 0.1),
+              Pult(
+                spec: PultSpec(
+                  id: 'checklist',
+                  icon: Icons.check_box_outlined,
+                  centerText: chkCenter,
+                  selected: chkSelected,
+                  onTap: _openChecklist,
+                ),
+                fg: widget.fg,
+                bg: widget.bg,
+                signal: widget.signal,
+                overrideSize: pultSide,
               ),
-              fg: widget.fg,
-              bg: widget.bg,
-              signal: widget.signal,
-              overrideSize: pultSide,
-            ),
-            SizedBox(width: widget.side * 0.1),
-            Pult(
-              spec: PultSpec(
-                id: 'send_or_media',
-                icon: canSend ? Icons.edit_note : Icons.attach_file,
-                selected: canSend,
-                onTap: canSend ? _send : _openMediaPicker,
+              SizedBox(width: widget.side * 0.1),
+              Pult(
+                spec: PultSpec(
+                  id: 'send_or_media',
+                  icon: canSend ? Icons.edit_note : Icons.attach_file,
+                  selected: canSend,
+                  onTap: canSend ? _send : _openMediaPicker,
+                ),
+                fg: widget.fg,
+                bg: widget.bg,
+                signal: widget.signal,
+                overrideSize: pultSide,
               ),
-              fg: widget.fg,
-              bg: widget.bg,
-              signal: widget.signal,
-              overrideSize: pultSide,
-            ),
-          ],
-        ),
-        SizedBox(height: widget.side * 0.15),
+            ],
+          ),
+          SizedBox(height: widget.side * 0.15),
+        ],
         KeyedSubtree(key: _fieldKey, child: fieldWidget),
         if (files.isNotEmpty) ...[
           SizedBox(height: widget.side * 0.15),
@@ -497,6 +553,113 @@ class _TraceFieldState extends ConsumerState<TraceField>
           ),
         ],
       ],
+    );
+  }
+}
+
+class TraceFieldActions extends ConsumerWidget {
+  const TraceFieldActions({
+    super.key,
+    required this.controller,
+    required this.objectId,
+    required this.slot,
+    required this.blockTitle,
+    required this.routineTitle,
+    required this.side,
+    required this.fg,
+    required this.bg,
+    required this.signal,
+  });
+
+  final TraceFieldActionsController controller;
+  final int objectId;
+  final String slot;
+  final String blockTitle;
+  final String routineTitle;
+  final double side;
+  final Color fg;
+  final Color bg;
+  final Color signal;
+
+  void _openChecklist(BuildContext context) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChecklistScreen(
+          objectId: objectId,
+          slot: slot,
+          blockTitle: blockTitle,
+          routineTitle: routineTitle,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMediaPicker(BuildContext context) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    await showMediaPicker(context: context, objectId: objectId, slot: slot);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final traceLayer = ref.watch(traceLayerProvider);
+    final bort = ref.watch(operationalLayerProvider);
+    final checklist = traceLayer.findFirstByKindSlot(
+      objectId,
+      TraceKind.checklist,
+      slot,
+    );
+    var done = 0;
+    var total = 0;
+    if (checklist != null) {
+      for (final item in checklist.items) {
+        if (item.text.trim().isEmpty) continue;
+        total++;
+        if (item.done) done++;
+      }
+    }
+    final unchecked = total - done;
+    final pultSide = side * bort.kPultSmall;
+
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final canSend = controller.canSend;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Pult(
+              spec: PultSpec(
+                id: 'checklist',
+                icon: Icons.check_box_outlined,
+                centerText: unchecked > 0 ? '$unchecked' : null,
+                selected: total > 0,
+                onTap: () => _openChecklist(context),
+              ),
+              fg: fg,
+              bg: bg,
+              signal: signal,
+              overrideSize: pultSide,
+            ),
+            SizedBox(width: side * 0.1),
+            Pult(
+              spec: PultSpec(
+                id: 'send_or_media',
+                icon: canSend ? Icons.edit_note : Icons.attach_file,
+                selected: canSend,
+                onTap: canSend
+                    ? controller.send
+                    : () => _openMediaPicker(context),
+              ),
+              fg: fg,
+              bg: bg,
+              signal: signal,
+              overrideSize: pultSide,
+            ),
+          ],
+        );
+      },
     );
   }
 }

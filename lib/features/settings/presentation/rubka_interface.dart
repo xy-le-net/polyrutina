@@ -58,19 +58,24 @@ class RubkaInterface extends ConsumerWidget {
     Color dim,
     double side,
   ) {
-    return Padding(
-      padding: EdgeInsets.only(top: side * 0.3, bottom: side * 0.1),
-      child: HelpLabel(
+    final bort = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(operationalLayerProvider);
+    final metrics = BortMetrics.of(context, compact: true);
+    return RubkaSectionDivider(
+      title: HelpLabel(
         helpKey: 'bort.default_slots',
         text: text,
         style: TextStyle(
           color: dim,
-          fontSize: BortMetrics.of(
-            context,
-            compact: true,
-          ).textSize(BortTextRole.caption),
+          fontSize: metrics.textSize(BortTextRole.caption),
         ),
       ),
+      side: side,
+      color: dim,
+      lineWidth: metrics.stroke,
+      leftHanded: bort.leftHanded,
     );
   }
 
@@ -91,7 +96,8 @@ class RubkaInterface extends ConsumerWidget {
       listen: false,
     ).read(i18nProvider)!;
 
-    const langs = <(String, String)>[('ru', 'РУ'), ('en', 'EN')];
+    const langs = <String>['ru', 'en'];
+    final currentLanguage = bort.lang.toUpperCase();
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -102,28 +108,29 @@ class RubkaInterface extends ConsumerWidget {
           helpKey: 'bort.lang',
           text: i18n.t('bort.lang'),
           style: TextStyle(color: fg),
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
-        controls: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final lang in langs)
-              Pult(
-                spec: PultSpec(
-                  id: 'lang_${lang.$1}',
+        controls: Pult(
+          spec: PultSpec(
+            id: 'lang_current',
+            icon: Icons.language,
+            centerText: currentLanguage,
+            selected: true,
+            subsBuilder: () => [
+              for (final lang in langs)
+                PultSpec(
+                  id: 'lang_$lang',
                   icon: Icons.language,
-                  centerText: lang.$2,
-                  selected: lang.$1 == bort.lang,
-                  onTap: lang.$1 == bort.lang
-                      ? null
-                      : () => onSet('lang', lang.$1),
+                  label: i18n.t('lang.$lang'),
+                  selected: lang == bort.lang,
+                  onTap: lang == bort.lang ? null : () => onSet('lang', lang),
                 ),
-                fg: fg,
-                bg: bg,
-                signal: signal,
-                overrideSize: side,
-              ),
-          ],
+            ],
+          ),
+          fg: fg,
+          bg: bg,
+          signal: signal,
+          overrideSize: side,
         ),
       ),
     );
@@ -156,7 +163,7 @@ class RubkaInterface extends ConsumerWidget {
             leftHanded: bort.leftHanded,
             content: Text(
               i18n.t('routine.block.$k'),
-              textAlign: TextAlign.right,
+              textAlign: TextAlign.end,
               style: TextStyle(color: fg),
             ),
             controls: PultTick(
@@ -223,7 +230,7 @@ class RubkaInterface extends ConsumerWidget {
           helpKey: 'bort.$key',
           text: i18n.t('bort.$key'),
           style: TextStyle(color: fg),
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
         controls: _settingField(
           context,

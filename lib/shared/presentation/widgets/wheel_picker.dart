@@ -199,8 +199,8 @@ class WheelValuePicker extends StatelessWidget {
     var selectedDay = initial.day;
     var selectedMonth = initial.month;
     var selectedYear = initial.year;
-    var hour = hasTime ? initial.hour : kBortTechNoonHour;
-    var minute = hasTime ? initial.minute : kBortTechNoonMinute;
+    var hour = hasTime ? initial.hour : kDefaultScheduleHour;
+    var minute = hasTime ? initial.minute : kDefaultScheduleMinute;
     var second = hasTime ? initial.second : 0;
 
     try {

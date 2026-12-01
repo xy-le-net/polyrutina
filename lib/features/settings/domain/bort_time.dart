@@ -1,55 +1,13 @@
 const int kBortTimeoutSec = 20;
 
-// Technical noon: the time of day assumed when a scheduled routine
-// is given a date without a chosen time. Sits alongside midnight
-// as a named moment of the day: midnight opens it, noon bisects it.
-const int kBortTechNoonHour = 12;
-const int kBortTechNoonMinute = 0;
-
-// Parsed form of the midnight string.
-class _ParsedMidnight {
-  final int hh;
-  final int mm;
-  const _ParsedMidnight(this.hh, this.mm);
-}
+const int kDefaultScheduleHour = 12;
+const int kDefaultScheduleMinute = 0;
 
 class BortTime {
-  // Cumulative for the current day.
   int bortTime = 0;
-  // Yesterday's total — for display in the rubka.
   int yesterday = 0;
-  // Moment of the last action (Unix seconds). 0 — no action.
   int lastActionAt = 0;
-  // Moment of the last passed midnight (Unix seconds).
-  int prevMidnight = 0;
-
-  // Configured midnight string (HH:MM) — the start of the day.
-  // Backed by a setter that invalidates the parse cache.
-  String _midnight = '00:00';
-  String get midnight => _midnight;
-  set midnight(String v) {
-    if (_midnight == v) return;
-    _midnight = v;
-    _parsedMidnight = null;
-  }
-
-  // Parsed cache; null when not yet computed or invalidated.
-  _ParsedMidnight? _parsedMidnight;
-
-  _ParsedMidnight _parse() {
-    final cached = _parsedMidnight;
-    if (cached != null) return cached;
-    final parts = _midnight.split(':');
-    int hh = 0;
-    int mm = 0;
-    if (parts.length == 2) {
-      hh = int.tryParse(parts[0]) ?? 0;
-      mm = int.tryParse(parts[1]) ?? 0;
-    }
-    final p = _ParsedMidnight(hh, mm);
-    _parsedMidnight = p;
-    return p;
-  }
+  int previousDayStart = 0;
 
   void pulse() {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -74,26 +32,21 @@ class BortTime {
     lastActionAt = 0;
   }
 
-  // Returns the passed midnight moment if it has passed, else 0.
-  // On transition: yesterday = bortTime, bortTime = 0.
-  int checkMidnight() {
-    final now = DateTime.now();
-    final curMidnight = lastMidnightBefore(now);
-    if (prevMidnight == 0) {
-      prevMidnight = curMidnight;
+  int checkDayBoundary() {
+    final currentDayStart = dayStartBefore(DateTime.now());
+    if (previousDayStart == 0) {
+      previousDayStart = currentDayStart;
       return 0;
     }
-    if (curMidnight <= prevMidnight) return 0;
+    if (currentDayStart <= previousDayStart) return 0;
     yesterday = bortTime;
     bortTime = 0;
-    prevMidnight = curMidnight;
-    return curMidnight;
+    previousDayStart = currentDayStart;
+    return currentDayStart;
   }
 
-  // Public — the shift needs it.
-  int lastMidnightBefore(DateTime now) {
-    final p = _parse();
-    var candidate = DateTime(now.year, now.month, now.day, p.hh, p.mm);
+  int dayStartBefore(DateTime now) {
+    var candidate = DateTime(now.year, now.month, now.day);
     if (candidate.isAfter(now)) {
       candidate = candidate.subtract(const Duration(days: 1));
     }
@@ -104,20 +57,33 @@ class BortTime {
     'bort_time': bortTime,
     'bort_yesterday': yesterday,
     'bort_last_action_at': lastActionAt,
-    'bort_prev_midnight': prevMidnight,
+    'bort_prev_day_start': previousDayStart,
   };
 
   void loadJson(Map<String, dynamic> data) {
     bortTime = (data['bort_time'] as num?)?.toInt() ?? 0;
     yesterday = (data['bort_yesterday'] as num?)?.toInt() ?? 0;
     lastActionAt = (data['bort_last_action_at'] as num?)?.toInt() ?? 0;
-    prevMidnight = (data['bort_prev_midnight'] as num?)?.toInt() ?? 0;
+    final storedStart =
+        (data['bort_prev_day_start'] as num?)?.toInt() ??
+        (data['bort_prev_midnight'] as num?)?.toInt() ??
+        0;
+    if (storedStart == 0) {
+      previousDayStart = 0;
+    } else {
+      final local = DateTime.fromMillisecondsSinceEpoch(storedStart * 1000);
+      previousDayStart = DateTime(
+        local.year,
+        local.month,
+        local.day,
+      ).millisecondsSinceEpoch ~/ 1000;
+    }
   }
 
   void reset() {
     bortTime = 0;
     yesterday = 0;
     lastActionAt = 0;
-    prevMidnight = 0;
+    previousDayStart = 0;
   }
 }

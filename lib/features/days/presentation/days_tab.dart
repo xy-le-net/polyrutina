@@ -9,6 +9,7 @@ import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
+import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
@@ -608,20 +609,22 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   Future<void> _createOnDay(DateTime month, int day) async {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = ref.read(journalLayerProvider);
-    final operational = ref.read(operationalLayerProvider);
     final openRoutine = appActionsOf(context).openRoutine;
     final r = await routineLayer.createRoutine(journal);
     final dt = DateTime(month.year, month.month, day);
 
-    final parts = operational.midnight.split(':');
-    final hh = int.tryParse(parts.isNotEmpty ? parts[0] : '0') ?? 0;
-    final mm = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
-    final withMidnight = DateTime(dt.year, dt.month, dt.day, hh, mm);
+    final scheduledAt = DateTime(
+      dt.year,
+      dt.month,
+      dt.day,
+      kDefaultScheduleHour,
+      kDefaultScheduleMinute,
+    );
 
     await routineLayer.setSchedule(
       journal,
       r.id,
-      withMidnight.millisecondsSinceEpoch ~/ 1000,
+      scheduledAt.millisecondsSinceEpoch ~/ 1000,
     );
     if (!mounted) return;
     await openRoutine(r.id, autofocusName: true);

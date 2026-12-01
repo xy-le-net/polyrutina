@@ -103,37 +103,40 @@ class Block extends StatelessWidget {
                 // Title — tappable to toggle collapse.
                 Padding(
                   padding: EdgeInsetsDirectional.only(start: markSize * 0.75),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: canCollapse ? onToggleCollapsed : null,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // The title is capped at a single line and
-                        // ellipsized: pults on the right can squeeze
-                        // the available width, and a two-line wrap
-                        // would break the uniform height of the block
-                        // header. If a custom widget is provided, it
-                        // takes the place of the text and manages its
-                        // own overflow.
-                        Expanded(
-                          child:
-                              titleWidget ??
-                              Text(
-                                title,
-                                style: TextStyle(
-                                  color: titleColor ?? dim,
-                                  fontSize: titleSize,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: canCollapse ? onToggleCollapsed : null,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // The title is capped at a single line and
+                          // ellipsized: pults on the right can squeeze
+                          // the available width, and a two-line wrap
+                          // would break the uniform height of the block
+                          // header. If a custom widget is provided, it
+                          // takes the place of the text and manages its
+                          // own overflow.
+                          Expanded(
+                            child:
+                                titleWidget ??
+                                Text(
+                                  title,
+                                  style: TextStyle(
+                                    color: titleColor ?? dim,
+                                    fontSize: titleSize,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                        ),
-                        if (cornerRightTop != null) ...[
-                          const SizedBox(width: 8),
-                          cornerRightTop!,
+                          ),
+                          if (cornerRightTop != null) ...[
+                            const SizedBox(width: 8),
+                            cornerRightTop!,
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

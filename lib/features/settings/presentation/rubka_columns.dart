@@ -18,15 +18,61 @@ class RubkaColumns extends StatelessWidget {
   Widget build(BuildContext context) {
     final contentColumn = Expanded(
       flex: 3,
-      child: Align(alignment: Alignment.centerRight, child: content),
+      child: Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: content,
+      ),
     );
     final controlsColumn = Expanded(
-      child: Align(alignment: Alignment.centerLeft, child: controls),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: controls,
+      ),
     );
     return Row(
+      textDirection: TextDirection.ltr,
       children: leftHanded
           ? [controlsColumn, SizedBox(width: side * 0.8), contentColumn]
           : [contentColumn, SizedBox(width: side * 0.8), controlsColumn],
+    );
+  }
+}
+
+class RubkaSectionDivider extends StatelessWidget {
+  const RubkaSectionDivider({
+    super.key,
+    required this.title,
+    required this.side,
+    required this.color,
+    required this.lineWidth,
+    this.leftHanded = false,
+  });
+
+  final Widget title;
+  final double side;
+  final Color color;
+  final double lineWidth;
+  final bool leftHanded;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: side * 0.2),
+      child: RubkaColumns(
+        side: side,
+        leftHanded: leftHanded,
+        content: Row(
+          children: [
+            Expanded(child: Container(height: lineWidth, color: color)),
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: side * 0.2),
+              child: title,
+            ),
+            Expanded(child: Container(height: lineWidth, color: color)),
+          ],
+        ),
+        controls: const SizedBox.shrink(),
+      ),
     );
   }
 }

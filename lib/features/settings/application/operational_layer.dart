@@ -19,7 +19,7 @@ import 'package:polyrutina/features/settings/domain/time_series.dart';
 import 'package:polyrutina/features/settings/data/json_time_series_repository.dart';
 
 class OperationalLayer extends ChangeNotifier implements OperationalAccess {
-  static const int _schemaVersion = 3;
+  static const int _schemaVersion = 4;
 
   final ThemeStore _themes = ThemeStore();
   final BortTime _bortTime = BortTime();
@@ -53,7 +53,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int get bortYesterday => _bortTime.yesterday;
   int get bortLastActionAt => _bortTime.lastActionAt;
   set bortLastActionAt(int v) => _bortTime.lastActionAt = v;
-  String get midnight => _bortTime.midnight;
 
   String draft(String key) => _draftsStore.draft(key);
   bool isTraceSent(String key) => _draftsStore.isSent(key);
@@ -122,7 +121,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   double kRadius = 0.15;
   double kStroke = 0.0075;
 
-  int _lastMidnightCheck = 0;
+  int _lastDayBoundaryCheck = 0;
 
   OperationalLayer();
 
@@ -157,15 +156,17 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       shifts[0]!.shiftStartedAt = null;
     }
 
-    final oldPrev = _bortTime.prevMidnight;
-    final newMid = _bortTime.checkMidnight();
-    if (newMid > 0) {
-      if (shiftEnabled) _recordShiftDay(0, newMid, oldPrev);
-      _recordBortDay(newMid, oldPrev);
+    final oldDayStart = _bortTime.previousDayStart;
+    final newDayStart = _bortTime.checkDayBoundary();
+    if (newDayStart > 0) {
+      if (shiftEnabled) _recordShiftDay(0, newDayStart, oldDayStart);
+      _recordBortDay(newDayStart, oldDayStart);
       final s = shiftFor(0);
       s.totalShiftSeconds = 0;
-      if (s.onShift && s.shiftStartedAt != null && s.shiftStartedAt! < newMid) {
-        s.shiftStartedAt = newMid;
+      if (s.onShift &&
+          s.shiftStartedAt != null &&
+          s.shiftStartedAt! < newDayStart) {
+        s.shiftStartedAt = newDayStart;
       }
       s.shiftEdited = false;
     }
@@ -341,8 +342,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       selectedType = (data['selected_type'] as num?)?.toInt() ?? selectedType;
       selectedFlags =
           (data['selected_flags'] as num?)?.toInt() ?? selectedFlags;
-      _bortTime.midnight = data['midnight'] as String? ?? _bortTime.midnight;
-
       mapScale = (data['map_scale'] as num?)?.toInt() ?? mapScale;
       mutexShift = data['mutex_shift'] as bool? ?? mutexShift;
 
@@ -397,7 +396,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     mutexSlots = data['mutex_slots'] as bool? ?? mutexSlots;
     selectedType = (data['selected_type'] as num?)?.toInt() ?? selectedType;
     selectedFlags = (data['selected_flags'] as num?)?.toInt() ?? selectedFlags;
-    _bortTime.midnight = data['midnight'] as String? ?? _bortTime.midnight;
     _bortTime.loadJson(data);
     _draftsStore.loadJson(data);
 
@@ -628,19 +626,19 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   void tickBort() {
     _bortTime.tick();
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    if (now - _lastMidnightCheck >= 30) {
-      _lastMidnightCheck = now;
-      final oldPrev = _bortTime.prevMidnight;
-      final newMid = _bortTime.checkMidnight();
-      if (newMid > 0) {
-        if (shiftEnabled) _recordShiftDay(0, newMid, oldPrev);
-        _recordBortDay(newMid, oldPrev);
+    if (now - _lastDayBoundaryCheck >= 30) {
+      _lastDayBoundaryCheck = now;
+      final oldDayStart = _bortTime.previousDayStart;
+      final newDayStart = _bortTime.checkDayBoundary();
+      if (newDayStart > 0) {
+        if (shiftEnabled) _recordShiftDay(0, newDayStart, oldDayStart);
+        _recordBortDay(newDayStart, oldDayStart);
         final s = shiftFor(0);
         s.totalShiftSeconds = 0;
         if (s.onShift &&
             s.shiftStartedAt != null &&
-            s.shiftStartedAt! < newMid) {
-          s.shiftStartedAt = newMid;
+            s.shiftStartedAt! < newDayStart) {
+          s.shiftStartedAt = newDayStart;
         }
         s.shiftEdited = false;
         notifyListeners();
@@ -767,7 +765,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int shiftSecondsNow(int fieldId) {
     final s = shiftFor(0);
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    final dayStart = _bortTime.lastMidnightBefore(DateTime.now());
+    final dayStart = _bortTime.dayStartBefore(DateTime.now());
     return ShiftAccounting.secondsAt(
       accumulatedSeconds: s.totalShiftSeconds,
       startedAt: s.shiftStartedAt,
@@ -864,7 +862,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
         selectedFlags = int.tryParse(value) ?? selectedFlags;
         break;
       case 'midnight':
-        _bortTime.midnight = value;
+        // Ignore the removed configurable day boundary.
         break;
       case 'map_scale':
         mapScale = int.tryParse(value) ?? mapScale;
@@ -954,7 +952,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'mutex_slots': mutexSlots,
       'selected_type': selectedType,
       'selected_flags': selectedFlags,
-      'midnight': _bortTime.midnight,
       'map_scale': mapScale,
       'mutex_shift': mutexShift,
       'default_slots': defaultSlots.toList(),
@@ -1008,7 +1005,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['shift_enabled'] = shiftEnabled.toString();
     out['mutex_routines'] = mutexRoutines.toString();
     out['mutex_slots'] = mutexSlots.toString();
-    out['midnight'] = _bortTime.midnight;
     out['map_scale'] = mapScale.toString();
     out['mutex_shift'] = mutexShift.toString();
     out['k_pult'] = kPult.toStringAsFixed(4);
@@ -1039,7 +1035,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'mutex_slots': 'bool',
     'mutex_shift': 'bool',
     'shift_enabled': 'bool',
-    'midnight': 'string',
     'map_scale': 'string',
     'k_pult': 'string',
     'k_pult_small': 'string',

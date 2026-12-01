@@ -18,6 +18,7 @@ import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/widgets/wheel_picker.dart';
 import 'package:polyrutina/features/routines/presentation/routine_block_view.dart';
+import 'package:polyrutina/features/traces/presentation/trace_field.dart';
 
 class RoutineCard extends ConsumerStatefulWidget {
   final int routineId;
@@ -36,6 +37,7 @@ class RoutineCard extends ConsumerStatefulWidget {
 class _RoutineCardState extends ConsumerState<RoutineCard> {
   AppTicker? _ticker;
   final Map<String, GlobalKey> _blockKeys = {};
+  final Map<String, TraceFieldActionsController> _traceActionControllers = {};
   final _scrollController = ScrollController();
   bool _autoScrolled = false;
 
@@ -118,9 +120,18 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
   @override
   void dispose() {
     _ticker?.removeListener(_onTick);
+    for (final controller in _traceActionControllers.values) {
+      controller.dispose();
+    }
     _scrollController.dispose();
     super.dispose();
   }
+
+  TraceFieldActionsController _traceActionController(String kind) =>
+      _traceActionControllers.putIfAbsent(
+        kind,
+        TraceFieldActionsController.new,
+      );
 
   void _autoScroll() {
     if (_autoScrolled) return;
@@ -230,7 +241,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
 
-    // Preserve the full scheduled moment; new dates start at midnight.
+    // Preserve the scheduled time; date-only selections use the default time.
     final now = DateTime.now();
     final initial = r.scheduledAt != null
         ? DateTime.fromMillisecondsSinceEpoch(r.scheduledAt! * 1000)
@@ -414,6 +425,9 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
         key: _blockKeys[kind],
         routine: r,
         kind: kind,
+        traceActionsController: kind == 'summary'
+            ? null
+            : _traceActionController(kind),
         title: title,
         running: b?.isRunning ?? false,
         seconds: isNote

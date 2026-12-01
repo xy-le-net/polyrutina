@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
-import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
@@ -41,11 +40,6 @@ class RubkaControl extends ConsumerWidget {
 
     final rowPad = EdgeInsets.symmetric(vertical: side * 0.1);
 
-    Widget divider() => Padding(
-      padding: EdgeInsets.symmetric(vertical: side * 0.3),
-      child: Container(height: strokeW, color: mid),
-    );
-
     Widget row({
       required String helpKey,
       required String label,
@@ -60,71 +54,12 @@ class RubkaControl extends ConsumerWidget {
             helpKey: helpKey,
             text: label,
             style: TextStyle(color: fg),
-            textAlign: TextAlign.right,
+            textAlign: TextAlign.end,
           ),
           controls: control,
         ),
       );
     }
-
-    Widget section(String helpKey, String text) {
-      return Padding(
-        padding: EdgeInsets.only(top: side * 0.3, bottom: side * 0.1),
-        child: HelpLabel(
-          helpKey: helpKey,
-          text: text,
-          style: TextStyle(
-            color: mid,
-            fontSize: metrics.textSize(BortTextRole.caption),
-          ),
-        ),
-      );
-    }
-
-    final midnightRow = Padding(
-      padding: rowPad,
-      child: RubkaColumns(
-        side: side,
-        leftHanded: bort.leftHanded,
-        content: SizedBox(
-          width: side * 4.8,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  top: metrics.textSize(BortTextRole.caption) * 0.45,
-                ),
-                child: BortField(
-                  initial: bort.midnight,
-                  fg: fg,
-                  readOnly: false,
-                  onChanged: (v) => bort.setDraft('midnight', v),
-                  onCommit: (v) async => bort.set('midnight', v),
-                ),
-              ),
-              Positioned(
-                left: metrics.fieldPadding,
-                top: 0,
-                child: Container(
-                  color: bg,
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: HelpLabel(
-                    helpKey: 'bort.midnight',
-                    text: i18n.t('bort.midnight'),
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: metrics.textSize(BortTextRole.caption),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        controls: const SizedBox.shrink(),
-      ),
-    );
 
     final bortRow = Padding(
       padding: rowPad,
@@ -135,7 +70,7 @@ class RubkaControl extends ConsumerWidget {
           helpKey: 'bort.bort',
           text: i18n.t('bort.bort'),
           style: TextStyle(color: fg),
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
         controls: LinkText(
           text: bort.bortTime <= 0
@@ -158,7 +93,6 @@ class RubkaControl extends ConsumerWidget {
         HelpLabel(
           helpKey: 'bort.shift',
           text: i18n.t('bort.shift'),
-          width: side * 2.5,
           style: TextStyle(color: fg),
         ),
         if (bort.shiftEnabled) ...[
@@ -186,10 +120,10 @@ class RubkaControl extends ConsumerWidget {
         side: side,
         leftHanded: bort.leftHanded,
         content: Align(
-          alignment: Alignment.centerRight,
+          alignment: AlignmentDirectional.centerEnd,
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerRight,
+            alignment: AlignmentDirectional.centerEnd,
             child: shiftLabel,
           ),
         ),
@@ -209,7 +143,20 @@ class RubkaControl extends ConsumerWidget {
     final mutexes = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        section('bort.mutexes', i18n.t('bort.mutexes')),
+        RubkaSectionDivider(
+          title: HelpLabel(
+            helpKey: 'bort.mutexes',
+            text: i18n.t('bort.mutexes'),
+            style: TextStyle(
+              color: mid,
+              fontSize: metrics.textSize(BortTextRole.caption),
+            ),
+          ),
+          side: side,
+          color: mid,
+          lineWidth: strokeW,
+          leftHanded: bort.leftHanded,
+        ),
         row(
           helpKey: 'bort.mutex_routines',
           label: i18n.t('bort.mutex_routines'),
@@ -284,7 +231,7 @@ class RubkaControl extends ConsumerWidget {
       parity: parity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [midnightRow, bortRow, shiftRow, divider(), mutexes],
+        children: [bortRow, shiftRow, mutexes],
       ),
     );
   }

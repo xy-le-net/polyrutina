@@ -58,13 +58,16 @@ class RubkaAppearance extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Stack(
+              alignment: Alignment.center,
               children: [
-                HelpLabel(
-                  helpKey: 'bort.scale',
-                  text: i18n.t('bort.scale'),
-                  style: TextStyle(color: fg),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: HelpLabel(
+                    helpKey: 'bort.scale',
+                    text: i18n.t('bort.scale'),
+                    style: TextStyle(color: fg),
+                  ),
                 ),
                 Text(
                   '${bort.scale.toStringAsFixed(1)}×',
@@ -82,10 +85,8 @@ class RubkaAppearance extends ConsumerWidget {
               divisions: 12,
               label: '${bort.scale.toStringAsFixed(1)}×',
               activeColor: fgsignal,
-              onChanged: (value) => bort.set(
-                'scale',
-                (value * 10).roundToDouble().toStringAsFixed(1),
-              ),
+              onChanged: (value) =>
+                  bort.set('scale', value.toStringAsFixed(1)),
             ),
           ],
         ),
@@ -130,19 +131,24 @@ class RubkaAppearance extends ConsumerWidget {
     Color mid,
     double side,
   ) {
-    return Padding(
-      padding: EdgeInsets.only(top: side * 0.3, bottom: side * 0.1),
-      child: HelpLabel(
+    final bort = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(operationalLayerProvider);
+    final metrics = BortMetrics.of(context, compact: true);
+    return RubkaSectionDivider(
+      title: HelpLabel(
         helpKey: 'theme.custom',
         text: text,
         style: TextStyle(
           color: mid,
-          fontSize: BortMetrics.of(
-            context,
-            compact: true,
-          ).textSize(BortTextRole.caption),
+          fontSize: metrics.textSize(BortTextRole.caption),
         ),
       ),
+      side: side,
+      color: mid,
+      lineWidth: metrics.stroke,
+      leftHanded: bort.leftHanded,
     );
   }
 
@@ -179,7 +185,7 @@ class RubkaAppearance extends ConsumerWidget {
             helpKey: helpKey,
             text: label,
             style: TextStyle(color: fg),
-            textAlign: TextAlign.right,
+            textAlign: TextAlign.end,
           ),
           controls: PultTick(
             id: id,
@@ -265,9 +271,9 @@ class RubkaAppearance extends ConsumerWidget {
                   onCommit: (v) async => bort.set(key, v),
                 ),
               ),
-              Positioned(
-                left: metrics.fieldPadding,
-                top: 0,
+              PositionedDirectional(
+                end: metrics.fieldPadding,
+                top: -captionSize * 2 / 3,
                 child: Container(
                   color: bg,
                   padding: const EdgeInsets.symmetric(horizontal: 3),
@@ -337,6 +343,8 @@ class RubkaAppearance extends ConsumerWidget {
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   activeTrackColor: metrics.bort.fgsignal,
+                  inactiveTrackColor: metrics.bort.fgsignal,
+                  secondaryActiveTrackColor: metrics.bort.fgsignal,
                   thumbColor: metrics.bort.fgsignal,
                   overlayColor: Colors.transparent,
                 ),

@@ -221,7 +221,7 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
             leftHanded: bort.leftHanded,
             content: Text(
               i18n.t(e.key),
-              textAlign: TextAlign.right,
+              textAlign: TextAlign.end,
               style: TextStyle(color: fg),
             ),
             controls: Tooltip(

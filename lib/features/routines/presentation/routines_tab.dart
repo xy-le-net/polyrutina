@@ -234,6 +234,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _setActiveExpanded(bool expanded) {
     final routines = ref.read(routineLayerProvider).routines;
+    final fieldLayer = ref.read(fieldLayerProvider);
+    final allFieldsView = fieldLayer.activeFieldId == fieldLayer.rootId;
+    final fieldRoots = fieldLayer.nodes.values
+        .where((node) => node.isRoot)
+        .toList();
     final activePaths = <int>{};
     final completedPaths = <int>{};
     var expandedCompletedOrphans = false;
@@ -249,13 +254,33 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         }
       }
     }
+    final completedRootIds = fieldRoots
+        .where((root) => completedPaths.contains(root.id))
+        .map((root) => root.id)
+        .toSet();
 
     setState(() {
       _activeExpanded = expanded;
       if (expanded) {
         _expanded.addAll(activePaths);
+        if (allFieldsView) {
+          _expanded.addAll(fieldLayer.nodes.keys);
+          _expandedAllFields.addAll(
+          fieldRoots
+                .where((root) => root.id != fieldLayer.rootId)
+                .map((root) => root.id),
+          );
+        }
       } else {
         _expanded.removeAll(activePaths.difference(completedPaths));
+        if (allFieldsView) {
+          _expanded.removeAll(
+            fieldLayer.nodes.keys.toSet().difference(completedPaths),
+          );
+          _expandedAllFields.removeWhere(
+            (id) => !completedRootIds.contains(id),
+          );
+        }
       }
       _orphansExpanded = expanded || expandedCompletedOrphans;
     });

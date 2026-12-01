@@ -90,15 +90,17 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           final file = trace.files[index];
           if (file.path.isEmpty || !seenPaths.add(file.path)) continue;
           final diskFile = File(file.path);
-          final bytes = await diskFile.exists()
-              ? await diskFile.length()
+          final modified = await diskFile.exists()
+              ? await diskFile.lastModified()
               : null;
+          final modifiedAt = modified == null
+              ? null
+              : modified.millisecondsSinceEpoch ~/ 1000;
           entries.add(
             _MediaListEntry(
               trace: trace,
               file: file,
               fileIndex: index,
-              bytes: bytes,
               owner: owner,
               ownerId: routine?.id,
               isOrphan: routine == null,
@@ -106,10 +108,8 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                   routine?.scheduledAt ??
                   routine?.completedAt ??
                   routine?.createdAt ??
-                  (await diskFile.exists()
-                      ? diskFile.statSync().modified.millisecondsSinceEpoch ~/
-                            1000
-                      : trace.id),
+                  modifiedAt ??
+                  trace.id,
             ),
           );
         }
@@ -122,11 +122,12 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     entries.sort((a, b) {
       final dateCompare = b.date.compareTo(a.date);
       if (dateCompare != 0) return dateCompare;
-      final typeCompare = a.file.kind.compareTo(b.file.kind);
-      if (typeCompare != 0) return typeCompare;
-      return a.owner.compareTo(b.owner);
+      final traceCompare = b.trace.id.compareTo(a.trace.id);
+      if (traceCompare != 0) return traceCompare;
+      return a.fileIndex.compareTo(b.fileIndex);
     });
     if (!mounted) return;
+
     await showDialog<void>(
       context: context,
       barrierColor: Colors.transparent,
@@ -159,348 +160,202 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                           ),
                         ),
                       )
-                    : StatefulBuilder(
-                        builder: (ctx, setExpanded) {
-                          final dateGroups = <int, List<_MediaListEntry>>{};
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          final gap = metrics.unit(0.2);
+                          final previewWidth =
+                              (constraints.maxWidth / 4 - gap)
+                                  .clamp(0.0, double.infinity)
+                                  .toDouble();
+                          final rows = <Widget>[];
+                          DateTime? currentDay;
+
                           for (final entry in entries) {
                             final date = DateTime.fromMillisecondsSinceEpoch(
                               entry.date * 1000,
                             );
-                            final key =
-                                DateTime(
-                                  date.year,
-                                  date.month,
-                                  date.day,
-                                ).millisecondsSinceEpoch ~/
-                                1000;
-                            dateGroups.putIfAbsent(key, () => []).add(entry);
-                          }
-                          final expandedDates = <int>{};
-                          if (dateGroups.length <= 8) {
-                            expandedDates.addAll(dateGroups.keys);
-                          }
-                          final dateKeys = dateGroups.keys.toList()
-                            ..sort((a, b) => b.compareTo(a));
+                            final day = DateTime(date.year, date.month, date.day);
+                            if (currentDay == null ||
+                                currentDay.year != day.year ||
+                                currentDay.month != day.month ||
+                                currentDay.day != day.day) {
+                              currentDay = day;
+                              rows.add(
+                                Padding(
+                                  padding: EdgeInsets.symmetric(
+                                    vertical: metrics.unit(0.2),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Container(
+                                          height: metrics.stroke,
+                                          color: metrics.bort.mid,
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: gap,
+                                        ),
+                                        child: Text(
+                                          _formatMediaDate(day, i18n.t),
+                                          style: TextStyle(
+                                            color: metrics.bort.fgsignal,
+                                            fontSize: metrics.smallFontSize,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Container(
+                                          height: metrics.stroke,
+                                          color: metrics.bort.mid,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
 
-                          return ListView(
-                            children: [
-                              for (final dateKey in dateKeys)
-                                Builder(
-                                  builder: (ctx) {
-                                    final dateEntries = dateGroups[dateKey]!;
-                                    final dateExpanded = expandedDates.contains(
-                                      dateKey,
-                                    );
-                                    return Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        GestureDetector(
-                                          behavior: HitTestBehavior.opaque,
-                                          onTap: () => setExpanded(() {
-                                            if (dateExpanded) {
-                                              expandedDates.remove(dateKey);
-                                            } else {
-                                              expandedDates.add(dateKey);
-                                            }
-                                          }),
-                                          child: Padding(
-                                            padding: EdgeInsets.symmetric(
-                                              vertical: metrics.unit(0.15),
+                            final mediaIcon = switch (entry.file.kind) {
+                              MediaKind.audio => Icons.mic_none,
+                              MediaKind.video => Icons.videocam_outlined,
+                              MediaKind.geo => Icons.place_outlined,
+                              _ => Icons.attach_file,
+                            };
+                            final preview = entry.file.kind == MediaKind.photo &&
+                                    entry.file.path.isNotEmpty
+                                ? Image.file(
+                                    File(entry.file.path),
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) => Icon(
+                                      Icons.broken_image_outlined,
+                                      color: metrics.bort.fg,
+                                      size: metrics.numberFontSize,
+                                    ),
+                                  )
+                                : Container(
+                                    color: metrics.bort.bg,
+                                    child: Center(
+                                      child: Icon(
+                                        mediaIcon,
+                                        color: metrics.bort.fg,
+                                        size: metrics.numberFontSize,
+                                      ),
+                                    ),
+                                  );
+                            rows.add(
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: gap * 0.35,
+                                ),
+                                child: Row(
+                                  textDirection: TextDirection.ltr,
+                                  children: [
+                                    SizedBox(
+                                      width: previewWidth,
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () async {
+                                          await Navigator.of(ctx).push<void>(
+                                            MaterialPageRoute(
+                                              builder: (_) => MediaViewer(
+                                                traceId: entry.trace.id,
+                                                objectId: entry.ownerId ?? 0,
+                                                slot: entry.trace.slot,
+                                                files: entry.trace.files,
+                                                startIndex: entry.fileIndex,
+                                                blockTitle: entry.trace.slot,
+                                                routineTitle: entry.isOrphan
+                                                    ? i18n.t('media.orphan')
+                                                    : entry.owner,
+                                                singleFile: true,
+                                                parentRoutineId: entry.ownerId,
+                                              ),
                                             ),
-                                            child: Row(
-                                              children: [
-                                                Icon(
-                                                  dateExpanded
-                                                      ? Icons.unfold_less
-                                                      : Icons.unfold_more,
-                                                  color: metrics.bort.fgsignal,
-                                                  size: metrics.smallFontSize,
-                                                ),
-                                                SizedBox(
-                                                  width: metrics.unit(0.15),
-                                                ),
-                                                Text(
-                                                  fmtDate(dateKey, i18n.t),
-                                                  style: TextStyle(
-                                                    color:
-                                                        metrics.bort.fgsignal,
-                                                    fontSize:
-                                                        metrics.smallFontSize,
+                                          );
+                                        },
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                              color: metrics.bort.mid,
+                                              width: metrics.stroke,
+                                            ),
+                                            borderRadius: BorderRadius.circular(
+                                              metrics.radius * 0.5,
+                                            ),
+                                          ),
+                                          padding: EdgeInsets.all(gap * 0.5),
+                                          child: AspectRatio(
+                                            aspectRatio: 1,
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    metrics.radius * 0.35,
                                                   ),
-                                                ),
-                                              ],
+                                              child: preview,
                                             ),
                                           ),
                                         ),
-                                        if (dateExpanded)
-                                          for (final kind in MediaKind.all)
-                                            Builder(
-                                              builder: (ctx) {
-                                                final typed = dateEntries
-                                                    .where(
-                                                      (entry) =>
-                                                          entry.file.kind ==
-                                                          kind,
-                                                    )
-                                                    .toList();
-                                                if (typed.isEmpty) {
-                                                  return const SizedBox.shrink();
-                                                }
-                                                return StatefulBuilder(
-                                                  builder: (ctx, setType) {
-                                                    final key =
-                                                        '$dateKey/$kind';
-                                                    final typeExpanded =
-                                                        expandedDates.contains(
-                                                          key.hashCode,
-                                                        );
-                                                    return Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        GestureDetector(
-                                                          behavior:
-                                                              HitTestBehavior
-                                                                  .opaque,
-                                                          onTap: () => setType(() {
-                                                            if (typeExpanded) {
-                                                              expandedDates
-                                                                  .remove(
-                                                                    key.hashCode,
-                                                                  );
-                                                            } else {
-                                                              expandedDates.add(
-                                                                key.hashCode,
-                                                              );
-                                                            }
-                                                          }),
-                                                          child: Padding(
-                                                            padding:
-                                                                EdgeInsets.symmetric(
-                                                                  vertical:
-                                                                      metrics
-                                                                          .unit(
-                                                                            0.1,
-                                                                          ),
-                                                                  horizontal:
-                                                                      metrics
-                                                                          .unit(
-                                                                            0.15,
-                                                                          ),
-                                                                ),
-                                                            child: Row(
-                                                              children: [
-                                                                Icon(
-                                                                  typeExpanded
-                                                                      ? Icons
-                                                                            .unfold_less
-                                                                      : Icons
-                                                                            .unfold_more,
-                                                                  color: metrics
-                                                                      .bort
-                                                                      .fg,
-                                                                  size: metrics
-                                                                      .smallFontSize,
-                                                                ),
-                                                                SizedBox(
-                                                                  width: metrics
-                                                                      .unit(
-                                                                        0.15,
-                                                                      ),
-                                                                ),
-                                                                Text(
-                                                                  kind,
-                                                                  style: TextStyle(
-                                                                    color:
-                                                                        metrics
-                                                                            .bort
-                                                                            .fg,
-                                                                    fontSize:
-                                                                        metrics
-                                                                            .smallFontSize,
-                                                                  ),
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                        ),
-                                                        if (typeExpanded)
-                                                          LayoutBuilder(
-                                                            builder: (ctx, constraints) {
-                                                              final gap =
-                                                                  metrics.unit(
-                                                                    0.15,
-                                                                  );
-                                                              final previewWidth =
-                                                                  constraints
-                                                                          .maxWidth /
-                                                                      4 -
-                                                                  gap;
-                                                              return Wrap(
-                                                                spacing: gap,
-                                                                runSpacing: gap,
-                                                                children: [
-                                                                  for (final entry
-                                                                      in typed)
-                                                                    SizedBox(
-                                                                      width:
-                                                                          previewWidth,
-                                                                      child: GestureDetector(
-                                                                        behavior:
-                                                                            HitTestBehavior.opaque,
-                                                                        onTap: () async {
-                                                                          await Navigator.of(
-                                                                            ctx,
-                                                                          ).push<
-                                                                            void
-                                                                          >(
-                                                                            MaterialPageRoute(
-                                                                              builder:
-                                                                                  (
-                                                                                    _,
-                                                                                  ) => MediaViewer(
-                                                                                    traceId: entry.trace.id,
-                                                                                    objectId:
-                                                                                        entry.ownerId ??
-                                                                                        0,
-                                                                                    slot: entry.trace.slot,
-                                                                                    files: entry.trace.files,
-                                                                                    startIndex: entry.fileIndex,
-                                                                                    blockTitle: entry.trace.slot,
-                                                                                    routineTitle: entry.isOrphan
-                                                                                        ? i18n.t(
-                                                                                            'media.orphan',
-                                                                                          )
-                                                                                        : entry.owner,
-                                                                                    singleFile: true,
-                                                                                    parentRoutineId: entry.ownerId,
-                                                                                  ),
-                                                                            ),
-                                                                          );
-                                                                        },
-                                                                        child: Container(
-                                                                          decoration: BoxDecoration(
-                                                                            border: Border.all(
-                                                                              color: metrics.bort.mid,
-                                                                              width: metrics.stroke,
-                                                                            ),
-                                                                            borderRadius: BorderRadius.circular(
-                                                                              metrics.radius *
-                                                                                  0.5,
-                                                                            ),
-                                                                          ),
-                                                                          padding: EdgeInsets.all(
-                                                                            gap *
-                                                                                0.5,
-                                                                          ),
-                                                                          child: Column(
-                                                                            mainAxisSize:
-                                                                                MainAxisSize.min,
-                                                                            crossAxisAlignment:
-                                                                                CrossAxisAlignment.start,
-                                                                            children: [
-                                                                              AspectRatio(
-                                                                                aspectRatio: 1,
-                                                                                child:
-                                                                                    kind ==
-                                                                                            MediaKind.photo &&
-                                                                                        entry.file.path.isNotEmpty
-                                                                                    ? Image.file(
-                                                                                        File(
-                                                                                          entry.file.path,
-                                                                                        ),
-                                                                                        fit: BoxFit.cover,
-                                                                                      )
-                                                                                    : Container(
-                                                                                        color: metrics.bort.bg,
-                                                                                        child: Center(
-                                                                                          child: Icon(
-                                                                                            kind ==
-                                                                                                    MediaKind.audio
-                                                                                                ? Icons.mic_none
-                                                                                                : kind ==
-                                                                                                      MediaKind.video
-                                                                                                ? Icons.videocam_outlined
-                                                                                                : kind ==
-                                                                                                      MediaKind.geo
-                                                                                                ? Icons.place_outlined
-                                                                                                : Icons.attach_file,
-                                                                                            color: metrics.bort.fg,
-                                                                                            size: metrics.numberFontSize,
-                                                                                          ),
-                                                                                        ),
-                                                                                      ),
-                                                                              ),
-                                                                              SizedBox(
-                                                                                height:
-                                                                                    gap *
-                                                                                    0.5,
-                                                                              ),
-                                                                              Text(
-                                                                                entry.owner,
-                                                                                maxLines: 2,
-                                                                                overflow: TextOverflow.ellipsis,
-                                                                                style: TextStyle(
-                                                                                  color: metrics.bort.fg,
-                                                                                  fontSize: metrics.smallFontSize,
-                                                                                ),
-                                                                              ),
-                                                                              Text(
-                                                                                entry.trace.slot,
-                                                                                maxLines: 1,
-                                                                                overflow: TextOverflow.ellipsis,
-                                                                                style: TextStyle(
-                                                                                  color: metrics.bort.mid,
-                                                                                  fontSize: metrics.smallFontSize,
-                                                                                ),
-                                                                              ),
-                                                                            ],
-                                                                          ),
-                                                                        ),
-                                                                      ),
-                                                                    ),
-                                                                ],
-                                                              );
-                                                            },
-                                                          ),
-                                                      ],
-                                                    );
-                                                  },
-                                                );
-                                              },
+                                      ),
+                                    ),
+                                    SizedBox(width: gap),
+                                    Expanded(
+                                      child: Directionality(
+                                        textDirection: TextDirection.ltr,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            Text(
+                                              entry.owner,
+                                              textAlign: TextAlign.right,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: metrics.bort.fg,
+                                                fontSize: metrics.smallFontSize,
+                                              ),
                                             ),
-                                      ],
-                                    );
-                                  },
+                                            Text(
+                                              '${entry.trace.slot} ${_formatMediaTime(date)}',
+                                              textAlign: TextAlign.right,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: metrics.bort.mid,
+                                                fontSize: metrics.smallFontSize,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                            ],
-                          );
+                              ),
+                            );
+                          }
+
+                          return ListView(children: rows);
                         },
                       ),
-              ),
-              SizedBox(height: metrics.unit(0.4)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  LinkText(
-                    text: i18n.t('common.ok'),
-                    fontSize: metrics.actionFontSize,
-                    padding: metrics.actionPadding,
-                    onTap: () => Navigator.of(ctx).pop(),
-                  ),
-                ],
               ),
             ],
           ),
         );
       },
     );
-    if (!mounted) return;
-    await _refreshSize();
-    if (mounted) setState(() {});
+  }
+
+  String _formatMediaDate(DateTime date, Translate t) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${t(weekdayKey(date.weekday))} ${two(date.day)}.${two(date.month)}.${date.year}';
+  }
+
+  String _formatMediaTime(DateTime date) {
+    String two(int value) => value.toString().padLeft(2, '0');
+    return '${two(date.hour)}:${two(date.minute)}';
   }
 
   Future<void> _refreshSize() async {
@@ -974,28 +829,51 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
         ),
       ),
       divider(),
-      _valueRow(
-        helpKey: 'bort.media',
-        label: i18n.t('bort.media'),
-        value: _fmtSize(_mediaBytes, i18n.t),
-        fg: fg,
-        onTap: _showMediaList,
-      ),
-      _pultRow(
-        helpKey: 'bort.shake',
-        label: i18n.t('bort.shake'),
-        fg: fg,
-        pult: Pult(
-          spec: PultSpec(
-            id: 'shake',
-            icon: Icons.cleaning_services,
-            confirm: true,
-            onTap: _shakeOrphans,
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: RubkaColumns(
+          side: side,
+          leftHanded: ref.read(operationalLayerProvider).leftHanded,
+          content: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              HelpLabel(
+                helpKey: 'bort.media',
+                text: i18n.t('bort.media'),
+                style: TextStyle(color: fg),
+                textAlign: TextAlign.end,
+              ),
+              Text(
+                ' (',
+                style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+              ),
+              LinkText(
+                text: _fmtSize(_mediaBytes, i18n.t),
+                fontSize: BortMetrics.of(
+                  context,
+                  compact: true,
+                ).numberFontSize,
+                fontFamily: 'monospace',
+                onTap: _showMediaList,
+              ),
+              Text(
+                ')',
+                style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+              ),
+            ],
           ),
-          fg: fg,
-          bg: bg,
-          signal: fgsignal,
-          overrideSize: side,
+          controls: Pult(
+            spec: PultSpec(
+              id: 'shake',
+              icon: Icons.cleaning_services,
+              confirm: true,
+              onTap: _shakeOrphans,
+            ),
+            fg: fg,
+            bg: bg,
+            signal: fgsignal,
+            overrideSize: side,
+          ),
         ),
       ),
       divider(),
@@ -1082,7 +960,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           helpKey: helpKey,
           text: label,
           style: TextStyle(color: fg),
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
         controls: onTap == null
             ? Text(
@@ -1116,7 +994,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           helpKey: helpKey,
           text: label,
           style: TextStyle(color: fg),
-          textAlign: TextAlign.right,
+          textAlign: TextAlign.end,
         ),
         controls: pult,
       ),
@@ -1128,7 +1006,6 @@ class _MediaListEntry {
   final Trace trace;
   final TraceFile file;
   final int fileIndex;
-  final int? bytes;
   final String owner;
   final int? ownerId;
   final bool isOrphan;
@@ -1138,7 +1015,6 @@ class _MediaListEntry {
     required this.trace,
     required this.file,
     required this.fileIndex,
-    required this.bytes,
     required this.owner,
     required this.ownerId,
     required this.isOrphan,
