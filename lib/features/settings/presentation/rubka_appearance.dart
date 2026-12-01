@@ -52,10 +52,9 @@ class RubkaAppearance extends ConsumerWidget {
 
     final scaleRow = Padding(
       padding: EdgeInsets.symmetric(vertical: side * 0.05),
-      child: RubkaColumns(
-        side: side,
-        leftHanded: bort.leftHanded,
-        content: Column(
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -90,7 +89,6 @@ class RubkaAppearance extends ConsumerWidget {
             ),
           ],
         ),
-        controls: const SizedBox.shrink(),
       ),
     );
 
@@ -174,29 +172,25 @@ class RubkaAppearance extends ConsumerWidget {
     }) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            RubkaColumns(
-              side: side,
-              leftHanded: bort.leftHanded,
-              content: HelpLabel(
-                helpKey: helpKey,
-                text: label,
-                style: TextStyle(color: fg),
-                textAlign: TextAlign.right,
-              ),
-              controls: PultTick(
-                id: id,
-                value: value,
-                binary: true,
-                fg: fg,
-                bg: bg,
-                signal: fgsignal,
-                overrideSize: side,
-                onTap: onTap,
-              ),
-            ),
-          ],
+        child: RubkaColumns(
+          side: side,
+          leftHanded: bort.leftHanded,
+          content: HelpLabel(
+            helpKey: helpKey,
+            text: label,
+            style: TextStyle(color: fg),
+            textAlign: TextAlign.right,
+          ),
+          controls: PultTick(
+            id: id,
+            value: value,
+            binary: true,
+            fg: fg,
+            bg: bg,
+            signal: fgsignal,
+            overrideSize: side,
+            onTap: onTap,
+          ),
         ),
       );
     }
@@ -340,12 +334,19 @@ class RubkaAppearance extends ConsumerWidget {
                   fontSize: metrics.smallFontSize,
                 ),
               ),
-              Slider(
-                value: value,
-                min: 0,
-                max: max,
-                activeColor: color,
-                onChanged: onChanged,
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  activeTrackColor: metrics.bort.fgsignal,
+                  thumbColor: metrics.bort.fgsignal,
+                  overlayColor: Colors.transparent,
+                ),
+                child: Slider(
+                  value: value,
+                  min: 0,
+                  max: max,
+                  activeColor: metrics.bort.fgsignal,
+                  onChanged: onChanged,
+                ),
               ),
             ],
           );

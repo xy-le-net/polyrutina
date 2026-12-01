@@ -91,8 +91,7 @@ class RubkaInterface extends ConsumerWidget {
       listen: false,
     ).read(i18nProvider)!;
 
-    const langs = <(String, String)>[('ru', 'lang.ru'), ('en', 'lang.en')];
-    const shortNames = {'ru': 'РУ', 'en': 'EN'};
+    const langs = <(String, String)>[('ru', 'РУ'), ('en', 'EN')];
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -105,35 +104,26 @@ class RubkaInterface extends ConsumerWidget {
           style: TextStyle(color: fg),
           textAlign: TextAlign.right,
         ),
-        controls: Pult(
-          spec: PultSpec(
-            id: 'lang',
-            icon: Icons.language,
-            centerText: shortNames[bort.lang],
-            label: i18n.t('lang.${bort.lang}'),
-            alwaysLabel: true,
-            subsBuilder: () {
-              final out = <PultSpec>[];
-              for (final l in langs) {
-                if (l.$1 == bort.lang) continue;
-                out.add(
-                  PultSpec(
-                    id: 'lang_${l.$1}',
-                    icon: Icons.language,
-                    centerText: shortNames[l.$1],
-                    label: i18n.t(l.$2),
-                    alwaysLabel: true,
-                    onTap: () => onSet('lang', l.$1),
-                  ),
-                );
-              }
-              return out;
-            },
-          ),
-          fg: fg,
-          bg: bg,
-          signal: signal,
-          overrideSize: side,
+        controls: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final lang in langs)
+              Pult(
+                spec: PultSpec(
+                  id: 'lang_${lang.$1}',
+                  icon: Icons.language,
+                  centerText: lang.$2,
+                  selected: lang.$1 == bort.lang,
+                  onTap: lang.$1 == bort.lang
+                      ? null
+                      : () => onSet('lang', lang.$1),
+                ),
+                fg: fg,
+                bg: bg,
+                signal: signal,
+                overrideSize: side,
+              ),
+          ],
         ),
       ),
     );

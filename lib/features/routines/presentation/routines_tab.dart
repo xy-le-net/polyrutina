@@ -122,7 +122,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   final Set<int> _knownAllRoots = {};
   bool _orphansExpanded = true;
   bool _orphansDoneExpanded = false;
-  bool _allExpanded = false;
+  bool _activeExpanded = false;
 
   int _lastMinute = 0;
   int _lastSecond = 0;
@@ -201,7 +201,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _toggleExpand(int id) {
     setState(() {
-      _allExpanded = false;
+      _activeExpanded = false;
       if (_expanded.contains(id)) {
         _expanded.remove(id);
       } else {
@@ -212,7 +212,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _toggleDone(int id) {
     setState(() {
-      _allExpanded = false;
+      _activeExpanded = false;
       if (_expandedDone.contains(id)) {
         _expandedDone.remove(id);
       } else {
@@ -223,7 +223,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _toggleAllField(int id) {
     setState(() {
-      _allExpanded = false;
+      _activeExpanded = false;
       if (_expandedAllFields.contains(id)) {
         _expandedAllFields.remove(id);
       } else {
@@ -232,32 +232,39 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     });
   }
 
-  void _setAllExpanded(bool expanded) {
-    final fields = ref.read(fieldLayerProvider);
-    final ids = fields.nodes.keys;
-    final roots = fields.nodes.values
-        .where((node) => node.isRoot)
-        .map((node) => node.id);
+  void _setActiveExpanded(bool expanded) {
+    final routines = ref.read(routineLayerProvider).routines;
+    final activePaths = <int>{};
+    final completedPaths = <int>{};
+    var expandedCompletedOrphans = false;
+    for (final routine in routines) {
+      if (!routine.completed) {
+        activePaths.addAll(_routineFieldPathIds(routine));
+      } else {
+        if (routine.fieldParents.any(_expandedDone.contains)) {
+          completedPaths.addAll(_routineFieldPathIds(routine));
+        }
+        if (routine.fieldParents.isEmpty && _orphansDoneExpanded) {
+          expandedCompletedOrphans = true;
+        }
+      }
+    }
+
     setState(() {
-      _allExpanded = expanded;
-      _expanded
-        ..clear()
-        ..addAll(expanded ? ids : const <int>[]);
-      _expandedDone
-        ..clear()
-        ..addAll(expanded ? ids : const <int>[]);
-      _expandedAllFields
-        ..clear()
-        ..addAll(expanded ? roots : const <int>[]);
-      _orphansExpanded = expanded;
-      _orphansDoneExpanded = expanded;
+      _activeExpanded = expanded;
+      if (expanded) {
+        _expanded.addAll(activePaths);
+      } else {
+        _expanded.removeAll(activePaths.difference(completedPaths));
+      }
+      _orphansExpanded = expanded || expandedCompletedOrphans;
     });
   }
 
   void _setAllDoneExpanded(bool expanded) {
     final fields = ref.read(fieldLayerProvider);
     setState(() {
-      _allExpanded = false;
+      _activeExpanded = false;
       _expandedDone
         ..clear()
         ..addAll(expanded ? fields.nodes.keys : const <int>{});
@@ -1254,7 +1261,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           count: orphans.length,
           expanded: _orphansExpanded,
           onTap: () => setState(() {
-            _allExpanded = false;
+            _activeExpanded = false;
             _orphansExpanded = !_orphansExpanded;
           }),
         ),
@@ -1278,7 +1285,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               count: split.done.length,
               expanded: _orphansDoneExpanded,
               onTap: () => setState(() {
-                _allExpanded = false;
+                _activeExpanded = false;
                 _orphansDoneExpanded = !_orphansDoneExpanded;
               }),
             ),
@@ -1537,13 +1544,13 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               ),
             ),
             PositionedDirectional(
-              start: 12 + side + 8,
+              start: 12 + side * 2,
               bottom: 12,
               child: Pult(
                 spec: PultSpec(
-                  id: 'expand_all_fields',
-                  icon: _allExpanded ? Icons.unfold_less : Icons.unfold_more,
-                  onTap: () => _setAllExpanded(!_allExpanded),
+                  id: 'expand_active_routines',
+                  icon: _activeExpanded ? Icons.unfold_less : Icons.unfold_more,
+                  onTap: () => _setActiveExpanded(!_activeExpanded),
                   longSubs: () => [
                     PultSpec(
                       id: 'collapse_all_done',

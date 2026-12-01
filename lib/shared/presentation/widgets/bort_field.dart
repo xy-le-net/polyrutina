@@ -174,6 +174,7 @@ class _BortFieldState extends State<BortField> {
       textDirection: TextDirection.ltr,
       readOnly: widget.readOnly,
       autofocus: widget.autofocus,
+      onTapOutside: (_) => _focus.unfocus(),
       cursorColor: bort.bgsignal,
       style: bortInputTextStyle(context, color: widget.fg, fontSize: fontSize),
       decoration: bortInputDecoration(

@@ -418,6 +418,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
         textDirection: TextDirection.ltr,
         maxLines: maxLines,
         minLines: minLines,
+        onTapOutside: (_) => _focus.unfocus(),
         style: textStyle,
         decoration: bortInputDecoration(
           context,
@@ -448,6 +449,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
+          mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (widget.ticker != null) widget.ticker!,

@@ -30,6 +30,7 @@ import 'package:polyrutina/shared/presentation/app_layout.dart';
 import 'package:polyrutina/features/traces/presentation/screens/media_viewer.dart';
 import 'package:polyrutina/features/export_import/application/journal_compactor.dart';
 import 'package:polyrutina/features/export_import/presentation/report.dart';
+import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 class RubkaData extends ConsumerStatefulWidget {
   const RubkaData({super.key});
@@ -485,7 +486,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   LinkText(
-                    text: i18n.t('common.cancel'),
+                    text: i18n.t('common.ok'),
                     fontSize: metrics.actionFontSize,
                     padding: metrics.actionPadding,
                     onTap: () => Navigator.of(ctx).pop(),
@@ -1070,34 +1071,30 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     required Color fg,
     VoidCallback? onTap,
   }) {
+    final bort = ref.read(operationalLayerProvider);
+    final side = PultScope.of(context).smallSide;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: HelpLabel(
-              helpKey: helpKey,
-              text: label,
-              style: TextStyle(color: fg),
-            ),
-          ),
-          Expanded(
-            child: onTap == null
-                ? Text(
-                    value,
-                    style: TextStyle(color: fg, fontFamily: 'monospace'),
-                  )
-                : LinkText(
-                    text: value,
-                    fontSize: BortMetrics.of(
-                      context,
-                      compact: true,
-                    ).numberFontSize,
-                    fontFamily: 'monospace',
-                    onTap: onTap,
-                  ),
-          ),
-        ],
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: HelpLabel(
+          helpKey: helpKey,
+          text: label,
+          style: TextStyle(color: fg),
+          textAlign: TextAlign.right,
+        ),
+        controls: onTap == null
+            ? Text(
+                value,
+                style: TextStyle(color: fg, fontFamily: 'monospace'),
+              )
+            : LinkText(
+                text: value,
+                fontSize: BortMetrics.of(context, compact: true).numberFontSize,
+                fontFamily: 'monospace',
+                onTap: onTap,
+              ),
       ),
     );
   }
@@ -1108,24 +1105,20 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     required Widget pult,
     required Color fg,
   }) {
+    final bort = ref.read(operationalLayerProvider);
+    final side = PultScope.of(context).smallSide;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: HelpLabel(
-              helpKey: helpKey,
-              text: label,
-              style: TextStyle(color: fg),
-            ),
-          ),
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: pult,
-            ),
-          ),
-        ],
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: HelpLabel(
+          helpKey: helpKey,
+          text: label,
+          style: TextStyle(color: fg),
+          textAlign: TextAlign.right,
+        ),
+        controls: pult,
       ),
     );
   }

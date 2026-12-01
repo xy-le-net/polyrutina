@@ -16,17 +16,14 @@ class RubkaColumns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final contentColumn = Flexible(
+    final contentColumn = Expanded(
       flex: 3,
-      fit: FlexFit.loose,
       child: Align(alignment: Alignment.centerRight, child: content),
     );
-    final controlsColumn = Flexible(
-      fit: FlexFit.loose,
+    final controlsColumn = Expanded(
       child: Align(alignment: Alignment.centerLeft, child: controls),
     );
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: leftHanded
           ? [controlsColumn, SizedBox(width: side * 0.8), contentColumn]
           : [contentColumn, SizedBox(width: side * 0.8), controlsColumn],

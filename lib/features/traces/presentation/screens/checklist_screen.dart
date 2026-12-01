@@ -348,6 +348,7 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
                                 controller: _controllers[i],
                                 focusNode: _focusNodes[i],
                                 textDirection: TextDirection.ltr,
+                                onTapOutside: (_) => _focusNodes[i].unfocus(),
                                 style: bortInputTextStyle(
                                   context,
                                   color: bort.fg,

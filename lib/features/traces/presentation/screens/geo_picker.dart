@@ -411,6 +411,7 @@ class _GeoPickerScreenState extends ConsumerState<_GeoPickerScreen> {
                         controller: _addressController,
                         focusNode: _addressFocus,
                         textDirection: TextDirection.ltr,
+                        onTapOutside: (_) => _addressFocus.unfocus(),
                         style: bortInputTextStyle(
                           context,
                           color: bort.fg,

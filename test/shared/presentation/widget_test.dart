@@ -199,6 +199,43 @@ void main() {
     expect(tester.widget<TextField>(field).style?.fontSize, 12.8);
   });
 
+  testWidgets('tapping outside BortField removes focus', (tester) async {
+    final bort = OperationalLayer();
+    final pultState = PultState();
+    addTearDown(pultState.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => BortScope(
+          bort: bort,
+          child: PultScope(state: pultState, child: child!),
+        ),
+        home: Scaffold(
+          body: Column(
+            children: [
+              BortField(
+                initial: '',
+                fg: Colors.black,
+                readOnly: false,
+                onCommit: (_) async {},
+              ),
+              const Text('outside'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final field = find.byType(TextField);
+    await tester.tap(field);
+    await tester.pump();
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+
+    await tester.tap(find.text('outside'));
+    await tester.pump();
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isFalse);
+  });
+
   testWidgets('zero-duration ticker has no visible value', (tester) async {
     await tester.pumpWidget(
       MaterialApp(

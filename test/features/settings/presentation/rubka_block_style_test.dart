@@ -37,6 +37,8 @@ void main() {
     );
     await tester.pump();
 
+    expect(tester.getSize(find.byType(Slider).first).width, greaterThan(600));
+
     final titleFinder = find.text(i18n.t('block.appearance'));
     var title = tester.widget<Text>(titleFinder);
     expect(title.style?.color, bort.fgsignal);
