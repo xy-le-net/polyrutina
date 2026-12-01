@@ -498,6 +498,60 @@ void main() {
     expect(pultState.confirmingId, 'confirm');
   });
 
+  testWidgets('tapping outside a confirming pult cancels confirmation', (
+    tester,
+  ) async {
+    final bort = OperationalLayer()..haptics = false;
+    final pultState = PultState();
+    addTearDown(pultState.dispose);
+    var executed = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => BortScope(
+          bort: bort,
+          child: PultScope(state: pultState, child: child!),
+        ),
+        home: Scaffold(
+          body: Column(
+            children: [
+              Pult(
+                spec: PultSpec(
+                  id: 'confirm_outside',
+                  icon: Icons.check,
+                  confirm: true,
+                  onTap: () => executed++,
+                ),
+                fg: Colors.black,
+                bg: Colors.white,
+                signal: Colors.red,
+              ),
+              TextButton(onPressed: () {}, child: const Text('outside')),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(Pult));
+    await tester.pump();
+    expect(pultState.confirmingId, 'confirm_outside');
+
+    await tester.tap(find.text('outside'));
+    await tester.pump();
+    expect(pultState.confirmingId, isNull);
+
+    await tester.tap(find.byType(Pult));
+    await tester.pump();
+    expect(executed, 0);
+    expect(pultState.confirmingId, 'confirm_outside');
+
+    await tester.tap(find.byType(Pult));
+    await tester.pump();
+    expect(executed, 1);
+    expect(pultState.confirmingId, isNull);
+  });
+
   testWidgets('pult with tap submenu opens from a long press', (tester) async {
     final bort = OperationalLayer();
     final pultState = PultState();

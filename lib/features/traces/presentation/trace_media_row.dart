@@ -48,6 +48,7 @@ class TraceMediaRow extends StatelessWidget {
     if (counts.isEmpty) return const SizedBox.shrink();
 
     return Wrap(
+      alignment: WrapAlignment.end,
       spacing: side * 0.15,
       runSpacing: side * 0.1,
       crossAxisAlignment: WrapCrossAlignment.center,

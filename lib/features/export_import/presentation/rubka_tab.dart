@@ -26,7 +26,8 @@ class RubkaTab extends ConsumerWidget {
     final fgsignal = bort.fgsignal;
     final side = PultScope.of(context).smallSide;
 
-    final titleSize = BortMetrics.of(context).textSize(BortTextRole.header);
+    final metrics = BortMetrics.of(context);
+    final markSize = metrics.textSize(BortTextRole.caption);
     final pad = side * bort.kFramePad;
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;
@@ -43,7 +44,11 @@ class RubkaTab extends ConsumerWidget {
       dim: mid,
       fg: fg,
       signal: fgsignal,
-      titleSize: titleSize,
+      titleColor: fgsignal,
+      titleSize: metrics.textSize(
+        bort.blockInterface ? BortTextRole.caption : BortTextRole.header,
+      ),
+      expandMarkSize: markSize,
       pad: pad,
       gap: gap,
       strokeW: strokeW,
@@ -60,7 +65,11 @@ class RubkaTab extends ConsumerWidget {
       dim: mid,
       fg: fg,
       signal: fgsignal,
-      titleSize: titleSize,
+      titleColor: fgsignal,
+      titleSize: metrics.textSize(
+        bort.blockData ? BortTextRole.caption : BortTextRole.header,
+      ),
+      expandMarkSize: markSize,
       pad: pad,
       gap: gap,
       strokeW: strokeW,

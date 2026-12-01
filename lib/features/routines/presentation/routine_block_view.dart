@@ -119,6 +119,7 @@ class RoutineBlockView extends ConsumerWidget {
     }
 
     final titleSize = metrics.textSize(BortTextRole.header);
+    final expandMarkSize = metrics.textSize(BortTextRole.caption);
     final pad = side * bort.kFramePad;
     final gap = side * bort.kBlockGap;
 
@@ -267,8 +268,9 @@ class RoutineBlockView extends ConsumerWidget {
     final bool showFlags = kind == 'note';
     final bool showSummaryPults = kind == 'summary';
 
-    Widget? topRight =
-        kind == 'note' || kind == 'summary' || collapsed ? cornerTop : null;
+    Widget? topRight = kind == 'note' || kind == 'summary' || collapsed
+        ? cornerTop
+        : null;
 
     if (showFlags) {
       final hasFlags = routine.flags != 0;
@@ -433,6 +435,7 @@ class RoutineBlockView extends ConsumerWidget {
       fg: fg,
       signal: signal,
       titleSize: titleSize,
+      expandMarkSize: expandMarkSize,
       pad: pad,
       gap: gap,
       strokeW: strokeW,

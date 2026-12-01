@@ -1498,24 +1498,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                             ),
                           ),
                         ),
-                        Pult(
-                          spec: PultSpec(
-                            id: 'expand_all_fields',
-                            icon: _allExpanded
-                                ? Icons.unfold_less
-                                : Icons.unfold_more,
-                            label: i18n.t(
-                              _allExpanded
-                                  ? 'routine.collapse_all'
-                                  : 'routine.expand_all',
-                            ),
-                            onTap: () => _setAllExpanded(!_allExpanded),
-                          ),
-                          fg: fg,
-                          bg: bg,
-                          signal: signal,
-                          overrideSize: side,
-                        ),
                         ShiftRow(
                           onChanged: () {
                             if (mounted) setState(() {});
@@ -1536,6 +1518,21 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                   id: 'create_routine',
                   icon: Icons.add,
                   onTap: () => _create(context),
+                ),
+                fg: fg,
+                bg: bg,
+                signal: signal,
+                overrideSize: side,
+              ),
+            ),
+            PositionedDirectional(
+              end: 12,
+              bottom: 12,
+              child: Pult(
+                spec: PultSpec(
+                  id: 'expand_all_fields',
+                  icon: _allExpanded ? Icons.unfold_less : Icons.unfold_more,
+                  onTap: () => _setAllExpanded(!_allExpanded),
                 ),
                 fg: fg,
                 bg: bg,

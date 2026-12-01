@@ -513,7 +513,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
     final TextStyle style = TextStyle(
       color: numberColor,
-      fontSize: BortMetrics.of(context).textSize(BortTextRole.base),
+      fontSize: BortMetrics.of(context).textSize(BortTextRole.header),
       height: 1.0,
       decoration: m.completed ? TextDecoration.underline : TextDecoration.none,
       decorationColor: bort.mid,

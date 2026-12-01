@@ -24,8 +24,6 @@ class RubkaAppearance extends ConsumerWidget {
     'fgsignal',
   ];
 
-  static const double _labelW = 140.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);
@@ -37,7 +35,10 @@ class RubkaAppearance extends ConsumerWidget {
     final side = PultScope.of(context).smallSide;
 
     final metrics = BortMetrics.of(context, compact: true);
-    final titleSize = metrics.textSize(BortTextRole.caption);
+    final titleSize = metrics.textSize(
+      bort.blockAppearance ? BortTextRole.caption : BortTextRole.header,
+    );
+    final markSize = metrics.textSize(BortTextRole.caption);
     final pad = side * bort.kFramePad;
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;
@@ -49,11 +50,12 @@ class RubkaAppearance extends ConsumerWidget {
       padding: EdgeInsets.symmetric(vertical: side * 0.1),
       child: Row(
         children: [
-          HelpLabel(
-            helpKey: 'bort.scale',
-            text: i18n.t('bort.scale'),
-            width: _labelW,
-            style: TextStyle(color: fg),
+          Expanded(
+            child: HelpLabel(
+              helpKey: 'bort.scale',
+              text: i18n.t('bort.scale'),
+              style: TextStyle(color: fg),
+            ),
           ),
           Expanded(
             child: BortField(
@@ -77,7 +79,9 @@ class RubkaAppearance extends ConsumerWidget {
       dim: mid,
       fg: fg,
       signal: fgsignal,
+      titleColor: fgsignal,
       titleSize: titleSize,
+      expandMarkSize: markSize,
       pad: pad,
       gap: gap,
       strokeW: strokeW,
@@ -148,21 +152,27 @@ class RubkaAppearance extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
-            HelpLabel(
-              helpKey: helpKey,
-              text: label,
-              width: _labelW,
-              style: TextStyle(color: fg),
+            Expanded(
+              child: HelpLabel(
+                helpKey: helpKey,
+                text: label,
+                style: TextStyle(color: fg),
+              ),
             ),
-            PultTick(
-              id: id,
-              value: value,
-              binary: true,
-              fg: fg,
-              bg: bg,
-              signal: fgsignal,
-              overrideSize: side,
-              onTap: onTap,
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PultTick(
+                  id: id,
+                  value: value,
+                  binary: true,
+                  fg: fg,
+                  bg: bg,
+                  signal: fgsignal,
+                  overrideSize: side,
+                  onTap: onTap,
+                ),
+              ),
             ),
           ],
         ),
@@ -219,8 +229,7 @@ class RubkaAppearance extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          SizedBox(
-            width: _labelW,
+          Expanded(
             child: Text(role, style: TextStyle(color: fg)),
           ),
           Expanded(

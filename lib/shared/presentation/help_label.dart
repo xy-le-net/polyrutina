@@ -16,8 +16,7 @@ class HelpLabel extends ConsumerWidget {
   final TextStyle? style;
 
   // Optional width; when null, the label shrinks to its content.
-  // Most rubka rows use a fixed 140-wide column; passing that value
-  // keeps alignment identical.
+  // Use when the label should occupy an explicit width.
   final double? width;
 
   // Optional text alignment; null keeps the default (start).

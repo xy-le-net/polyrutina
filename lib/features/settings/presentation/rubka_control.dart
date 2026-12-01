@@ -18,8 +18,6 @@ class RubkaControl extends ConsumerWidget {
 
   const RubkaControl({super.key, this.parity = 2});
 
-  static const double _labelW = 140.0;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);
@@ -31,7 +29,10 @@ class RubkaControl extends ConsumerWidget {
     final side = PultScope.of(context).smallSide;
 
     final metrics = BortMetrics.of(context, compact: true);
-    final titleSize = metrics.textSize(BortTextRole.caption);
+    final titleSize = metrics.textSize(
+      bort.blockControl ? BortTextRole.caption : BortTextRole.header,
+    );
+    final markSize = metrics.textSize(BortTextRole.caption);
     final pad = side * bort.kFramePad;
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;
@@ -53,11 +54,12 @@ class RubkaControl extends ConsumerWidget {
         padding: rowPad,
         child: Row(
           children: [
-            HelpLabel(
-              helpKey: helpKey,
-              text: label,
-              width: _labelW,
-              style: TextStyle(color: fg),
+            Expanded(
+              child: HelpLabel(
+                helpKey: helpKey,
+                text: label,
+                style: TextStyle(color: fg),
+              ),
             ),
             Expanded(child: control),
           ],
@@ -95,11 +97,12 @@ class RubkaControl extends ConsumerWidget {
       padding: rowPad,
       child: Row(
         children: [
-          HelpLabel(
-            helpKey: 'bort.bort',
-            text: i18n.t('bort.bort'),
-            width: _labelW,
-            style: TextStyle(color: fg),
+          Expanded(
+            child: HelpLabel(
+              helpKey: 'bort.bort',
+              text: i18n.t('bort.bort'),
+              style: TextStyle(color: fg),
+            ),
           ),
           Expanded(
             child: Align(
@@ -154,8 +157,7 @@ class RubkaControl extends ConsumerWidget {
       padding: rowPad,
       child: Row(
         children: [
-          SizedBox(
-            width: _labelW,
+          Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerStart,
@@ -249,7 +251,9 @@ class RubkaControl extends ConsumerWidget {
       dim: mid,
       fg: fg,
       signal: fgsignal,
+      titleColor: fgsignal,
       titleSize: titleSize,
+      expandMarkSize: markSize,
       pad: pad,
       gap: gap,
       strokeW: strokeW,

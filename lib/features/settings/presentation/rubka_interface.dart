@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
@@ -22,8 +25,6 @@ class RubkaInterface extends ConsumerWidget {
     'idle',
     'closeout',
   ];
-
-  static const double _labelW = 140.0;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -96,11 +97,12 @@ class RubkaInterface extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          HelpLabel(
-            helpKey: 'bort.lang',
-            text: i18n.t('bort.lang'),
-            width: _labelW,
-            style: TextStyle(color: fg),
+          Expanded(
+            child: HelpLabel(
+              helpKey: 'bort.lang',
+              text: i18n.t('bort.lang'),
+              style: TextStyle(color: fg),
+            ),
           ),
           Expanded(
             child: Align(
@@ -170,22 +172,26 @@ class RubkaInterface extends ConsumerWidget {
               // name the blocks, not settings with an explanation of
               // their own; the section heading above carries the
               // help text for the whole group.
-              SizedBox(
-                width: _labelW,
+              Expanded(
                 child: Text(
                   i18n.t('routine.block.$k'),
                   style: TextStyle(color: fg),
                 ),
               ),
-              PultTick(
-                id: 'slot_$k',
-                value: on,
-                binary: true,
-                fg: fg,
-                bg: bg,
-                signal: signal,
-                overrideSize: side,
-                onTap: () => bort.setDefaultSlot(k, !on),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: PultTick(
+                    id: 'slot_$k',
+                    value: on,
+                    binary: true,
+                    fg: fg,
+                    bg: bg,
+                    signal: signal,
+                    overrideSize: side,
+                    onTap: () => bort.setDefaultSlot(k, !on),
+                  ),
+                ),
               ),
             ],
           ),
@@ -219,11 +225,12 @@ class RubkaInterface extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          HelpLabel(
-            helpKey: 'bort.$key',
-            text: i18n.t('bort.$key'),
-            width: _labelW,
-            style: TextStyle(color: fg),
+          Expanded(
+            child: HelpLabel(
+              helpKey: 'bort.$key',
+              text: i18n.t('bort.$key'),
+              style: TextStyle(color: fg),
+            ),
           ),
           Expanded(
             child: _settingField(
@@ -270,7 +277,13 @@ class RubkaInterface extends ConsumerWidget {
             bg: bg,
             signal: signal,
             overrideSize: side,
-            onTap: () => onSet(key, (!b).toString()),
+            onTap: () {
+              final enabled = !b;
+              onSet(key, enabled.toString());
+              if (key == 'haptics' && enabled) {
+                unawaited(HapticFeedback.vibrate());
+              }
+            },
           ),
         );
       case 'theme':

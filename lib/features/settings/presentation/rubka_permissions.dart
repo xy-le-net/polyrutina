@@ -204,6 +204,7 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
     final bg = bort.bg;
     final fgsignal = bort.fgsignal;
     final side = PultScope.of(context).smallSide;
+    final metrics = BortMetrics.of(context, compact: true);
     final isWindows = defaultTargetPlatform == TargetPlatform.windows;
 
     final rows = <Widget>[];
@@ -216,23 +217,27 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
           child: Row(
             key: ValueKey('perm_row_${e.key}'),
             children: [
-              SizedBox(
-                width: 140,
+              Expanded(
                 child: Text(i18n.t(e.key), style: TextStyle(color: fg)),
               ),
-              Tooltip(
-                message: isWindows ? i18n.t('perm.open_settings') : '',
-                child: Pult(
-                  spec: PultSpec(
-                    id: 'perm_${e.key}',
-                    icon: isWindows ? Icons.settings_outlined : _iconFor(s),
-                    selected: selected,
-                    onTap: _loading ? null : () => _onTap(e),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Tooltip(
+                    message: isWindows ? i18n.t('perm.open_settings') : '',
+                    child: Pult(
+                      spec: PultSpec(
+                        id: 'perm_${e.key}',
+                        icon: isWindows ? Icons.settings_outlined : _iconFor(s),
+                        selected: selected,
+                        onTap: _loading ? null : () => _onTap(e),
+                      ),
+                      fg: fg,
+                      bg: bg,
+                      signal: fgsignal,
+                      overrideSize: side,
+                    ),
                   ),
-                  fg: fg,
-                  bg: bg,
-                  signal: fgsignal,
-                  overrideSize: side,
                 ),
               ),
             ],
@@ -250,10 +255,11 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       dim: mid,
       fg: fg,
       signal: fgsignal,
-      titleSize: BortMetrics.of(
-        context,
-        compact: true,
-      ).textSize(BortTextRole.caption),
+      titleColor: fgsignal,
+      titleSize: metrics.textSize(
+        bort.blockPermissions ? BortTextRole.caption : BortTextRole.header,
+      ),
+      expandMarkSize: metrics.textSize(BortTextRole.caption),
       pad: side * bort.kFramePad,
       gap: side * bort.kBlockGap,
       strokeW: side * bort.kStroke,

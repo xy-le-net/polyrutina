@@ -381,11 +381,15 @@ class Pult extends ConsumerWidget {
       );
     }
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _handleTap(context, state),
-      onLongPress: () => _handleLongPress(context, state),
-      child: content,
+    return TapRegion(
+      groupId: state,
+      onTapOutside: (_) => state.setConfirming(null),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _handleTap(context, state),
+        onLongPress: () => _handleLongPress(context, state),
+        child: content,
+      ),
     );
   }
 }

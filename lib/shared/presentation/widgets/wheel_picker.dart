@@ -282,7 +282,7 @@ class WheelValuePicker extends StatelessWidget {
                 itemCount: 24,
                 onChanged: (v) => setState(() => hour = v),
                 formatter: two,
-                textRole: BortTextRole.caption,
+                textRole: BortTextRole.header,
               ),
               WheelColumn(
                 label: i18n.t('notice.minutes'),
@@ -291,7 +291,7 @@ class WheelValuePicker extends StatelessWidget {
                 itemCount: 60,
                 onChanged: (v) => setState(() => minute = v),
                 formatter: two,
-                textRole: BortTextRole.caption,
+                textRole: BortTextRole.header,
               ),
               WheelColumn(
                 label: i18n.t('notice.seconds'),
@@ -300,7 +300,7 @@ class WheelValuePicker extends StatelessWidget {
                 itemCount: 60,
                 onChanged: (v) => setState(() => second = v),
                 formatter: two,
-                textRole: BortTextRole.caption,
+                textRole: BortTextRole.header,
               ),
             ];
 
@@ -616,7 +616,7 @@ class WheelColumn {
     required this.itemCount,
     required this.onChanged,
     this.formatter,
-    this.textRole = BortTextRole.base,
+    this.textRole = BortTextRole.header,
   });
 }
 

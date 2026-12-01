@@ -451,7 +451,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             if (widget.ticker != null) widget.ticker!,
-            const Spacer(),
+            if (widget.ticker != null) SizedBox(width: widget.side * 0.1),
             Pult(
               spec: PultSpec(
                 id: 'checklist',

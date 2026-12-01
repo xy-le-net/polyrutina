@@ -26,6 +26,7 @@ import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/widgets/notice_dialog.dart';
 import 'package:polyrutina/shared/presentation/widgets/progress_dialog.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/app_layout.dart';
 import 'package:polyrutina/features/traces/presentation/screens/media_viewer.dart';
 import 'package:polyrutina/features/export_import/application/journal_compactor.dart';
 import 'package:polyrutina/features/export_import/presentation/report.dart';
@@ -43,8 +44,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   int _exportsBytes = 0;
   bool _sizeLoaded = false;
   bool _compacting = false;
-
-  static const double _labelW = 140.0;
 
   String _fmtSize(int bytes, Translate t) {
     if (bytes <= 0) return '0 ${t('size.b')}';
@@ -118,9 +117,16 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       barrierColor: Colors.transparent,
       builder: (ctx) {
         final metrics = BortMetrics.of(ctx, compact: true);
+        final margin =
+            metrics.textSize(BortTextRole.base) *
+            appAverageBaseCharacterWidth *
+            2;
         return DialogFrame(
           onDismiss: () => Navigator.of(ctx).pop(),
+          margin: margin,
           maxHeight: MediaQuery.sizeOf(ctx).height * 0.96,
+          maxWidth: MediaQuery.sizeOf(ctx).width - margin * 2,
+          fillWidth: true,
           scrollable: false,
           child: Column(
             mainAxisSize: MainAxisSize.max,
@@ -769,11 +775,12 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          HelpLabel(
-            helpKey: helpKey,
-            text: label,
-            width: _labelW,
-            style: TextStyle(color: fg),
+          Expanded(
+            child: HelpLabel(
+              helpKey: helpKey,
+              text: label,
+              style: TextStyle(color: fg),
+            ),
           ),
           Expanded(
             child: onTap == null
@@ -806,13 +813,19 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          HelpLabel(
-            helpKey: helpKey,
-            text: label,
-            width: _labelW,
-            style: TextStyle(color: fg),
+          Expanded(
+            child: HelpLabel(
+              helpKey: helpKey,
+              text: label,
+              style: TextStyle(color: fg),
+            ),
           ),
-          pult,
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: pult,
+            ),
+          ),
         ],
       ),
     );

@@ -19,9 +19,11 @@ class Block extends StatelessWidget {
   final Color dim;
   final Color fg;
   final Color signal;
+  final Color? titleColor;
 
   // Sizes.
   final double titleSize;
+  final double? expandMarkSize;
   final double pad;
   final double gap;
   final double strokeW;
@@ -52,7 +54,9 @@ class Block extends StatelessWidget {
     required this.dim,
     required this.fg,
     required this.signal,
+    this.titleColor,
     required this.titleSize,
+    this.expandMarkSize,
     required this.pad,
     required this.gap,
     required this.strokeW,
@@ -67,7 +71,7 @@ class Block extends StatelessWidget {
     final isCollapsed = canCollapse && collapsed;
     // Collapse mark: signal-colored, slightly overhanging the
     // outline.
-    final markSize = titleSize * 1.2;
+    final markSize = (expandMarkSize ?? titleSize) * 1.2;
 
     // Frame rule: one call to borderFor decides color and stroke.
     // The active state wins over parity; parity distinguishes even
@@ -98,9 +102,7 @@ class Block extends StatelessWidget {
               children: [
                 // Title — tappable to toggle collapse.
                 Padding(
-                  padding: EdgeInsetsDirectional.only(
-                    start: markSize * 0.75,
-                  ),
+                  padding: EdgeInsetsDirectional.only(start: markSize * 0.75),
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: canCollapse ? onToggleCollapsed : null,
@@ -120,7 +122,7 @@ class Block extends StatelessWidget {
                               Text(
                                 title,
                                 style: TextStyle(
-                                  color: dim,
+                                  color: titleColor ?? dim,
                                   fontSize: titleSize,
                                 ),
                                 maxLines: 1,
@@ -145,7 +147,7 @@ class Block extends StatelessWidget {
           // Collapse mark — top left corner.
           if (canCollapse)
             PositionedDirectional(
-            start: -markSize * 0.25,
+              start: -markSize * 0.25,
               top: -markSize * 0.25,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
