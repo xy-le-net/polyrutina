@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:polyrutina/shared/application/provider_read.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
@@ -165,7 +167,7 @@ class Pult extends ConsumerWidget {
     }
 
     if (spec.confirm && spec.onTap != null) {
-      HapticFeedback.lightImpact();
+      unawaited(HapticFeedback.vibrate());
       state.setConfirming(spec.id);
       return;
     }

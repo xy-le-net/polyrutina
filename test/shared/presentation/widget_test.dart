@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polyrutina/core/localization/i18n.dart';
@@ -398,6 +399,57 @@ void main() {
     expect(dot, findsOneWidget);
   });
 
+  testWidgets('confirming a pult requests short haptic feedback', (
+    tester,
+  ) async {
+    final bort = OperationalLayer();
+    final pultState = PultState();
+    addTearDown(pultState.dispose);
+
+    final hapticCalls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+          hapticCalls.add(call);
+          return null;
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => BortScope(
+          bort: bort,
+          child: PultScope(state: pultState, child: child!),
+        ),
+        home: const Scaffold(
+          body: Pult(
+            spec: PultSpec(
+              id: 'confirm',
+              icon: Icons.check,
+              confirm: true,
+              onTap: _noop,
+            ),
+            fg: Colors.black,
+            bg: Colors.white,
+            signal: Colors.red,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(Pult));
+    await tester.pump();
+
+    final vibrateCalls = hapticCalls
+        .where((call) => call.method == 'HapticFeedback.vibrate')
+        .toList();
+    expect(vibrateCalls, hasLength(1));
+    expect(vibrateCalls.single.arguments, isNull);
+    expect(pultState.confirmingId, 'confirm');
+  });
+
   testWidgets('pult with tap submenu opens from a long press', (tester) async {
     final bort = OperationalLayer();
     final pultState = PultState();
@@ -428,6 +480,8 @@ void main() {
 List<PultSpec> _testSubmenu() => const [
   PultSpec(id: 'option', icon: Icons.check),
 ];
+
+void _noop() {}
 
 Widget _pultSubmenuApp(OperationalLayer bort, PultState pultState) =>
     MaterialApp(
