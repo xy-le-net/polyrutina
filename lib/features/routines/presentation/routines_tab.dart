@@ -124,6 +124,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   bool _orphansDoneExpanded = false;
   bool _activeExpanded = false;
   bool _allDoneExpanded = false;
+  bool _onlyRunning = false;
   bool _initializedTreeState = false;
 
   int _lastMinute = 0;
@@ -896,6 +897,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     List<Routine> routines,
     int now, {
     Set<int> excludedIds = const {},
+    bool sortRunningByLastAction = false,
   }) {
     final overdue = <Routine>[];
     final active = <Routine>[];
@@ -922,6 +924,9 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         if (aRun && !bRun) return -1;
         if (!aRun && bRun) return 1;
         if (aRun && bRun) {
+          if (sortRunningByLastAction) {
+            return b.lastActionAt.compareTo(a.lastActionAt);
+          }
           final at = a.runningBlock?.startedAt ?? 0;
           final bt = b.runningBlock?.startedAt ?? 0;
           return bt.compareTo(at);
@@ -1043,25 +1048,55 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     required Set<int> excludedRoutineIds,
     required bool includeOrphans,
     required List<Routine> orphans,
+    Set<int>? includedRoutineIds,
+    Set<int>? visibleFieldIds,
   }) {
     final node = fieldLayer.nodes[nodeId];
     if (node == null || !visited.add(nodeId)) return null;
 
-    final nodeRoutines = routineLayer.routinesForNode(nodeId);
+    final nodeRoutines = routineLayer
+        .routinesForNode(nodeId)
+        .where(
+          (routine) =>
+              includedRoutineIds == null ||
+              includedRoutineIds.contains(routine.id),
+        )
+        .toList();
     if (includeOrphans && nodeId == fieldLayer.rootId) {
-      nodeRoutines.addAll(orphans);
+      nodeRoutines.addAll(
+        orphans.where(
+          (routine) =>
+              includedRoutineIds == null ||
+              includedRoutineIds.contains(routine.id),
+        ),
+      );
     }
 
-    final traceCount = traceLayer.traceCountForField(nodeId);
-    final expanded = _expanded.contains(nodeId) || node.isRoot;
+    final traceCount = includedRoutineIds == null
+        ? traceLayer.traceCountForField(nodeId)
+        : 0;
+    final expanded = visibleFieldIds != null
+        ? visibleFieldIds.contains(nodeId) || node.isRoot
+        : _expanded.contains(nodeId) || node.isRoot;
     final split = expanded
-        ? _splitRoutines(nodeRoutines, now, excludedIds: excludedRoutineIds)
+        ? _splitRoutines(
+            nodeRoutines,
+            now,
+            excludedIds: excludedRoutineIds,
+            sortRunningByLastAction: includedRoutineIds != null,
+          )
         : (overdue: <Routine>[], active: <Routine>[], done: <Routine>[]);
     final doneExpanded = _expandedDone.contains(nodeId);
+    final hasVisibleChildren = visibleFieldIds == null
+        ? node.children.isNotEmpty
+        : node.children.any(visibleFieldIds.contains);
 
     final children = <_FieldTreePlan>[];
     if (expanded) {
       for (final childId in node.children) {
+        if (visibleFieldIds != null && !visibleFieldIds.contains(childId)) {
+          continue;
+        }
         final child = _buildFieldTreePlan(
           nodeId: childId,
           depth: depth + 1,
@@ -1073,6 +1108,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           excludedRoutineIds: excludedRoutineIds,
           includeOrphans: includeOrphans,
           orphans: orphans,
+          includedRoutineIds: includedRoutineIds,
+          visibleFieldIds: visibleFieldIds,
         );
         if (child != null) children.add(child);
       }
@@ -1102,7 +1139,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       depth: depth,
       expanded: expanded,
       hasChildren:
-          node.children.isNotEmpty || nodeRoutines.isNotEmpty || traceCount > 0,
+          hasVisibleChildren || nodeRoutines.isNotEmpty || traceCount > 0,
       overdue: split.overdue,
       active: split.active,
       done: split.done,
@@ -1271,6 +1308,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     required TraceLayer traceLayer,
     required int now,
     required Set<int> excludedRoutineIds,
+    Set<int>? includedRoutineIds,
+    Set<int>? visibleFieldIds,
   }) {
     final roots = fieldLayer.nodes.values.where((node) => node.isRoot).toList()
       ..sort((a, b) => a.id.compareTo(b.id));
@@ -1285,7 +1324,13 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       ..addAll(rootIds);
 
     final routines = routineLayer.routines;
-    final orphans = routines.where((r) => r.fieldParents.isEmpty).toList();
+    final orphans = routines
+        .where(
+          (r) =>
+              r.fieldParents.isEmpty &&
+              (includedRoutineIds == null || includedRoutineIds.contains(r.id)),
+        )
+        .toList();
     final i18n = ref.read(i18nProvider)!;
     if (orphans.isNotEmpty) {
       _addSingleSection(
@@ -1294,8 +1339,9 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           _indent(1),
           title: i18n.t('field.orphans'),
           count: orphans.length,
-          expanded: _orphansExpanded,
+          expanded: _onlyRunning || _orphansExpanded,
           onTap: () {
+            if (_onlyRunning) return;
             setState(() {
               _activeExpanded = false;
               _orphansExpanded = !_orphansExpanded;
@@ -1309,6 +1355,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           orphans,
           now,
           excludedIds: excludedRoutineIds,
+          sortRunningByLastAction: includedRoutineIds != null,
         );
         _addRoutineRows(sections, split.overdue, indent: _indent(1));
         if (split.overdue.isNotEmpty) {
@@ -1340,8 +1387,13 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
 
     for (final root in roots) {
+      if (visibleFieldIds != null && !visibleFieldIds.contains(root.id)) {
+        continue;
+      }
       final expanded =
-          root.id == fieldLayer.rootId || _expandedAllFields.contains(root.id);
+          visibleFieldIds != null ||
+          root.id == fieldLayer.rootId ||
+          _expandedAllFields.contains(root.id);
       if (root.id != fieldLayer.rootId && root.name != i18n.t('field.root')) {
         _addSingleSection(
           sections,
@@ -1368,6 +1420,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         excludedRoutineIds: excludedRoutineIds,
         includeOrphans: false,
         orphans: const [],
+        includedRoutineIds: includedRoutineIds,
+        visibleFieldIds: visibleFieldIds,
       );
       if (plan == null || plan.itemCount == 0) continue;
       sections.add(
@@ -1412,7 +1466,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       if (routine.fieldParents.isEmpty) return isAllFields;
       return routine.fieldParents.any(fieldIds.contains);
     }).toList();
-    running.sort((a, b) => b.lastActionAt.compareTo(a.lastActionAt));
+    running.sort((a, b) {
+      final byAction = b.lastActionAt.compareTo(a.lastActionAt);
+      return byAction != 0 ? byAction : b.id.compareTo(a.id);
+    });
     return running;
   }
 
@@ -1440,9 +1497,15 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       routineLayer,
     );
     final runningIds = runningRoutines.map((routine) => routine.id).toSet();
+    final runningFieldIds = <int>{};
+    if (_onlyRunning) {
+      for (final routine in runningRoutines) {
+        runningFieldIds.addAll(_routineFieldPathIds(routine));
+      }
+    }
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final sections = <_RoutineListSection>[];
-    if (runningRoutines.isNotEmpty) {
+    if (runningRoutines.isNotEmpty && !_onlyRunning) {
       _addSingleSection(
         sections,
         (context) => Padding(
@@ -1473,11 +1536,17 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         routineLayer: routineLayer,
         traceLayer: traceLayer,
         now: now,
-        excludedRoutineIds: runningIds,
+        excludedRoutineIds: _onlyRunning ? const <int>{} : runningIds,
+        includedRoutineIds: _onlyRunning ? runningIds : null,
+        visibleFieldIds: _onlyRunning ? runningFieldIds : null,
       );
     } else if (activeFieldId != null) {
       final orphans = routineLayer.routines
-          .where((routine) => routine.fieldParents.isEmpty)
+          .where(
+            (routine) =>
+                routine.fieldParents.isEmpty &&
+                (!_onlyRunning || runningIds.contains(routine.id)),
+          )
           .toList();
       final plan = _buildFieldTreePlan(
         nodeId: activeFieldId,
@@ -1487,9 +1556,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         routineLayer: routineLayer,
         traceLayer: traceLayer,
         now: now,
-        excludedRoutineIds: runningIds,
+        excludedRoutineIds: _onlyRunning ? const <int>{} : runningIds,
         includeOrphans: true,
         orphans: orphans,
+        includedRoutineIds: _onlyRunning ? runningIds : null,
+        visibleFieldIds: _onlyRunning ? runningFieldIds : null,
       );
       if (plan != null && plan.itemCount > 0) {
         sections.add(
@@ -1617,6 +1688,25 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 overrideSize: side,
               ),
             ),
+            if (runningRoutines.isNotEmpty || _onlyRunning)
+              PositionedDirectional(
+                end: 12,
+                bottom: 12,
+                child: Pult(
+                  spec: PultSpec(
+                    id: 'filter_running_routines',
+                    icon: Icons.filter_alt,
+                    selected: _onlyRunning,
+                    onTap: () => setState(() {
+                      _onlyRunning = !_onlyRunning;
+                    }),
+                  ),
+                  fg: fg,
+                  bg: bg,
+                  signal: signal,
+                  overrideSize: side,
+                ),
+              ),
           ],
         );
       },
