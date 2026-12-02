@@ -105,7 +105,8 @@
 | Файл | Назначение |
 | --- | --- |
 | [`lib/features/export_import/presentation/report.dart`](lib/features/export_import/presentation/report.dart) | Формирует архив/отчёт и показывает результат экспорта и действия с ним. |
-| [`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart) | Управление данными в Рубке: импорт/экспорт, компакция, просмотр локального хранилища/медиа и подтверждение входящих архивов. |
+| [`lib/features/export_import/presentation/incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart) | Обрабатывает входящие пути архивов на уровне приложения, подтверждает приём и запускает общий импорт независимо от сворачиваемого раздела данных Рубки. |
+| [`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart) | Управление данными Рубки: ручной импорт/экспорт, компакция, просмотр локального хранилища и медиа. |
 | [`lib/features/export_import/presentation/rubka_tab.dart`](lib/features/export_import/presentation/rubka_tab.dart) | Объединяет разделы настроек и данных Рубки в корневую вкладку. |
 
 ### `features/fields/`

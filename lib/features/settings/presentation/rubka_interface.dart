@@ -277,8 +277,7 @@ class RubkaInterface extends ConsumerWidget {
               spec: PultSpec(
                 id: 'haptics',
                 icon: Icons.vibration,
-                label: '${bort.hapticIntensity + 1}',
-                alwaysLabel: true,
+                centerText: '${bort.hapticIntensity + 1}',
                 selected: b,
                 longSubs: () => [
                   for (var intensity = 0; intensity <= 2; intensity++)

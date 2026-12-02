@@ -95,12 +95,15 @@ Relevant code: [`days_tab.dart`](lib/features/days/presentation/days_tab.dart).
 ### Open a ZIP from another app (Android)
 
 Android intent handling and the Dart import handoff are present in the current
-worktree, but the release build has not completed successfully. Treat opening
-an archive by tapping or sharing it from another app as **unverified** until
-the APK builds and both cold-start and already-running app paths are checked.
-Do not assume it is a supported release flow yet.
+worktree. Incoming paths are consumed by a root-level handler, independently
+of whether the Rubka data section is expanded. A release APK now builds
+successfully. Cold-start opening was confirmed on an earlier build; install the
+current APK and verify both cold-start and already-running app paths before
+considering the full flow verified for release.
 
-Relevant code: [`rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart),
+Relevant code:
+[`incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart),
+[`rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart),
 [`report.dart`](lib/features/export_import/presentation/report.dart),
 [`import_service.dart`](lib/features/export_import/application/import_service.dart).
 

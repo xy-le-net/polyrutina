@@ -48,6 +48,10 @@ void main() {
     final hapticsPult = find.byWidgetPredicate(
       (widget) => widget is Pult && widget.spec.id == 'haptics',
     );
+    expect(
+      find.descendant(of: hapticsPult, matching: find.text('2')),
+      findsOneWidget,
+    );
     await tester.tap(hapticsPult);
     await tester.pump();
 
@@ -71,6 +75,10 @@ void main() {
 
     expect(bort.hapticIntensity, 0);
     expect(
+      find.descendant(of: hapticsPult, matching: find.text('1')),
+      findsOneWidget,
+    );
+    expect(
       hapticCalls.where(
         (call) =>
             call.method == 'HapticFeedback.vibrate' &&
@@ -85,6 +93,10 @@ void main() {
     await tester.pump();
 
     expect(bort.hapticIntensity, 2);
+    expect(
+      find.descendant(of: hapticsPult, matching: find.text('3')),
+      findsOneWidget,
+    );
     expect(
       hapticCalls.where(
         (call) =>

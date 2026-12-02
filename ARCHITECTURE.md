@@ -165,6 +165,9 @@ structured data, skips routines already present by source key, extracts media
 needed by new routines, and applies journal changes in a transaction. If
 import fails, extracted media is rolled back. This archive workflow is the
 implemented manual transfer mechanism; it is not background or server sync.
+Incoming archive paths are queued by the app and consumed by a root-level
+handler, so opening the archive does not depend on the Rubka data section being
+expanded or mounted.
 
 ## Platform integrations
 

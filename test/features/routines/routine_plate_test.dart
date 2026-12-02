@@ -144,30 +144,103 @@ void main() {
     },
   );
 
-  testWidgets('routine ticker shows a common trace-type strip', (tester) async {
-    final routine = Routine.create(1, at: 100)
-      ..startBlockAt(
-        RoutineBlock.work,
-        DateTime.now().millisecondsSinceEpoch ~/ 1000 - 5,
+  testWidgets(
+    'routine timer stays with its pult and highlights an unfinished checklist',
+    (tester) async {
+      final routine = Routine.create(1, at: 100)
+        ..startBlockAt(
+          RoutineBlock.work,
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 - 5,
+        );
+      final traceLayer = TraceLayer(_EmptyTraceRepository())
+        ..traces[10] = Trace(
+          id: 10,
+          kind: TraceKind.text,
+          parents: [1],
+          files: [TraceFile(kind: MediaKind.photo, path: '/tmp/photo.jpg')],
+        )
+        ..traces[11] = Trace(
+          id: 11,
+          kind: TraceKind.checklist,
+          parents: [1],
+          items: [
+            TraceItem(text: 'Pending'),
+            TraceItem(text: 'Done', done: true),
+            TraceItem(text: '   '),
+          ],
+        );
+      final app = await _routinePlateApp(routine, traceLayer: traceLayer);
+      addTearDown(app.dispose);
+
+      await tester.pumpWidget(app.widget);
+
+      expect(find.byType(TimerText), findsOneWidget);
+      expect(find.byIcon(Icons.edit_note), findsOneWidget);
+      expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget);
+      final pult = tester.getRect(find.byIcon(Icons.pause));
+      final timer = tester.getRect(find.byType(TimerText));
+      final tracesFinder = find.byKey(const ValueKey('routine-traces-1'));
+      final traces = tester.getRect(tracesFinder);
+      final checklistIcon = find.descendant(
+        of: tracesFinder,
+        matching: find.byIcon(Icons.check_box_outlined),
       );
+      final highlightedChecklist = find.ancestor(
+        of: checklistIcon,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration as BoxDecoration).color ==
+                  app.checklistSignalBackground,
+        ),
+      );
+
+      expect((timer.center.dx - pult.center.dx).abs(), lessThan(0.1));
+      expect(timer.right, lessThan(traces.left));
+      expect(highlightedChecklist, findsOneWidget);
+      expect(
+        tester.widget<Icon>(checklistIcon).color,
+        app.checklistSignalForeground,
+      );
+    },
+  );
+
+  testWidgets('completed checklist is not shown as pending', (tester) async {
+    final routine = Routine.create(1, at: 100);
     final traceLayer = TraceLayer(_EmptyTraceRepository())
       ..traces[10] = Trace(
         id: 10,
-        kind: TraceKind.text,
+        kind: TraceKind.checklist,
         parents: [1],
-        files: [TraceFile(kind: MediaKind.photo, path: '/tmp/photo.jpg')],
+        items: [
+          TraceItem(text: 'Done', done: true),
+          TraceItem(text: '   '),
+        ],
       );
     final app = await _routinePlateApp(routine, traceLayer: traceLayer);
     addTearDown(app.dispose);
 
     await tester.pumpWidget(app.widget);
 
-    expect(find.byType(TimerText), findsOneWidget);
-    expect(find.byIcon(Icons.edit_note), findsOneWidget);
-    expect(find.byIcon(Icons.photo_camera_outlined), findsOneWidget);
-    final tickerPult = tester.getRect(find.byIcon(Icons.pause));
-    final firstTraceIcon = tester.getRect(find.byIcon(Icons.edit_note));
-    expect(firstTraceIcon.top, greaterThan(tickerPult.bottom));
+    final tracesFinder = find.byKey(const ValueKey('routine-traces-1'));
+    final checklistIcon = find.descendant(
+      of: tracesFinder,
+      matching: find.byIcon(Icons.check_box_outlined),
+    );
+    final highlightedChecklist = find.ancestor(
+      of: checklistIcon,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).color ==
+                app.checklistSignalBackground,
+      ),
+    );
+
+    expect(checklistIcon, findsOneWidget);
+    expect(highlightedChecklist, findsNothing);
   });
 }
 
@@ -216,6 +289,8 @@ Future<_RoutinePlateApp> _routinePlateApp(
     ),
     notifyListeners: routineLayer.notifyListeners,
     dispose: state.dispose,
+    checklistSignalBackground: bort.bgsignal,
+    checklistSignalForeground: bort.fgsignal,
   );
 }
 
@@ -223,11 +298,15 @@ class _RoutinePlateApp {
   final Widget widget;
   final VoidCallback notifyListeners;
   final VoidCallback dispose;
+  final Color checklistSignalBackground;
+  final Color checklistSignalForeground;
 
   const _RoutinePlateApp({
     required this.widget,
     required this.notifyListeners,
     required this.dispose,
+    required this.checklistSignalBackground,
+    required this.checklistSignalForeground,
   });
 }
 

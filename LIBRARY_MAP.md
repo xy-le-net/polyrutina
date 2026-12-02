@@ -105,7 +105,8 @@ separate calendar data repository.
 | File | Purpose |
 | --- | --- |
 | [`lib/features/export_import/presentation/report.dart`](lib/features/export_import/presentation/report.dart) | Builds archive/report output and presents export results/actions. |
-| [`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart) | Rubka data controls: import/export, compaction, local storage/media views, and incoming archive confirmation. |
+| [`lib/features/export_import/presentation/incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart) | Consumes incoming archive paths at the app root, confirms acceptance, and runs the shared import flow independently of Rubka's collapsible data section. |
+| [`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart) | Rubka data controls: manual import/export, compaction, and local storage/media views. |
 | [`lib/features/export_import/presentation/rubka_tab.dart`](lib/features/export_import/presentation/rubka_tab.dart) | Composes the Rubka settings and data sections into the root tab. |
 
 ### `features/fields/`

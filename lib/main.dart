@@ -43,6 +43,7 @@ import 'package:polyrutina/features/days/presentation/days_tab.dart';
 import 'package:polyrutina/features/routines/presentation/routines_tab.dart';
 import 'package:polyrutina/features/export_import/presentation/rubka_tab.dart';
 import 'package:polyrutina/features/export_import/presentation/report.dart';
+import 'package:polyrutina/features/export_import/presentation/incoming_archive_handler.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -779,17 +780,19 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
           ),
         );
       },
-      home: PopScope(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          _handleBack();
-        },
-        child: Scaffold(
-          body: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: appScreenMaxWidth(side)),
-              child: _tabBody(),
+      home: IncomingArchiveHandler(
+        child: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            _handleBack();
+          },
+          child: Scaffold(
+            body: Center(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: appScreenMaxWidth(side)),
+                child: _tabBody(),
+              ),
             ),
           ),
         ),

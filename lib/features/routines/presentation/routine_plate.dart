@@ -86,8 +86,15 @@ class RoutinePlate extends ConsumerWidget {
     final hasTicker = routine.hasTicker;
     final traceKinds = <String>{};
     final traceMediaKinds = <String>{};
+    var hasIncompleteChecklist = false;
     for (final trace in traceLayer.attachedTo(routine.id)) {
       traceKinds.add(trace.kind);
+      if (trace.kind == TraceKind.checklist &&
+          trace.items.any(
+            (item) => item.text.trim().isNotEmpty && !item.done,
+          )) {
+        hasIncompleteChecklist = true;
+      }
       for (final file in trace.files) {
         traceMediaKinds.add(file.kind);
       }
@@ -268,61 +275,74 @@ class RoutinePlate extends ConsumerWidget {
               ),
             ),
           ),
-          if (hasTicker) ...[
-            SizedBox(width: side * 0.15),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TimerText(
-                  seconds: routine.totalSeconds,
-                  running: running,
-                  fg: textMain,
-                  dim: textSoft,
-                  numberSize: numberSize,
-                  colonVisible: ticker.colonVisible,
-                  t: i18n.t,
-                  ticker: ticker,
-                ),
-              ],
-            ),
-          ],
           SizedBox(width: side * 0.15),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Row(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: rightControl,
+              Column(
+                key: ValueKey('routine-control-${routine.id}'),
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  rightControl,
+                  if (hasTicker)
+                    Padding(
+                      padding: EdgeInsets.only(top: dateSize * 0.25),
+                      child: TimerText(
+                        seconds: routine.totalSeconds,
+                        running: running,
+                        fg: textMain,
+                        dim: textSoft,
+                        numberSize: numberSize,
+                        colonVisible: ticker.colonVisible,
+                        t: i18n.t,
+                        ticker: ticker,
+                      ),
+                    ),
+                ],
               ),
               if (traceIndicators.isNotEmpty) ...[
-                SizedBox(height: dateSize * 0.25),
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: dateSize * 0.25,
-                      vertical: dateSize * 0.15,
-                    ),
-                    decoration: BoxDecoration(
-                      color: textMain,
-                      borderRadius: BorderRadius.circular(radiusW * 0.35),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        for (var i = 0; i < traceIndicators.length; i++) ...[
-                          if (i != 0) SizedBox(width: dateSize * 0.15),
+                SizedBox(width: side * 0.15),
+                Container(
+                  key: ValueKey('routine-traces-${routine.id}'),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: dateSize * 0.25,
+                    vertical: dateSize * 0.15,
+                  ),
+                  decoration: BoxDecoration(
+                    color: textMain,
+                    borderRadius: BorderRadius.circular(radiusW * 0.35),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < traceIndicators.length; i++) ...[
+                        if (i != 0) SizedBox(width: dateSize * 0.15),
+                        if (traceIndicators[i] == Icons.check_box_outlined &&
+                            hasIncompleteChecklist)
+                          Container(
+                            padding: EdgeInsets.all(dateSize * 0.08),
+                            decoration: BoxDecoration(
+                              color: bort.bgsignal,
+                              borderRadius: BorderRadius.circular(
+                                radiusW * 0.2,
+                              ),
+                            ),
+                            child: Icon(
+                              traceIndicators[i],
+                              size: dateSize,
+                              color: bort.fgsignal,
+                            ),
+                          )
+                        else
                           Icon(
                             traceIndicators[i],
                             size: dateSize,
                             color: plateBg,
                           ),
-                        ],
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ],

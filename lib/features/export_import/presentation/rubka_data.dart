@@ -8,8 +8,6 @@ import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/traces/application/providers.dart';
 import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
-import 'package:polyrutina/features/export_import/application/import_service.dart';
-import 'package:polyrutina/features/export_import/application/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
@@ -33,6 +31,7 @@ import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/app_layout.dart';
 import 'package:polyrutina/features/traces/presentation/screens/media_viewer.dart';
 import 'package:polyrutina/features/export_import/application/journal_compactor.dart';
+import 'package:polyrutina/features/export_import/presentation/incoming_archive_handler.dart';
 import 'package:polyrutina/features/export_import/presentation/report.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
@@ -49,17 +48,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   int _exportsBytes = 0;
   bool _sizeLoaded = false;
   bool _compacting = false;
-  final List<String> _incomingArchiveQueue = [];
-  final Set<String> _receivedArchivePaths = {};
-  bool _processingIncomingArchives = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _consumeIncomingArchivePaths();
-    });
-  }
 
   String _fmtSize(int bytes, Translate t) {
     if (bytes <= 0) return '0 ${t('size.b')}';
@@ -581,126 +569,15 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   }
 
   Future<void> _runImport(List<String> paths) async {
-    final i18n = ref.read(i18nProvider)!;
-    final actions = appActionsOf(context);
-    final token = ProgressToken();
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierColor: Colors.transparent,
-      builder: (_) =>
-          ProgressDialog(token: token, title: i18n.t('bort.import')),
-    );
-
-    late final ImportResult result;
-    try {
-      result = await ref
-          .read(archiveImportServiceProvider)
-          .importArchives(
-            app: ref.read(exportContextProvider),
-            paths: paths,
-            onProgress: token.report,
-          );
-    } catch (error, stackTrace) {
-      debugPrint('Archive import failed: $error\n$stackTrace');
-      if (!mounted) return;
-      Navigator.of(context, rootNavigator: true).pop();
-      await showNotice(context, title: '$error');
-      return;
-    }
-
-    if (!mounted) return;
-    await actions.afterJournalReset();
-    await actions.refresh();
-    await _refreshSize();
-
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pop();
-
-    if (result.routines == 0 && result.media == 0) {
-      final title = i18n.t('import.empty');
-      final subtitle = result.skipped > 0
-          ? '${i18n.t('import.skipped_prefix')} ${result.skipped}'
-          : null;
-      await showNotice(context, title: title, subtitle: subtitle);
-      return;
-    }
-
-    final lines = <String>[
-      '${i18n.t('import.routines_prefix')} ${result.routines}',
-      '${i18n.t('import.fields_prefix')} ${result.fields}',
-      '${i18n.t('import.text_prefix')} ${result.textTraces}',
-      '${i18n.t('import.checklist_prefix')} ${result.checklistTraces}',
-      '${i18n.t('import.photo_prefix')} ${result.photoTraces}',
-      '${i18n.t('import.audio_prefix')} ${result.audioTraces}',
-      '${i18n.t('import.video_prefix')} ${result.videoTraces}',
-      '${i18n.t('import.file_prefix')} ${result.fileTraces}',
-      '${i18n.t('import.geo_prefix')} ${result.geoTraces}',
-      '${i18n.t('import.media_prefix')} ${result.media}',
-      '${i18n.t('import.rows_prefix')} ${result.journalRows}',
-      if (result.skipped > 0)
-        '${i18n.t('import.skipped_prefix')} ${result.skipped}',
-    ];
-    await showNotice(
+    await runArchiveImport(
       context,
-      title: i18n.t('bort.import'),
-      subtitle: lines.join('\n'),
+      ref,
+      paths,
+      onImported: () async {
+        await _refreshSize();
+        if (mounted) setState(() {});
+      },
     );
-  }
-
-  void _consumeIncomingArchivePaths() {
-    final provider = ref.read(incomingArchivePathsProvider.notifier);
-    final paths = List<String>.of(provider.state);
-    if (paths.isEmpty) return;
-    provider.state = const [];
-    _incomingArchiveQueue.addAll(paths.where(_receivedArchivePaths.add));
-    _processIncomingArchiveQueue();
-  }
-
-  Future<void> _processIncomingArchiveQueue() async {
-    if (_processingIncomingArchives) return;
-    _processingIncomingArchives = true;
-    try {
-      while (_incomingArchiveQueue.isNotEmpty && mounted) {
-        final path = _incomingArchiveQueue.removeAt(0);
-        final i18n = ref.read(i18nProvider)!;
-        try {
-          final file = File(path);
-          final exists = await file.exists();
-          if (!mounted) break;
-          if (!exists) {
-            await showNotice(context, title: i18n.t('import.empty'));
-            continue;
-          }
-          final accepted = await showConfirm(
-            context,
-            title: i18n.t('bort.import'),
-            confirmLabel: i18n.t('bort.import'),
-            cancelLabel: i18n.t('common.cancel'),
-          );
-          if (accepted && mounted) await _runImport([path]);
-        } on Exception catch (error, stackTrace) {
-          debugPrint('Incoming archive import failed: $error\n$stackTrace');
-          if (mounted) await showNotice(context, title: '$error');
-        } finally {
-          final file = File(path);
-          if (await file.exists()) {
-            try {
-              await file.delete();
-            } on FileSystemException catch (error) {
-              if (mounted) {
-                await showNotice(context, title: error.message);
-              }
-            }
-          }
-        }
-      }
-    } finally {
-      _processingIncomingArchives = false;
-      if (_incomingArchiveQueue.isNotEmpty && mounted) {
-        _processIncomingArchiveQueue();
-      }
-    }
   }
 
   Future<void> _resetCache() async {
@@ -854,9 +731,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<List<String>>(incomingArchivePathsProvider, (previous, next) {
-      if (next.isNotEmpty) _consumeIncomingArchivePaths();
-    });
     ref.watch(operationalLayerProvider);
     ref.watch(i18nProvider);
     final bort = ref.read(operationalLayerProvider);

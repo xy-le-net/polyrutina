@@ -20,6 +20,8 @@ release was published.
 
 - Unified routine-slot and Rubka control layouts, including expansion
   behavior.
+- Highlighted unfinished routine checklists in the trace indicators and paired
+  routine elapsed time with its own control.
 - Improved routine trace indicators, calendar labels, media previews, and
   responsive text/control alignment.
 - Clarified media sizing and cleanup controls in Rubka.
@@ -33,15 +35,18 @@ release was published.
 - Preserved field parent-child links when compacting the journal.
 - Fixed the scale control plateau above 1.4 and shortened cold-start splash
   readiness for incoming archives.
+- Process incoming archive paths at the app root, independently of whether
+  Rubka's data section is expanded.
 - Reworked import confirmation and result summaries for clear counts and
   archive acceptance details.
 - Added soft, normal, and strong haptic feedback settings, selectable by
   long-pressing the vibration control.
+- Fixed Android notification initialization to use the app's configured icon.
 - Improved haptic feedback and input behavior for interface controls.
 
 ### In progress
 
 - Android file-opening support for exported ZIP archives is being integrated.
-  The APK build has not yet completed successfully, so this change is not
-  verified for release.
+  Incoming archives are now handled outside the collapsible Rubka data panel,
+  and the release APK builds; cold- and warm-start device verification remains.
 

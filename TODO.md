@@ -22,8 +22,14 @@ below are investigation items, not confirmed defects.
 ## In progress
 
 - Android: open a ZIP export from a file provider/share target and route it to
-  the existing import flow. Cold-start opening was confirmed with a file
-  manager. The warm-start path and release APK build still need verification.
+  the existing import flow. Incoming paths are now consumed by an app-root
+  handler, independently of whether Rubka's data block is expanded.
+  Cold-start opening was confirmed on an earlier build; the release APK now
+  builds successfully. Install this APK and verify both cold- and warm-start
+  paths on device.
+- The agreed journal `origin_key + seq` and local DLO implementation are
+  active work. [`2DO.md`](2DO.md) is the live, step-by-step plan and acceptance
+  checklist; keep this file as the high-level status index.
 
 ## Next: verify before changing
 
@@ -105,7 +111,7 @@ below are investigation items, not confirmed defects.
 - Server synchronization and real-time collaboration.
 - Global IDs, delivery/retry/idempotency rules, conflict handling, tombstones,
   identity/permissions, and compatibility rules for compacted journals.
-- Local/server dead-letter handling for entries that cannot be replayed.
+- Server-side dead-letter handling for entries that cannot be replayed.
 - Offline map caching, as a separate concern from journal synchronization.
 
 ## Validation note
@@ -118,6 +124,6 @@ below are investigation items, not confirmed defects.
   test stall during `pumpWidget`; the cause is not yet known.
 - A full `flutter test` run also stalled in that suite after more than three
   minutes without progress and was stopped.
-- An Android release build for the current archive-opening integration stalled
-  and did not produce a verified APK.
+- The Android release APK now builds successfully with the app-root archive
+  handler. Device verification of cold- and warm-start opening remains.
 
