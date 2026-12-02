@@ -123,6 +123,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   bool _orphansExpanded = true;
   bool _orphansDoneExpanded = false;
   bool _activeExpanded = false;
+  bool _allDoneExpanded = false;
+  bool _initializedTreeState = false;
 
   int _lastMinute = 0;
   int _lastSecond = 0;
@@ -139,9 +141,36 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     _lastSecond = now.millisecondsSinceEpoch ~/ 1000;
 
     final fieldLayer = ref.read(fieldLayerProvider);
-    if (_expanded.isEmpty && fieldLayer.activeFieldId != null) {
-      _expanded.add(fieldLayer.activeFieldId!);
+    if (!_initializedTreeState) {
+      _initializedTreeState = true;
+      final bort = ref.read(operationalLayerProvider);
+      _expanded.addAll(bort.routineTreeExpanded);
+      _expandedDone.addAll(bort.routineTreeDoneExpanded);
+      _expandedAllFields.addAll(bort.routineTreeAllFieldsExpanded);
+      _orphansExpanded = bort.routineTreeOrphansExpanded;
+      _orphansDoneExpanded = bort.routineTreeOrphansDoneExpanded;
+      _activeExpanded = bort.routineTreeExpandedAll;
+      _allDoneExpanded = bort.routineTreeDoneExpandedAll;
+      if (!bort.routineTreeStateSaved &&
+          _expanded.isEmpty &&
+          fieldLayer.activeFieldId != null) {
+        _expanded.add(fieldLayer.activeFieldId!);
+      }
     }
+  }
+
+  void _saveTreeState() {
+    ref
+        .read(operationalLayerProvider)
+        .setRoutineTreeState(
+          expanded: _expanded,
+          doneExpanded: _expandedDone,
+          allFieldsExpanded: _expandedAllFields,
+          orphansExpanded: _orphansExpanded,
+          orphansDoneExpanded: _orphansDoneExpanded,
+          expandedAll: _activeExpanded,
+          doneExpandedAll: _allDoneExpanded,
+        );
   }
 
   void _onTick() {
@@ -208,17 +237,20 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         _expanded.add(id);
       }
     });
+    _saveTreeState();
   }
 
   void _toggleDone(int id) {
     setState(() {
       _activeExpanded = false;
+      _allDoneExpanded = false;
       if (_expandedDone.contains(id)) {
         _expandedDone.remove(id);
       } else {
         _expandedDone.add(id);
       }
     });
+    _saveTreeState();
   }
 
   void _toggleAllField(int id) {
@@ -230,71 +262,39 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         _expandedAllFields.add(id);
       }
     });
+    _saveTreeState();
   }
 
   void _setActiveExpanded(bool expanded) {
-    final routines = ref.read(routineLayerProvider).routines;
     final fieldLayer = ref.read(fieldLayerProvider);
-    final allFieldsView = fieldLayer.activeFieldId == fieldLayer.rootId;
-    final fieldRoots = fieldLayer.nodes.values
-        .where((node) => node.isRoot)
-        .toList();
-    final activePaths = <int>{};
-    final completedPaths = <int>{};
-    var expandedCompletedOrphans = false;
-    for (final routine in routines) {
-      if (!routine.completed) {
-        activePaths.addAll(_routineFieldPathIds(routine));
-      } else {
-        if (routine.fieldParents.any(_expandedDone.contains)) {
-          completedPaths.addAll(_routineFieldPathIds(routine));
-        }
-        if (routine.fieldParents.isEmpty && _orphansDoneExpanded) {
-          expandedCompletedOrphans = true;
-        }
-      }
-    }
-    final completedRootIds = fieldRoots
-        .where((root) => completedPaths.contains(root.id))
-        .map((root) => root.id)
-        .toSet();
-
     setState(() {
       _activeExpanded = expanded;
       if (expanded) {
-        _expanded.addAll(activePaths);
-        if (allFieldsView) {
-          _expanded.addAll(fieldLayer.nodes.keys);
-          _expandedAllFields.addAll(
-          fieldRoots
-                .where((root) => root.id != fieldLayer.rootId)
-                .map((root) => root.id),
-          );
-        }
+        _expanded.addAll(fieldLayer.nodes.keys);
+        _expandedAllFields.addAll(
+          fieldLayer.nodes.values
+              .where((node) => node.isRoot && node.id != fieldLayer.rootId)
+              .map((node) => node.id),
+        );
       } else {
-        _expanded.removeAll(activePaths.difference(completedPaths));
-        if (allFieldsView) {
-          _expanded.removeAll(
-            fieldLayer.nodes.keys.toSet().difference(completedPaths),
-          );
-          _expandedAllFields.removeWhere(
-            (id) => !completedRootIds.contains(id),
-          );
-        }
+        _expanded.clear();
+        _expandedAllFields.clear();
       }
-      _orphansExpanded = expanded || expandedCompletedOrphans;
+      _orphansExpanded = expanded;
     });
+    _saveTreeState();
   }
 
   void _setAllDoneExpanded(bool expanded) {
     final fields = ref.read(fieldLayerProvider);
     setState(() {
-      _activeExpanded = false;
       _expandedDone
         ..clear()
         ..addAll(expanded ? fields.nodes.keys : const <int>{});
       _orphansDoneExpanded = expanded;
+      _allDoneExpanded = expanded;
     });
+    _saveTreeState();
   }
 
   Set<int> _routineFieldPathIds(Routine routine) {
@@ -524,7 +524,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           }
           await routines.attachToField(journal, r.id, n.id);
         });
-        if (mounted) setState(() => _expanded.add(n.id));
+        if (mounted) {
+          setState(() => _expanded.add(n.id));
+          _saveTreeState();
+        }
       },
     );
 
@@ -668,6 +671,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     await fields.renameNode(journal, node.id, _autoName(node.id));
     if (!mounted) return;
     setState(() => _expanded.add(parentId));
+    _saveTreeState();
     _renameNodeDialog(node.id, '');
   }
 
@@ -694,7 +698,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           final name = trimmed.isEmpty ? _autoName(id) : currentText;
           Navigator.of(ctx).pop();
           await fields.renameNode(journal, id, name);
-          if (mounted) setState(() => _expanded.add(id));
+          if (mounted) {
+            setState(() => _expanded.add(id));
+            _saveTreeState();
+          }
         }
 
         return DialogFrame(
@@ -802,7 +809,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             }
             await fields.attachNode(journal, nodeId, n.id);
           });
-          if (mounted) setState(() => _expanded.add(n.id));
+          if (mounted) {
+            setState(() => _expanded.add(n.id));
+            _saveTreeState();
+          }
         }
       },
     );
@@ -1285,10 +1295,13 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           title: i18n.t('field.orphans'),
           count: orphans.length,
           expanded: _orphansExpanded,
-          onTap: () => setState(() {
-            _activeExpanded = false;
-            _orphansExpanded = !_orphansExpanded;
-          }),
+          onTap: () {
+            setState(() {
+              _activeExpanded = false;
+              _orphansExpanded = !_orphansExpanded;
+            });
+            _saveTreeState();
+          },
         ),
       );
       if (_orphansExpanded) {
@@ -1309,10 +1322,14 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               _indent(1),
               count: split.done.length,
               expanded: _orphansDoneExpanded,
-              onTap: () => setState(() {
-                _activeExpanded = false;
-                _orphansDoneExpanded = !_orphansDoneExpanded;
-              }),
+              onTap: () {
+                setState(() {
+                  _activeExpanded = false;
+                  _orphansDoneExpanded = !_orphansDoneExpanded;
+                  _allDoneExpanded = false;
+                });
+                _saveTreeState();
+              },
             ),
           );
           if (_orphansDoneExpanded) {
@@ -1576,20 +1593,23 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                   id: 'expand_active_routines',
                   icon: _activeExpanded ? Icons.unfold_less : Icons.unfold_more,
                   onTap: () => _setActiveExpanded(!_activeExpanded),
-                  longSubs: () => [
-                    PultSpec(
-                      id: 'collapse_all_done',
-                      icon: Icons.unfold_less,
-                      label: i18n.t('routine.collapse_completed'),
-                      onTap: () => _setAllDoneExpanded(false),
-                    ),
-                    PultSpec(
-                      id: 'expand_all_done',
-                      icon: Icons.unfold_more,
-                      label: i18n.t('routine.expand_completed'),
-                      onTap: () => _setAllDoneExpanded(true),
-                    ),
-                  ],
+                ),
+                fg: fg,
+                bg: bg,
+                signal: signal,
+                overrideSize: side,
+              ),
+            ),
+            PositionedDirectional(
+              start: 12 + side * 4,
+              bottom: 12,
+              child: Pult(
+                spec: PultSpec(
+                  id: 'expand_all_done',
+                  icon: _allDoneExpanded
+                      ? Icons.unfold_less
+                      : Icons.unfold_more,
+                  onTap: () => _setAllDoneExpanded(!_allDoneExpanded),
                 ),
                 fg: fg,
                 bg: bg,

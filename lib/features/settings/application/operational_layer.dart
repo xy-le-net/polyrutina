@@ -77,6 +77,27 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     _scale = value.clamp(minScale, maxScale).toDouble();
   }
 
+  void setRoutineTreeState({
+    required Set<int> expanded,
+    required Set<int> doneExpanded,
+    required Set<int> allFieldsExpanded,
+    required bool orphansExpanded,
+    required bool orphansDoneExpanded,
+    required bool expandedAll,
+    required bool doneExpandedAll,
+  }) {
+    routineTreeExpanded = Set<int>.of(expanded);
+    routineTreeDoneExpanded = Set<int>.of(doneExpanded);
+    routineTreeAllFieldsExpanded = Set<int>.of(allFieldsExpanded);
+    routineTreeOrphansExpanded = orphansExpanded;
+    routineTreeOrphansDoneExpanded = orphansDoneExpanded;
+    routineTreeExpandedAll = expandedAll;
+    routineTreeDoneExpandedAll = doneExpandedAll;
+    routineTreeStateSaved = true;
+    _scheduleSave();
+    notifyListeners();
+  }
+
   String lang = 'ru';
   String anchor = 'tl';
   bool labelsButtons = true;
@@ -104,6 +125,14 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int lastExportId = 0;
   int lastRereadId = 0;
   Map<int, Set<String>> collapsedBlocks = {};
+  Set<int> routineTreeExpanded = {};
+  Set<int> routineTreeDoneExpanded = {};
+  Set<int> routineTreeAllFieldsExpanded = {};
+  bool routineTreeOrphansExpanded = true;
+  bool routineTreeOrphansDoneExpanded = false;
+  bool routineTreeExpandedAll = false;
+  bool routineTreeDoneExpandedAll = false;
+  bool routineTreeStateSaved = false;
 
   Set<String> defaultSlots = {'work'};
 
@@ -449,6 +478,34 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       }
     }
 
+    Set<int> readIdSet(dynamic value) {
+      if (value is! List) return <int>{};
+      return value
+          .map((item) => item is num ? item.toInt() : int.tryParse('$item'))
+          .whereType<int>()
+          .toSet();
+    }
+
+    routineTreeExpanded = readIdSet(data['routine_tree_expanded']);
+    routineTreeDoneExpanded = readIdSet(data['routine_tree_done_expanded']);
+    routineTreeAllFieldsExpanded = readIdSet(
+      data['routine_tree_all_fields_expanded'],
+    );
+    routineTreeOrphansExpanded =
+        data['routine_tree_orphans_expanded'] as bool? ??
+        routineTreeOrphansExpanded;
+    routineTreeOrphansDoneExpanded =
+        data['routine_tree_orphans_done_expanded'] as bool? ??
+        routineTreeOrphansDoneExpanded;
+    routineTreeExpandedAll =
+        data['routine_tree_expanded_all'] as bool? ?? routineTreeExpandedAll;
+    routineTreeDoneExpandedAll =
+        data['routine_tree_done_expanded_all'] as bool? ??
+        routineTreeDoneExpandedAll;
+    routineTreeStateSaved =
+        data['routine_tree_state_saved'] as bool? ??
+        data.containsKey('routine_tree_expanded');
+
     final ec = data['export_counters'];
     if (ec is Map) {
       exportCounters = {};
@@ -676,6 +733,14 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     mapScale = 64;
     mutexShift = true;
     collapsedBlocks = {};
+    routineTreeExpanded = {};
+    routineTreeDoneExpanded = {};
+    routineTreeAllFieldsExpanded = {};
+    routineTreeOrphansExpanded = true;
+    routineTreeOrphansDoneExpanded = false;
+    routineTreeExpandedAll = false;
+    routineTreeDoneExpandedAll = false;
+    routineTreeStateSaved = false;
     exportCounters = {};
     defaultSlots = {'work'};
     mutexRoutines = false;
@@ -968,6 +1033,14 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'k_radius': kRadius,
       'k_stroke': kStroke,
       'collapsed_blocks': cbOut,
+      'routine_tree_expanded': routineTreeExpanded.toList(),
+      'routine_tree_done_expanded': routineTreeDoneExpanded.toList(),
+      'routine_tree_all_fields_expanded': routineTreeAllFieldsExpanded.toList(),
+      'routine_tree_orphans_expanded': routineTreeOrphansExpanded,
+      'routine_tree_orphans_done_expanded': routineTreeOrphansDoneExpanded,
+      'routine_tree_expanded_all': routineTreeExpandedAll,
+      'routine_tree_done_expanded_all': routineTreeDoneExpandedAll,
+      'routine_tree_state_saved': routineTreeStateSaved,
       'export_counters': ecOut,
       'shifts': sOut,
       ..._bortTime.toJson(),
