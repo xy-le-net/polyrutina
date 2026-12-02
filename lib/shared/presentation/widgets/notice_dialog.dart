@@ -36,8 +36,6 @@ Future<void> showNotice(
                   color: bort.mid,
                   fontSize: metrics.smallFontSize,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
               ),
             ],
             SizedBox(height: metrics.unit(metrics.bort.kFramePad * 0.8)),

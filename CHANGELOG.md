@@ -29,6 +29,11 @@ release was published.
 - Preserved manually edited timer state during relevant import/replay paths.
 - Removed empty text traces after their last media item is removed.
 - Corrected routine and trace duplication behavior.
+- Reused existing fields during archive import to prevent field duplication.
+- Fixed the scale control plateau above 1.4 and shortened cold-start splash
+  readiness for incoming archives.
+- Reworked import confirmation and result summaries for clear counts and
+  archive acceptance details.
 - Improved haptic feedback and input behavior for interface controls.
 
 ### In progress

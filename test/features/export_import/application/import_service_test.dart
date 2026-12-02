@@ -18,6 +18,114 @@ import 'package:polyrutina/features/traces/domain/trace.dart';
 import '../../../support/memory_journal_repository.dart';
 
 void main() {
+  test('reuses an existing field instead of duplicating it', () async {
+    final journal = JournalLayer(MemoryJournalRepository());
+    final routines = RoutineLayer(
+      repository: _MemoryRoutineRepository(),
+      fieldContext: () => (activeFieldId: null, rootId: 9),
+      copyTraces: (journal, sourceId, targetId, slots) async {},
+    );
+    final fieldAccess = _MemoryFieldAccess()
+      ..nodes[10] = FieldNode(id: 10, name: 'Garden');
+    final manifest = {
+      'fields': [
+        {'id': 7, 'name': 'Garden', 'parents': <int>[], 'is_root': false},
+      ],
+      'routines': [
+        {
+          'schema': 1,
+          'source_device': 'source',
+          'source_first_run': 10,
+          'source_routine_id': 5,
+          'name': 'Imported',
+          'field_parents': [7],
+          'traces': <Map<String, dynamic>>[],
+        },
+      ],
+    };
+    final service = ArchiveImportService(
+      archiveReader: _MemoryArchiveReader([
+        ImportArchiveEntry(
+          name: 'data.json',
+          isFile: true,
+          content: utf8.encode(jsonEncode(manifest)),
+        ),
+      ]),
+      mediaRepository: _MemoryMediaRepository(),
+    );
+    final context = ExportContext(
+      journal: journal,
+      fieldLayer: fieldAccess,
+      routineLayer: routines,
+      settings: _MemoryOperationalAccess(),
+      traceLayer: _MemoryTraceAccess(),
+    );
+    addTearDown(journal.dispose);
+    addTearDown(routines.dispose);
+    await routines.init(journal);
+
+    final result = await service.importArchives(app: context, paths: ['input']);
+
+    expect(result.fields, 0);
+    expect(routines.findRoutineBySourceKey('source/10/5')?.fieldParents, [10]);
+  });
+
+  test(
+    'importing the same archive twice does not duplicate routines',
+    () async {
+      final journal = JournalLayer(MemoryJournalRepository());
+      final routines = RoutineLayer(
+        repository: _MemoryRoutineRepository(),
+        fieldContext: () => (activeFieldId: null, rootId: 9),
+        copyTraces: (journal, sourceId, targetId, slots) async {},
+      );
+      final manifest = {
+        'fields': [
+          {'id': 7, 'name': 'Garden', 'parents': <int>[], 'is_root': false},
+        ],
+        'routines': [
+          {
+            'schema': 1,
+            'source_device': 'source',
+            'source_first_run': 10,
+            'source_routine_id': 6,
+            'name': 'Imported twice',
+            'field_parents': [7],
+            'traces': <Map<String, dynamic>>[],
+          },
+        ],
+      };
+      final service = ArchiveImportService(
+        archiveReader: _MemoryArchiveReader([
+          ImportArchiveEntry(
+            name: 'data.json',
+            isFile: true,
+            content: utf8.encode(jsonEncode(manifest)),
+          ),
+        ]),
+        mediaRepository: _MemoryMediaRepository(),
+      );
+      final context = ExportContext(
+        journal: journal,
+        fieldLayer: _MemoryFieldAccess(),
+        routineLayer: routines,
+        settings: _MemoryOperationalAccess(),
+        traceLayer: _MemoryTraceAccess(),
+      );
+      addTearDown(journal.dispose);
+      addTearDown(routines.dispose);
+      await routines.init(journal);
+
+      final result = await service.importArchives(
+        app: context,
+        paths: ['first', 'second'],
+      );
+
+      expect(result.routines, 1);
+      expect(result.skipped, 1);
+    },
+  );
+
   test(
     'imports manifest data and stores referenced media through ports',
     () async {

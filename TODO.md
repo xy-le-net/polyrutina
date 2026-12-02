@@ -18,10 +18,8 @@ below are investigation items, not confirmed defects.
 ## In progress
 
 - Android: open a ZIP export from a file provider/share target and route it to
-  the existing import flow. Native intent handling and Dart handoff are present
-  in the current worktree, but `flutter build apk --release` did not complete;
-  validate the build and cold-start/warm-start file-open paths before treating
-  this as done.
+  the existing import flow. Cold-start opening was confirmed with a file
+  manager. The warm-start path and release APK build still need verification.
 
 ## Next: verify before changing
 

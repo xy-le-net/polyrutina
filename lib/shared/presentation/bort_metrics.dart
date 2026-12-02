@@ -22,7 +22,7 @@ enum BortTextRole {
 class BortMetrics {
   static const double baseSide = 32;
   static const double minSide = 32;
-  static const double maxSide = 64;
+  static const double maxSide = 96;
   static const double baseFontFactor = 0.4;
   static const double wheelLabelHeightFactor = 0.5;
   static const double wheelLabelGapFactor = 0.1;

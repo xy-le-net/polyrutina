@@ -198,7 +198,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   Future<void> _init() async {
     final minimumSplashDuration = Future<void>.delayed(
-      const Duration(seconds: 3),
+      const Duration(milliseconds: 800),
     );
     try {
       // Load the default-language slogan before initializing app layers.

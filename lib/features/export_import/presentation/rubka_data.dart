@@ -626,16 +626,26 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       return;
     }
 
-    final parts = <String>[
+    final lines = <String>[
       '${i18n.t('import.routines_prefix')} ${result.routines}',
+      '${i18n.t('import.fields_prefix')} ${result.fields}',
+      '${i18n.t('import.text_prefix')} ${result.textTraces}',
+      '${i18n.t('import.checklist_prefix')} ${result.checklistTraces}',
+      '${i18n.t('import.photo_prefix')} ${result.photoTraces}',
+      '${i18n.t('import.audio_prefix')} ${result.audioTraces}',
+      '${i18n.t('import.video_prefix')} ${result.videoTraces}',
+      '${i18n.t('import.file_prefix')} ${result.fileTraces}',
+      '${i18n.t('import.geo_prefix')} ${result.geoTraces}',
       '${i18n.t('import.media_prefix')} ${result.media}',
+      '${i18n.t('import.rows_prefix')} ${result.journalRows}',
+      if (result.skipped > 0)
+        '${i18n.t('import.skipped_prefix')} ${result.skipped}',
     ];
-    final title = '${i18n.t('import.summary')}: ${parts.join(', ')}';
-    final subtitle = result.skipped > 0
-        ? '${i18n.t('import.skipped_prefix')} ${result.skipped} · '
-              '${i18n.t('import.freed_prefix')} ${_fmtSize(result.bytes, i18n.t)}'
-        : '${i18n.t('import.freed_prefix')} ${_fmtSize(result.bytes, i18n.t)}';
-    await showNotice(context, title: title, subtitle: subtitle);
+    await showNotice(
+      context,
+      title: i18n.t('bort.import'),
+      subtitle: lines.join('\n'),
+    );
   }
 
   void _consumeIncomingArchivePaths() {
@@ -665,7 +675,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           final accepted = await showConfirm(
             context,
             title: i18n.t('bort.import'),
-            subtitle: p.basename(path),
             confirmLabel: i18n.t('bort.import'),
             cancelLabel: i18n.t('common.cancel'),
           );

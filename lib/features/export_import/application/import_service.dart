@@ -14,24 +14,52 @@ import 'package:polyrutina/features/traces/application/trace_access.dart';
 import 'package:polyrutina/features/traces/domain/trace.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/domain/import_manifest.dart';
+import 'package:polyrutina/features/fields/domain/field_node.dart';
 import 'package:polyrutina/shared/application/format.dart';
 
 class ImportResult {
   final int routines;
+  final int fields;
   final int media;
+  final int textTraces;
+  final int checklistTraces;
+  final int audioTraces;
+  final int photoTraces;
+  final int videoTraces;
+  final int fileTraces;
+  final int geoTraces;
+  final int journalRows;
   final int bytes;
   final int skipped;
 
   const ImportResult({
     this.routines = 0,
+    this.fields = 0,
     this.media = 0,
+    this.textTraces = 0,
+    this.checklistTraces = 0,
+    this.audioTraces = 0,
+    this.photoTraces = 0,
+    this.videoTraces = 0,
+    this.fileTraces = 0,
+    this.geoTraces = 0,
+    this.journalRows = 0,
     this.bytes = 0,
     this.skipped = 0,
   });
 
   ImportResult merge(ImportResult other) => ImportResult(
     routines: routines + other.routines,
+    fields: fields + other.fields,
     media: media + other.media,
+    textTraces: textTraces + other.textTraces,
+    checklistTraces: checklistTraces + other.checklistTraces,
+    audioTraces: audioTraces + other.audioTraces,
+    photoTraces: photoTraces + other.photoTraces,
+    videoTraces: videoTraces + other.videoTraces,
+    fileTraces: fileTraces + other.fileTraces,
+    geoTraces: geoTraces + other.geoTraces,
+    journalRows: journalRows + other.journalRows,
     bytes: bytes + other.bytes,
     skipped: skipped + other.skipped,
   );
@@ -74,6 +102,7 @@ class ArchiveImportService {
 
   Future<ImportResult> _importZip(ExportContext app, String path) async {
     final archive = await _archiveReader.read(path);
+    final journalRowsBefore = await app.journal.lastEntryId();
 
     ImportArchiveEntry? dataFile;
     for (final entry in archive) {
@@ -168,6 +197,7 @@ class ArchiveImportService {
     // Phase 3: apply in one transaction; attempt to remove extracted media
     // if applying the journal changes fails.
     var imported = 0;
+    var importedFields = 0;
     try {
       await app.journal.transaction(() async {
         final fieldIdMap = <int, int>{};
@@ -198,15 +228,28 @@ class ArchiveImportService {
             final name = f['name'] as String? ?? '';
             final isRoot = f['is_root'] as bool? ?? false;
 
-            final newId = await app.journal.log(
-              type: JournalType.fieldNode,
-              body: jsonEncode({
-                'action': 'create',
-                'name': name,
-                'is_root': isRoot,
-              }),
-            );
-            fieldIdMap[oldId] = newId;
+            FieldNode? existing;
+            for (final node in app.fieldLayer.nodes.values) {
+              if (node.isRoot == isRoot && node.name == name) {
+                existing = node;
+                break;
+              }
+            }
+            if (existing != null) {
+              fieldIdMap[oldId] = existing.id;
+            } else {
+              final newId = await app.journal.log(
+                type: JournalType.fieldNode,
+                body: jsonEncode({
+                  'action': 'create',
+                  'name': name,
+                  'is_root': isRoot,
+                  'parents': <int>[],
+                }),
+              );
+              fieldIdMap[oldId] = newId;
+              importedFields++;
+            }
           }
 
           for (final f in fields) {
@@ -271,9 +314,51 @@ class ArchiveImportService {
       return ImportResult(skipped: skipped + 1);
     }
 
+    var textTraces = 0;
+    var checklistTraces = 0;
+    var audioTraces = 0;
+    var photoTraces = 0;
+    var videoTraces = 0;
+    var fileTraces = 0;
+    var geoTraces = 0;
+    for (final routine in toImport) {
+      for (final trace in routine.traces) {
+        if (trace.kind == TraceKind.checklist) {
+          checklistTraces++;
+        } else if (trace.text.isNotEmpty) {
+          textTraces++;
+        }
+        for (final file in trace.files) {
+          if (file.kind == MediaKind.audio) {
+            audioTraces++;
+          } else if (file.kind == MediaKind.photo) {
+            photoTraces++;
+          } else if (file.kind == MediaKind.video) {
+            videoTraces++;
+          } else if (file.kind == MediaKind.file) {
+            fileTraces++;
+          } else if (file.kind == MediaKind.geo) {
+            geoTraces++;
+          }
+        }
+      }
+    }
+
+    final journalRowsAfter = await app.journal.lastEntryId();
     return ImportResult(
       routines: imported,
+      fields: importedFields,
       media: extracted.length,
+      textTraces: textTraces,
+      checklistTraces: checklistTraces,
+      audioTraces: audioTraces,
+      photoTraces: photoTraces,
+      videoTraces: videoTraces,
+      fileTraces: fileTraces,
+      geoTraces: geoTraces,
+      journalRows: journalRowsAfter > journalRowsBefore
+          ? journalRowsAfter - journalRowsBefore
+          : 0,
       bytes: mediaBytes,
       skipped: skipped,
     );
