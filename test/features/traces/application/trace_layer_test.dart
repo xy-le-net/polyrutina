@@ -31,6 +31,38 @@ void main() {
   });
 
   test(
+    'ignores a correction for a missing target and continues replay',
+    () async {
+      final journalRepository = MemoryJournalRepository();
+      await journalRepository.insert(
+        type: JournalType.trace,
+        flags: JournalFlag.correction,
+        body: jsonEncode({
+          'target': 999,
+          'kind': TraceKind.text,
+          'text': 'Orphan correction',
+        }),
+      );
+      await journalRepository.insert(
+        type: JournalType.trace,
+        body: jsonEncode({
+          'kind': TraceKind.text,
+          'slot': 'note',
+          'text': 'Valid entry',
+        }),
+      );
+      final journal = JournalLayer(journalRepository);
+      final layer = TraceLayer(_MissingTraceRepository());
+      addTearDown(journal.dispose);
+      addTearDown(layer.dispose);
+
+      await layer.init(journal);
+
+      expect(layer.traces.values.single.text, 'Valid entry');
+    },
+  );
+
+  test(
     'attaching media creates text trace and preserves the attached file',
     () async {
       final journalRepository = MemoryJournalRepository();

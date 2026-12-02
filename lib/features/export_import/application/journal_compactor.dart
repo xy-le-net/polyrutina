@@ -112,10 +112,33 @@ class JournalCompactor {
 
       // Write field snapshots.
       for (final s in fieldSnapshots) {
+        final body = Map<String, dynamic>.from(s)
+          ..remove('parents')
+          ..remove('children');
         await journal.log(
           type: JournalType.fieldNode,
-          body: jsonEncode({'action': 'create', ...s}),
+          body: jsonEncode({'action': 'create', ...body}),
         );
+      }
+
+      // Rebuild links after every node exists so parent ordering is irrelevant.
+      for (final s in fieldSnapshots) {
+        final childId = (s['id'] as num).toInt();
+        final parents =
+            (s['parents'] as List?)
+                ?.map((value) => (value as num).toInt())
+                .toList() ??
+            const <int>[];
+        for (final parentId in parents) {
+          await journal.log(
+            type: JournalType.fieldNode,
+            body: jsonEncode({
+              'action': 'attach',
+              'id': childId,
+              'parent': parentId,
+            }),
+          );
+        }
       }
 
       // Write trace entries and build id map.

@@ -30,6 +30,7 @@ release was published.
 - Removed empty text traces after their last media item is removed.
 - Corrected routine and trace duplication behavior.
 - Reused existing fields during archive import to prevent field duplication.
+- Preserved field parent-child links when compacting the journal.
 - Fixed the scale control plateau above 1.4 and shortened cold-start splash
   readiness for incoming archives.
 - Reworked import confirmation and result summaries for clear counts and

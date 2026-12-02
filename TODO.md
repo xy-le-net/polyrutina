@@ -11,6 +11,10 @@ below are investigation items, not confirmed defects.
   separate shift accounting.
 - Manual ZIP export/import with referenced media and repeat-import protection
   by source key.
+- Journal compaction rebuilds field links in a second pass, preserving edges
+  regardless of node creation order.
+- Trace replay from an empty cache and corrections with missing targets have
+  focused regression coverage.
 - Recent interface work: left-handed layout, routine expansion controls,
   active-routine filtering, Rubka/media presentation, and haptic/input
   refinements.
@@ -23,15 +27,12 @@ below are investigation items, not confirmed defects.
 
 ## Next: verify before changing
 
-- Reproduce journal replay and compaction edge cases identified in
-  `_polyx/work-plan.md`: parent/child restoration, corrections with missing
-  targets, replay from an empty trace cache, and link preservation after
-  compaction.
 - Determine how malformed or unprocessable journal entries should be surfaced
   instead of silently skipped; first verify the current behavior with focused
   tests.
-- Verify in-memory state consistency when a journal transaction fails or rolls
-  back.
+- Verify feature in-memory state when a feature operation mutates its model
+  before a journal write fails. The journal rollback test covers SQLite rows
+  and projection state, not optimistic feature mutations.
 - Review serialization between `reclaimSpace`, journal pumping, and active
   transactions.
 - Profile journal replay, cache/index rebuilding, and routine-list rebuilds
@@ -52,9 +53,12 @@ below are investigation items, not confirmed defects.
 
 ## Validation note
 
-- The recent Dart analyzer run for the routine-list filter reported no issues.
+- `flutter analyze` passed after the journal replay/compaction changes.
+- Focused compaction, trace replay, field replay, and journal rollback tests
+  passed.
+- A full `flutter test` run stalled in `routine_plate_test.dart` after more
+  than three minutes without progress; the run was stopped. This matches the
+  previously observed suite hang.
 - An Android release build for the current archive-opening integration stalled
   and did not produce a verified APK.
-- A prior run of the full `routine_plate_test.dart` suite hung at its last test,
-  although that test passed in isolation. Recheck if the suite is touched.
 
