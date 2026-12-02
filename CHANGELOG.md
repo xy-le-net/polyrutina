@@ -35,6 +35,8 @@ release was published.
   readiness for incoming archives.
 - Reworked import confirmation and result summaries for clear counts and
   archive acceptance details.
+- Added soft, normal, and strong haptic feedback settings, selectable by
+  long-pressing the vibration control.
 - Improved haptic feedback and input behavior for interface controls.
 
 ### In progress

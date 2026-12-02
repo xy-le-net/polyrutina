@@ -2,10 +2,10 @@
 
 import 'dart:async';
 
+import 'package:polyrutina/shared/application/haptics.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
@@ -171,8 +171,9 @@ class Pult extends ConsumerWidget {
     }
 
     if (spec.confirm && spec.onTap != null) {
-      if (readProvider(context, operationalLayerProvider).haptics) {
-        unawaited(HapticFeedback.vibrate());
+      final bort = readProvider(context, operationalLayerProvider);
+      if (bort.haptics) {
+        unawaited(triggerHapticFeedback(bort.hapticIntensity));
       }
       state.setConfirming(spec.id);
       return;

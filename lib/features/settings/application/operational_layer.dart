@@ -22,7 +22,7 @@ import 'package:polyrutina/features/settings/data/json_time_series_repository.da
 
 /// Coordinates persisted app preferences, shift state, and time-series data.
 class OperationalLayer extends ChangeNotifier implements OperationalAccess {
-  static const int _schemaVersion = 4;
+  static const int _schemaVersion = 5;
 
   final ThemeStore _themes = ThemeStore();
   final BortTime _bortTime = BortTime();
@@ -105,6 +105,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   String anchor = 'tl';
   bool labelsButtons = true;
   bool haptics = true;
+  int hapticIntensity = 1;
   bool leftHanded = false;
   bool serialPhoto = true;
   bool serialVideo = false;
@@ -360,6 +361,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       anchor = data['anchor'] as String? ?? anchor;
       labelsButtons = data['labels_buttons'] as bool? ?? labelsButtons;
       haptics = data['haptics'] as bool? ?? haptics;
+      hapticIntensity = _clampHapticIntensity(
+        (data['haptic_intensity'] as num?)?.toInt() ?? hapticIntensity,
+      );
       leftHanded = data['left_handed'] as bool? ?? leftHanded;
       serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
       serialVideo = data['serial_video'] as bool? ?? serialVideo;
@@ -415,6 +419,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     anchor = data['anchor'] as String? ?? anchor;
     labelsButtons = data['labels_buttons'] as bool? ?? labelsButtons;
     haptics = data['haptics'] as bool? ?? haptics;
+    hapticIntensity = _clampHapticIntensity(
+      (data['haptic_intensity'] as num?)?.toInt() ?? hapticIntensity,
+    );
     leftHanded = data['left_handed'] as bool? ?? leftHanded;
     serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
     serialVideo = data['serial_video'] as bool? ?? serialVideo;
@@ -870,6 +877,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       case 'haptics':
         haptics = _parseBool(value) ?? haptics;
         break;
+      case 'haptic_intensity':
+        final intensity = int.tryParse(value);
+        if (intensity != null) {
+          hapticIntensity = _clampHapticIntensity(intensity);
+        }
+        break;
       case 'left_handed':
         leftHanded = _parseBool(value) ?? leftHanded;
         break;
@@ -975,6 +988,8 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     return null;
   }
 
+  static int _clampHapticIntensity(int value) => value.clamp(0, 2);
+
   void _scheduleSave() {
     _file.schedule(_buildFileMap);
   }
@@ -1007,6 +1022,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'anchor': anchor,
       'labels_buttons': labelsButtons,
       'haptics': haptics,
+      'haptic_intensity': hapticIntensity,
       'left_handed': leftHanded,
       'serial_photo': serialPhoto,
       'serial_video': serialVideo,
@@ -1070,6 +1086,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['lang'] = lang;
     out['labels_buttons'] = labelsButtons.toString();
     out['haptics'] = haptics.toString();
+    out['haptic_intensity'] = hapticIntensity.toString();
     out['left_handed'] = leftHanded.toString();
     out['serial_photo'] = serialPhoto.toString();
     out['serial_video'] = serialVideo.toString();

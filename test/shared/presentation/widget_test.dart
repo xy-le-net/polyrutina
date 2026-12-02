@@ -436,7 +436,7 @@ void main() {
     expect(dot, findsOneWidget);
   });
 
-  testWidgets('confirming a pult requests short haptic feedback', (
+  testWidgets('confirming a pult requests medium haptic feedback', (
     tester,
   ) async {
     final bort = OperationalLayer();
@@ -479,11 +479,14 @@ void main() {
     await tester.tap(find.byType(Pult));
     await tester.pump();
 
-    final vibrateCalls = hapticCalls
+    final hapticFeedbackCalls = hapticCalls
         .where((call) => call.method == 'HapticFeedback.vibrate')
         .toList();
-    expect(vibrateCalls, hasLength(1));
-    expect(vibrateCalls.single.arguments, isNull);
+    expect(hapticFeedbackCalls, hasLength(1));
+    expect(
+      hapticFeedbackCalls.single.arguments,
+      'HapticFeedbackType.mediumImpact',
+    );
     expect(pultState.confirmingId, 'confirm');
   });
 

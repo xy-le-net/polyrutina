@@ -268,6 +268,7 @@
 | [`lib/shared/application/app_actions.dart`](lib/shared/application/app_actions.dart) | Общие действия приложения для экранов, например открытие/экспорт рутин и обновление состояния. |
 | [`lib/shared/application/downloads.dart`](lib/shared/application/downloads.dart) | Сохраняет созданные файлы/текст в системную папку загрузок. |
 | [`lib/shared/application/format.dart`](lib/shared/application/format.dart) | Общие помощники форматирования для кода представления. |
+| [`lib/shared/application/haptics.dart`](lib/shared/application/haptics.dart) | Вызывает выбранную интенсивность виброотклика через платформенные API Flutter. |
 | [`lib/shared/application/navigation_provider.dart`](lib/shared/application/navigation_provider.dart) | Хранит выбранную корневую вкладку. |
 | [`lib/shared/application/provider_read.dart`](lib/shared/application/provider_read.dart) | Вспомогательный способ чтения провайдера из контекста сборки. |
 

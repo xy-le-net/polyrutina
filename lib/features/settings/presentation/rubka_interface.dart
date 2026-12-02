@@ -5,10 +5,10 @@ import 'dart:async';
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
+import 'package:polyrutina/shared/application/haptics.dart';
 import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
@@ -262,10 +262,54 @@ class RubkaInterface extends ConsumerWidget {
       context,
       listen: false,
     ).read(operationalLayerProvider);
+    final i18n = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(i18nProvider)!;
 
     switch (type) {
       case 'bool':
         final b = value == 'true';
+        if (key == 'haptics') {
+          return Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Pult(
+              spec: PultSpec(
+                id: 'haptics',
+                icon: Icons.vibration,
+                label: '${bort.hapticIntensity + 1}',
+                alwaysLabel: true,
+                selected: b,
+                longSubs: () => [
+                  for (var intensity = 0; intensity <= 2; intensity++)
+                    PultSpec(
+                      id: 'haptic_intensity_$intensity',
+                      icon: Icons.vibration,
+                      label: i18n.t('haptics.level.$intensity'),
+                      selected: bort.hapticIntensity == intensity,
+                      onTap: () {
+                        onSet('haptic_intensity', '$intensity');
+                        if (bort.haptics) {
+                          unawaited(triggerHapticFeedback(intensity));
+                        }
+                      },
+                    ),
+                ],
+                onTap: () {
+                  final enabled = !b;
+                  onSet(key, enabled.toString());
+                  if (enabled) {
+                    unawaited(triggerHapticFeedback(bort.hapticIntensity));
+                  }
+                },
+              ),
+              fg: fg,
+              bg: bg,
+              signal: signal,
+              overrideSize: side,
+            ),
+          );
+        }
         return Align(
           alignment: AlignmentDirectional.centerStart,
           child: PultTick(
@@ -276,13 +320,7 @@ class RubkaInterface extends ConsumerWidget {
             bg: bg,
             signal: signal,
             overrideSize: side,
-            onTap: () {
-              final enabled = !b;
-              onSet(key, enabled.toString());
-              if (key == 'haptics' && enabled) {
-                unawaited(HapticFeedback.vibrate());
-              }
-            },
+            onTap: () => onSet(key, (!b).toString()),
           ),
         );
       case 'theme':

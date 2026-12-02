@@ -5,7 +5,6 @@ import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_interface.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
-import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 
 import '../../../support/provider_scope_helpers.dart';
 
@@ -28,20 +27,16 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: BortScope(
-              bort: bort,
-              child: I18nScope(
-                i18n: i18n,
-                child: PultScope(
-                  state: pultState,
-                  child: RubkaInterface(
-                    onSet: (key, value) {
-                      if (key == 'haptics') bort.haptics = value == 'true';
-                    },
-                  ),
+      BortScope(
+        bort: bort,
+        child: I18nScope(
+          i18n: i18n,
+          child: PultScope(
+            state: pultState,
+            child: MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: RubkaInterface(onSet: bort.set),
                 ),
               ),
             ),
@@ -50,16 +45,62 @@ void main() {
       ),
     );
 
-    final hapticsTick = find.byWidgetPredicate(
-      (widget) => widget is PultTick && widget.id == 'bool_haptics',
+    final hapticsPult = find.byWidgetPredicate(
+      (widget) => widget is Pult && widget.spec.id == 'haptics',
     );
-    await tester.tap(hapticsTick);
+    await tester.tap(hapticsPult);
     await tester.pump();
 
     expect(bort.haptics, isTrue);
     expect(
-      hapticCalls.where((call) => call.method == 'HapticFeedback.vibrate'),
+      hapticCalls.where(
+        (call) =>
+            call.method == 'HapticFeedback.vibrate' &&
+            call.arguments == 'HapticFeedbackType.mediumImpact',
+      ),
       hasLength(1),
+    );
+
+    await tester.longPress(hapticsPult);
+    await tester.pumpAndSettle();
+    expect(find.text('soft'), findsOneWidget);
+    expect(find.text('normal'), findsOneWidget);
+    expect(find.text('strong'), findsOneWidget);
+    await tester.tap(find.text('soft'));
+    await tester.pump();
+
+    expect(bort.hapticIntensity, 0);
+    expect(
+      hapticCalls.where(
+        (call) =>
+            call.method == 'HapticFeedback.vibrate' &&
+            call.arguments == 'HapticFeedbackType.lightImpact',
+      ),
+      hasLength(1),
+    );
+
+    await tester.longPress(hapticsPult);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('strong'));
+    await tester.pump();
+
+    expect(bort.hapticIntensity, 2);
+    expect(
+      hapticCalls.where(
+        (call) =>
+            call.method == 'HapticFeedback.vibrate' &&
+            call.arguments == 'HapticFeedbackType.heavyImpact',
+      ),
+      hasLength(1),
+    );
+
+    await tester.tap(hapticsPult);
+    await tester.pump();
+
+    expect(bort.haptics, isFalse);
+    expect(
+      hapticCalls.where((call) => call.method == 'HapticFeedback.vibrate'),
+      hasLength(3),
     );
   });
 }

@@ -34,6 +34,7 @@
   "anchor": "tl",
   "labels_buttons": true,
   "haptics": true,
+  "haptic_intensity": 1,
   "left_handed": false,
   "serial_photo": true,
   "serial_video": false,

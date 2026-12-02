@@ -268,6 +268,7 @@ separate calendar data repository.
 | [`lib/shared/application/app_actions.dart`](lib/shared/application/app_actions.dart) | Cross-feature app actions exposed to screens, such as opening/exporting routines and refreshing state. |
 | [`lib/shared/application/downloads.dart`](lib/shared/application/downloads.dart) | Saves generated files/text to the platform's downloads location. |
 | [`lib/shared/application/format.dart`](lib/shared/application/format.dart) | Shared formatting types/helpers used by presentation code. |
+| [`lib/shared/application/haptics.dart`](lib/shared/application/haptics.dart) | Triggers the configured haptic feedback intensity through Flutter platform APIs. |
 | [`lib/shared/application/navigation_provider.dart`](lib/shared/application/navigation_provider.dart) | Holds the selected root tab. |
 | [`lib/shared/application/provider_read.dart`](lib/shared/application/provider_read.dart) | Small helper for reading providers from a build context. |
 

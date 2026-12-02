@@ -17,6 +17,9 @@ void main() {
     final bort = OperationalLayer();
 
     expect(bort.haptics, isTrue);
+    expect(bort.hapticIntensity, 1);
+    bort.set('haptic_intensity', '99');
+    expect(bort.hapticIntensity, 2);
     expect(bort.leftHanded, isFalse);
     expect(bort.serialPhoto, isTrue);
     expect(bort.serialVideo, isFalse);
