@@ -1,3 +1,5 @@
+// Cross-feature navigation and actions supplied by the app root.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 

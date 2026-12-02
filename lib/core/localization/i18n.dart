@@ -1,3 +1,5 @@
+// Loads locale dictionaries from assets for localized UI consumers.
+
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';

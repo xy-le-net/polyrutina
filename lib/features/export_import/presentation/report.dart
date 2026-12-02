@@ -1,3 +1,5 @@
+// Builds and shares archives using ExportContext and ReportJson.
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -53,6 +55,7 @@ Future<void> _buildArchiveIsolate(Map<String, dynamic> args) async {
   }
 }
 
+/// Builds and shares full-project or single-routine export archives.
 class ReportBuilder {
   static String _stamp() {
     final n = DateTime.now();
@@ -255,7 +258,9 @@ class ReportBuilder {
     if (token.cancelled) return null;
 
     try {
-      await Share.shareXFiles([XFile(zipFile.path)], subject: name);
+      await Share.shareXFiles([
+        XFile(zipFile.path, mimeType: 'application/zip'),
+      ], subject: name);
     } catch (_) {}
 
     return zipFile.path;

@@ -1,3 +1,5 @@
+// App composition: initializes core and feature layers, then routes root tabs.
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -25,6 +27,7 @@ import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
+import 'package:polyrutina/features/export_import/application/providers.dart';
 import 'package:polyrutina/features/routines/presentation/routine_card.dart';
 import 'package:polyrutina/shared/presentation/app_layout.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
@@ -100,6 +103,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   VoidCallback? _onTickerTick;
   String _bortSignature = '';
+  StreamSubscription<dynamic>? _incomingArchiveSubscription;
 
   // Poll pending notification actions.
   Timer? _pendingPollTimer;
@@ -119,6 +123,15 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _incomingArchiveSubscription =
+        const EventChannel(
+          'polyrutina/incoming_archives',
+        ).receiveBroadcastStream().listen(
+          _onIncomingArchive,
+          onError: (Object error, StackTrace stackTrace) {
+            debugPrint('Incoming archive error: $error\n$stackTrace');
+          },
+        );
     NotificationService.init().then((_) {
       NotificationService.payloadNotifier.addListener(_onNotificationTap);
       _onNotificationTap();
@@ -141,6 +154,18 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
     _bort.addListener(_onBortChanged);
     _init();
+  }
+
+  void _onIncomingArchive(dynamic event) {
+    if (event is! String || event.isEmpty) {
+      debugPrint('Ignoring an invalid incoming archive event: $event');
+      return;
+    }
+    final provider = ref.read(incomingArchivePathsProvider.notifier);
+    if (!provider.state.contains(event)) {
+      provider.state = [...provider.state, event];
+    }
+    ref.read(selectedTabProvider.notifier).select(2);
   }
 
   String _computeBortSignature() {
@@ -379,6 +404,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _incomingArchiveSubscription?.cancel();
     NotificationService.payloadNotifier.removeListener(_onNotificationTap);
     _pendingPollTimer?.cancel();
     if (_onTickerTick != null) {

@@ -1,3 +1,5 @@
+// Routine/timer models used by RoutineLayer and routine presentation widgets.
+
 class RoutineBlock {
   // Preparation phase.
   static const String prep = 'prep';
@@ -211,8 +213,8 @@ class Routine {
     completedAt = null;
   }
 
-  // Whether this routine is presently overdue. See the header for
-  // the rule: due date passed, not completed, notice was set.
+  // A routine is overdue when its scheduled time has passed and it is not
+  // complete. Reminder settings do not affect this status.
   bool isOverdueAt(int now) {
     if (completed) return false;
     final due = scheduledAt;

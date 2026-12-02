@@ -1,3 +1,5 @@
+// Bundles feature ports used together by archive export and import.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
 import 'package:polyrutina/features/fields/application/field_access.dart';

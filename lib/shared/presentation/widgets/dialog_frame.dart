@@ -1,3 +1,5 @@
+// Dialog shell used by shared pickers and feature dialogs.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';

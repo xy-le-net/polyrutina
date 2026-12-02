@@ -1,3 +1,5 @@
+// Root tab state shared by main.dart navigation and app actions.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final selectedTabProvider = NotifierProvider<SelectedTabController, int>(

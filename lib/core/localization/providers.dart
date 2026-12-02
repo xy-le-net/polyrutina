@@ -1,3 +1,5 @@
+// Exposes the current I18n dictionary to localized widgets.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:polyrutina/core/localization/i18n.dart';
 

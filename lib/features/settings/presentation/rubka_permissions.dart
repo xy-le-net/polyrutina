@@ -1,3 +1,5 @@
+// Shows platform permission state and links to permission settings.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:flutter/foundation.dart';

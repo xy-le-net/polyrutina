@@ -1,3 +1,6 @@
+// Parses the versioned interchange data consumed by ArchiveImportService.
+
+/// Parses the versioned archive payload and compatible legacy notice fields.
 class ImportManifest {
   const ImportManifest._();
 
@@ -86,6 +89,7 @@ class ImportManifest {
       noticeBeforeSec = (json['notice_before_sec'] as num?)?.toInt() ?? 0;
       noticeSet = json['notice_set'] as bool? ?? false;
     } else {
+      // Older archives used planned_seconds and could not represent zero.
       final old = (json['planned_seconds'] as num?)?.toInt() ?? 0;
       noticeBeforeSec = old;
       noticeSet = old > 0;

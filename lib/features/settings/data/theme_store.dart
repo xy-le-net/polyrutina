@@ -1,3 +1,5 @@
+// Resolves and migrates palettes consumed by OperationalLayer and UI metrics.
+
 import 'package:material_ui/material_ui.dart';
 
 class ThemeStore {

@@ -1,9 +1,12 @@
+// Serializes feature state into the manifest schema parsed during import.
+
 import 'package:path/path.dart' as p;
 
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/domain/import_manifest.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
 
+/// Serializes feature state into the versioned archive interchange format.
 class ReportJson {
   static const int schemaVersion = ImportManifest.schemaVersion;
 

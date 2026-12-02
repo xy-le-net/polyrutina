@@ -1,3 +1,5 @@
+// Calendar view of routine state; opens selected routines through app actions.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';

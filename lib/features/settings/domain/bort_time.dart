@@ -1,8 +1,11 @@
+// Tracks Bort activity pulses and day-boundary state for OperationalLayer.
+
 const int kBortTimeoutSec = 20;
 
 const int kDefaultScheduleHour = 12;
 const int kDefaultScheduleMinute = 0;
 
+/// Tracks Bort activity pulses, recent activity, and daily rollover.
 class BortTime {
   int bortTime = 0;
   int yesterday = 0;
@@ -72,11 +75,9 @@ class BortTime {
       previousDayStart = 0;
     } else {
       final local = DateTime.fromMillisecondsSinceEpoch(storedStart * 1000);
-      previousDayStart = DateTime(
-        local.year,
-        local.month,
-        local.day,
-      ).millisecondsSinceEpoch ~/ 1000;
+      previousDayStart =
+          DateTime(local.year, local.month, local.day).millisecondsSinceEpoch ~/
+          1000;
     }
   }
 

@@ -1,3 +1,5 @@
+// Resolves shared pult, text, and control sizes from operational settings.
+
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -16,6 +18,7 @@ enum BortTextRole {
   const BortTextRole(this.factor);
 }
 
+/// Resolves the shared scale for pults, text, and settings controls.
 class BortMetrics {
   static const double baseSide = 32;
   static const double minSide = 32;

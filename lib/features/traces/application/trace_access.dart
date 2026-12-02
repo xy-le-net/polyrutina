@@ -1,3 +1,5 @@
+// Trace state and operations exposed to routines and other consumers.
+
 import 'package:polyrutina/core/data/journal_layer.dart';
 import 'package:polyrutina/features/traces/domain/trace.dart';
 

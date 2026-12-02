@@ -1,0 +1,80 @@
+# Architecture Decision Records
+
+This file records decisions that are visible in the current implementation.
+The entries are retrospective: they document the rationale that can be
+established from the code and project notes, not a claim that every choice was
+formally approved on the date shown.
+
+## ADR-001: Keep a local journal as the primary record
+
+- **Status:** Accepted (retrospective)
+- **Context:** Routines, fields, traces, and timer actions need a durable,
+  replayable history without requiring a server.
+- **Decision:** Store typed JSON events in a local SQLite journal. Let
+  feature-owned layers project relevant journal entries into in-memory state,
+  and persist JSON snapshots with the last processed journal ID to accelerate
+  startup.
+- **Rationale:** A single append-oriented record stream handles the app's
+  varied event bodies, while projections keep domain behavior within feature
+  ownership. Local use remains independent of network availability.
+- **Consequences:** Journal replay and snapshot compatibility are data
+  integrity concerns. Compaction must preserve the state required to rebuild
+  projections. This does not imply server synchronization.
+
+## ADR-002: Organize application code by feature and layer
+
+- **Status:** Accepted (retrospective)
+- **Context:** The application has independent routines, fields, traces,
+  settings, and export/import capabilities, with shared infrastructure.
+- **Decision:** Keep feature code under
+  `lib/features/<feature>/{domain,application,data,presentation}`; place
+  cross-feature infrastructure in `lib/core/` and reusable UI/helpers in
+  `lib/shared/`. Resolve dependencies through Riverpod providers and expose
+  feature access ports where consumers need an abstraction.
+- **Rationale:** Feature ownership limits cross-feature coupling and lets
+  domain behavior be tested without building the full UI.
+- **Consequences:** Domain and data layers must not depend on other features;
+  domain code must not import Flutter. The architectural test enforces these
+  boundaries.
+
+## ADR-003: Compute elapsed time from timestamps
+
+- **Status:** Accepted (retrospective)
+- **Context:** Routine timers must continue to represent elapsed time across
+  UI refreshes without writing a journal event every second.
+- **Decision:** Persist accumulated seconds and a start timestamp for a running
+  block. Derive its current duration from the timestamp; use the app ticker to
+  refresh presentation only.
+- **Rationale:** The measured duration does not depend on ticker cadence and
+  avoids high-frequency storage writes.
+- **Consequences:** Start, pause, edit, and completion transitions must preserve
+  timestamp and accumulator semantics. Tests should use explicit timestamps
+  rather than wall-clock sleeps.
+
+## ADR-004: Represent field relationships as a DAG
+
+- **Status:** Accepted (retrospective)
+- **Context:** A field can participate in more than one grouping, while cycles
+  would make ancestry traversal ambiguous.
+- **Decision:** Store both parent and child IDs on field nodes and allow
+  multiple parents, with cycle checks when attaching nodes.
+- **Rationale:** This supports shared context without forcing every field into
+  one exclusive tree.
+- **Consequences:** Link mutations must keep both directions consistent.
+  Traversals must tolerate repeated visits and guard against malformed cached
+  graphs.
+
+## ADR-005: Use ZIP archives for manual transfer
+
+- **Status:** Accepted (retrospective)
+- **Context:** Users need to move routines and associated data between
+  devices without a synchronization service.
+- **Decision:** Export structured JSON and referenced media into a ZIP archive.
+  Give each exported routine a source key based on its originating device,
+  first-run timestamp, and routine ID. Import remaps field IDs locally and
+  skips an already-imported source key.
+- **Rationale:** An archive is portable through ordinary file sharing and can
+  carry both structured data and media.
+- **Consequences:** The source key prevents duplicate imports but does not
+  merge edits or resolve conflicts. Exchange is manual; server sync and
+  real-time collaboration remain separate future decisions.

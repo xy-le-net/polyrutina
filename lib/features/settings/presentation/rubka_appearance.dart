@@ -1,3 +1,5 @@
+// Rubka palette and scale controls backed by ThemeStore and BortMetrics.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';

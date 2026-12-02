@@ -1,3 +1,5 @@
+// Field graph node referenced by RoutineLayer, TraceLayer, and FieldTree.
+
 class FieldNode {
   final int id;
   String name;

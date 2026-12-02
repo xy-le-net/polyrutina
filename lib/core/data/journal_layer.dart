@@ -1,3 +1,5 @@
+// Persists journal entries and dispatches them to registered projections.
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -30,6 +32,8 @@ class _LayerReg {
   });
 }
 
+/// Appends journal entries and dispatches them to registered feature
+/// projections, tracking each projection's replay cursor.
 class JournalLayer extends ChangeNotifier {
   final JournalRepository repository;
   JournalLayer(this.repository);

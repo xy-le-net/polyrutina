@@ -1,3 +1,5 @@
+// In-memory daily/monthly totals persisted through TimeSeriesRepository.
+
 import 'dart:async';
 
 import 'package:polyrutina/features/settings/domain/time_series_repository.dart';

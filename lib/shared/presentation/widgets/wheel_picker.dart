@@ -1,3 +1,5 @@
+// Date/time picker reused by routine timers and operational settings.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:flutter/services.dart';
@@ -401,9 +403,8 @@ class WheelValuePicker extends StatelessWidget {
                   GestureDetector(
                     onHorizontalDragEnd: (details) {
                       if (details.primaryVelocity == null) return;
-                      // Жёсткий порог срабатывания оставляем, но
-                      // масштаб перелистывания делаем плавным через
-                      // AnimatedSwitcher ниже.
+                      // Порог срабатывания постоянный; плавность перелистывания
+                      // обеспечивает AnimatedSwitcher ниже.
                       if (details.primaryVelocity! > 200) {
                         setState(() {
                           viewing = DateTime(

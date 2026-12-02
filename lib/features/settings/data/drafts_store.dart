@@ -1,3 +1,5 @@
+// Persists unfinished text drafts separately from journal-backed traces.
+
 class DraftsStore {
   final Map<String, String> _drafts = {};
 

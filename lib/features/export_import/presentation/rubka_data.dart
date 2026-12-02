@@ -1,3 +1,6 @@
+// Rubka data UI: invokes archive, compaction, storage, and media services.
+
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -5,6 +8,7 @@ import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/traces/application/providers.dart';
 import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
+import 'package:polyrutina/features/export_import/application/import_service.dart';
 import 'package:polyrutina/features/export_import/application/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/features/routines/application/providers.dart';
@@ -45,6 +49,17 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   int _exportsBytes = 0;
   bool _sizeLoaded = false;
   bool _compacting = false;
+  final List<String> _incomingArchiveQueue = [];
+  final Set<String> _receivedArchivePaths = {};
+  bool _processingIncomingArchives = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _consumeIncomingArchivePaths();
+    });
+  }
 
   String _fmtSize(int bytes, Translate t) {
     if (bytes <= 0) return '0 ${t('size.b')}';
@@ -163,10 +178,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                     : LayoutBuilder(
                         builder: (context, constraints) {
                           final gap = metrics.unit(0.2);
-                          final previewWidth =
-                              (constraints.maxWidth / 4 - gap)
-                                  .clamp(0.0, double.infinity)
-                                  .toDouble();
+                          final previewWidth = (constraints.maxWidth / 4 - gap)
+                              .clamp(0.0, double.infinity)
+                              .toDouble();
                           final rows = <Widget>[];
                           DateTime? currentDay;
 
@@ -174,7 +188,11 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                             final date = DateTime.fromMillisecondsSinceEpoch(
                               entry.date * 1000,
                             );
-                            final day = DateTime(date.year, date.month, date.day);
+                            final day = DateTime(
+                              date.year,
+                              date.month,
+                              date.day,
+                            );
                             if (currentDay == null ||
                                 currentDay.year != day.year ||
                                 currentDay.month != day.month ||
@@ -223,16 +241,18 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                               MediaKind.geo => Icons.place_outlined,
                               _ => Icons.attach_file,
                             };
-                            final preview = entry.file.kind == MediaKind.photo &&
+                            final preview =
+                                entry.file.kind == MediaKind.photo &&
                                     entry.file.path.isNotEmpty
                                 ? Image.file(
                                     File(entry.file.path),
                                     fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) => Icon(
-                                      Icons.broken_image_outlined,
-                                      color: metrics.bort.fg,
-                                      size: metrics.numberFontSize,
-                                    ),
+                                    errorBuilder:
+                                        (context, error, stackTrace) => Icon(
+                                          Icons.broken_image_outlined,
+                                          color: metrics.bort.fg,
+                                          size: metrics.numberFontSize,
+                                        ),
                                   )
                                 : Container(
                                     color: metrics.bort.bg,
@@ -535,7 +555,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
   Future<void> _import() async {
     final i18n = ref.read(i18nProvider)!;
-    final actions = appActionsOf(context);
     FocusManager.instance.primaryFocus?.unfocus();
 
     final picked = await FilePicker.platform.pickFiles(
@@ -558,6 +577,12 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       return;
     }
 
+    await _runImport(paths);
+  }
+
+  Future<void> _runImport(List<String> paths) async {
+    final i18n = ref.read(i18nProvider)!;
+    final actions = appActionsOf(context);
     final token = ProgressToken();
     showDialog<void>(
       context: context,
@@ -567,14 +592,24 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           ProgressDialog(token: token, title: i18n.t('bort.import')),
     );
 
-    final result = await ref
-        .read(archiveImportServiceProvider)
-        .importArchives(
-          app: ref.read(exportContextProvider),
-          paths: paths,
-          onProgress: token.report,
-        );
+    late final ImportResult result;
+    try {
+      result = await ref
+          .read(archiveImportServiceProvider)
+          .importArchives(
+            app: ref.read(exportContextProvider),
+            paths: paths,
+            onProgress: token.report,
+          );
+    } catch (error, stackTrace) {
+      debugPrint('Archive import failed: $error\n$stackTrace');
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      await showNotice(context, title: '$error');
+      return;
+    }
 
+    if (!mounted) return;
     await actions.afterJournalReset();
     await actions.refresh();
     await _refreshSize();
@@ -601,6 +636,62 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               '${i18n.t('import.freed_prefix')} ${_fmtSize(result.bytes, i18n.t)}'
         : '${i18n.t('import.freed_prefix')} ${_fmtSize(result.bytes, i18n.t)}';
     await showNotice(context, title: title, subtitle: subtitle);
+  }
+
+  void _consumeIncomingArchivePaths() {
+    final provider = ref.read(incomingArchivePathsProvider.notifier);
+    final paths = List<String>.of(provider.state);
+    if (paths.isEmpty) return;
+    provider.state = const [];
+    _incomingArchiveQueue.addAll(paths.where(_receivedArchivePaths.add));
+    _processIncomingArchiveQueue();
+  }
+
+  Future<void> _processIncomingArchiveQueue() async {
+    if (_processingIncomingArchives) return;
+    _processingIncomingArchives = true;
+    try {
+      while (_incomingArchiveQueue.isNotEmpty && mounted) {
+        final path = _incomingArchiveQueue.removeAt(0);
+        final i18n = ref.read(i18nProvider)!;
+        try {
+          final file = File(path);
+          final exists = await file.exists();
+          if (!mounted) break;
+          if (!exists) {
+            await showNotice(context, title: i18n.t('import.empty'));
+            continue;
+          }
+          final accepted = await showConfirm(
+            context,
+            title: i18n.t('bort.import'),
+            subtitle: p.basename(path),
+            confirmLabel: i18n.t('bort.import'),
+            cancelLabel: i18n.t('common.cancel'),
+          );
+          if (accepted && mounted) await _runImport([path]);
+        } on Exception catch (error, stackTrace) {
+          debugPrint('Incoming archive import failed: $error\n$stackTrace');
+          if (mounted) await showNotice(context, title: '$error');
+        } finally {
+          final file = File(path);
+          if (await file.exists()) {
+            try {
+              await file.delete();
+            } on FileSystemException catch (error) {
+              if (mounted) {
+                await showNotice(context, title: error.message);
+              }
+            }
+          }
+        }
+      }
+    } finally {
+      _processingIncomingArchives = false;
+      if (_incomingArchiveQueue.isNotEmpty && mounted) {
+        _processIncomingArchiveQueue();
+      }
+    }
   }
 
   Future<void> _resetCache() async {
@@ -754,6 +845,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<List<String>>(incomingArchivePathsProvider, (previous, next) {
+      if (next.isNotEmpty) _consumeIncomingArchivePaths();
+    });
     ref.watch(operationalLayerProvider);
     ref.watch(i18nProvider);
     final bort = ref.read(operationalLayerProvider);
@@ -849,10 +943,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               ),
               LinkText(
                 text: _fmtSize(_mediaBytes, i18n.t),
-                fontSize: BortMetrics.of(
-                  context,
-                  compact: true,
-                ).numberFontSize,
+                fontSize: BortMetrics.of(context, compact: true).numberFontSize,
                 fontFamily: 'monospace',
                 onTap: _showMediaList,
               ),

@@ -1,3 +1,5 @@
+// Context-based Riverpod read helper used by widget callbacks.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 

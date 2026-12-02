@@ -1,3 +1,5 @@
+// Archive reader port and entry model implemented by the ZIP adapter.
+
 class ImportArchiveEntry {
   const ImportArchiveEntry({
     required this.name,

@@ -1,3 +1,5 @@
+// Coordinates manifest parsing, field remapping, media extraction, and import.
+
 import 'dart:convert';
 import 'dart:developer' as developer;
 
@@ -163,8 +165,8 @@ class ArchiveImportService {
       return ImportResult(skipped: skipped + 1);
     }
 
-    // Phase 3: apply in a single transaction; roll back media on
-    // failure so that no orphan file survives.
+    // Phase 3: apply in one transaction; attempt to remove extracted media
+    // if applying the journal changes fails.
     var imported = 0;
     try {
       await app.journal.transaction(() async {

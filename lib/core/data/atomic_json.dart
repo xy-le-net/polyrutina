@@ -1,3 +1,5 @@
+// Atomic JSON writer shared by snapshot and settings repositories.
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 final Map<String, Future<void>> _atomicWriteTails = {};
 
+/// Serializes writes per path and atomically replaces each JSON file.
 Future<void> atomicWriteJson(File target, Map<String, dynamic> data) async {
   final key = target.path;
   final previous = _atomicWriteTails[key] ?? Future<void>.value();

@@ -1,3 +1,5 @@
+// Reads and writes field snapshots used to restore FieldLayer state.
+
 import 'dart:convert';
 import 'dart:io';
 

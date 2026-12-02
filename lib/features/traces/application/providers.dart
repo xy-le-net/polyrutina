@@ -1,3 +1,5 @@
+// Provides trace persistence, TraceLayer, and geolocation access.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:polyrutina/features/traces/data/geo_repository.dart';
 import 'package:polyrutina/features/traces/application/trace_repository.dart';

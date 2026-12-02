@@ -1,3 +1,5 @@
+// Returns audio recordings to MediaPicker for attachment to traces.
+
 import 'dart:io';
 
 import 'package:polyrutina/core/localization/providers.dart';

@@ -1,3 +1,5 @@
+// Shift timer state stored and managed by OperationalLayer.
+
 class FieldShiftState {
   bool onShift = false;
   int totalShiftSeconds = 0;

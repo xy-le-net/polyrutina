@@ -1,3 +1,5 @@
+// Wires archive adapters and incoming-file state into Rubka data controls.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/export_import/application/import_archive_reader.dart';
@@ -19,4 +21,8 @@ final archiveImportServiceProvider = Provider<ArchiveImportService>(
     archiveReader: ref.watch(importArchiveReaderProvider),
     mediaRepository: ref.watch(importMediaRepositoryProvider),
   ),
+);
+
+final incomingArchivePathsProvider = StateProvider<List<String>>(
+  (ref) => const [],
 );

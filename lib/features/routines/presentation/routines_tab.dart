@@ -1,3 +1,5 @@
+// Routine list from RoutineLayer and FieldLayer, with tree and filter controls.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';

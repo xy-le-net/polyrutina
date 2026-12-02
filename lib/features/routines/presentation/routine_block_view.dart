@@ -1,3 +1,5 @@
+// Renders Routine data with timer, TraceField inputs, and routine actions.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/routines/application/routine_commands.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';
@@ -19,6 +21,7 @@ import 'package:polyrutina/shared/presentation/pults/pulse.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 
+/// Renders one routine block with its timer, trace inputs, and controls.
 class RoutineBlockView extends ConsumerWidget {
   final Routine routine;
   final String kind;

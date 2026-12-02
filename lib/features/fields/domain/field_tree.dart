@@ -1,5 +1,8 @@
+// Maintains FieldNode links for FieldLayer and rejects cycle-forming edges.
+
 import 'package:polyrutina/features/fields/domain/field_node.dart';
 
+/// Keeps field graph links reciprocal and rejects edges that would form cycles.
 class FieldTree {
   const FieldTree._();
 

@@ -1,3 +1,5 @@
+// Routine state and operations exposed to other feature layers and UI.
+
 import 'package:flutter/foundation.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';

@@ -1,3 +1,5 @@
+// Stores extracted files locally for references restored by the trace layer.
+
 import 'dart:io';
 
 import 'package:path/path.dart' as p;

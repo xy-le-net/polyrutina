@@ -1,3 +1,5 @@
+// Routine detail UI composed from timer blocks, traces, fields, and actions.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';

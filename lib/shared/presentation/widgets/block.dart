@@ -1,3 +1,5 @@
+// Collapsible section used by routine cards and Rubka settings panels.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/frame.dart';

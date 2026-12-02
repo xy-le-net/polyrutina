@@ -1,3 +1,5 @@
+// Shared column and divider layout used by Rubka settings sections.
+
 import 'package:material_ui/material_ui.dart';
 
 class RubkaColumns extends StatelessWidget {

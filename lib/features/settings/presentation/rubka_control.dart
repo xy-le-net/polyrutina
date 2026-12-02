@@ -1,3 +1,5 @@
+// Rubka timer and shift controls backed by OperationalLayer state.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';

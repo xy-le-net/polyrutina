@@ -1,3 +1,5 @@
+// Presents operational history actions backed by settings time series.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';

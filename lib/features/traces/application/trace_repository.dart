@@ -1,3 +1,5 @@
+// Trace snapshot model and persistence contract for TraceLayer.
+
 import 'package:polyrutina/features/traces/domain/trace.dart';
 
 class TraceCache {

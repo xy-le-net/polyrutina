@@ -1,3 +1,5 @@
+// Placeholder page used by main.dart for tabs without feature screens.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';

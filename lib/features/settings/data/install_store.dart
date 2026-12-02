@@ -1,3 +1,5 @@
+// Stores device identity and media counters used by exports and attachments.
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -41,7 +43,7 @@ class InstallStore {
     await _save();
   }
 
-  // Persist the increment in order to avoid reusing media indices after restart.
+  // Persist the increment so media indices are not reused after a restart.
   int nextMediaIndex() {
     mediaCounter++;
     _queueSave();

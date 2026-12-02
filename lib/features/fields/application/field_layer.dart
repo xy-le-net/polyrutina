@@ -1,3 +1,5 @@
+// Loads and projects field events; manages the graph and active selection.
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -13,6 +15,7 @@ import 'package:polyrutina/features/fields/domain/field_tree.dart';
 
 export 'package:polyrutina/features/fields/domain/field_node.dart';
 
+/// Loads the field graph from cache/journal and tracks its active selection.
 class FieldLayer extends ChangeNotifier implements FieldAccess {
   FieldLayer(this._repository);
 

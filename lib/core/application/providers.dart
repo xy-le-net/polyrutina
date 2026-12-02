@@ -1,3 +1,5 @@
+// Provides the database, journal, and ticker consumed across feature layers.
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';

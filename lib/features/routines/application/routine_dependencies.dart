@@ -1,3 +1,5 @@
+// Typed callbacks connecting RoutineLayer to field and trace capabilities.
+
 import 'package:polyrutina/core/data/journal_layer.dart';
 
 typedef RoutineFieldContext = ({int? activeFieldId, int? rootId});

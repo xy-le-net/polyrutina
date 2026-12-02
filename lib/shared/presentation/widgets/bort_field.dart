@@ -1,3 +1,5 @@
+// Shared editable field styled with BortMetrics and operational settings.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';

@@ -1,0 +1,122 @@
+# UI flows
+
+This document describes user journeys supported by the current interface. It
+is a navigation guide, not a pixel-level specification; exact labels and
+layouts are localized and may change.
+
+## App entry and navigation
+
+1. The app initializes the local journal, operational settings, traces,
+   fields, routines, localization, and notifications.
+2. After initialization, the main content appears. If initialization fails,
+   the app shows an error state rather than the normal tabs.
+3. Use the root pult to open the tab selector:
+   - **Routines** — browse and operate routines.
+   - **Days** — browse routine dates in a calendar.
+   - **Rubka** — configure the interface and manage data.
+4. Opening a routine or a routine from the calendar pushes its detail card.
+   Back returns to the previous tab; from another tab, the app's back action
+   returns to Routines.
+
+Relevant code: [`main.dart`](lib/main.dart),
+[`navigation_provider.dart`](lib/shared/application/navigation_provider.dart).
+
+## Find, create, and operate a routine
+
+1. Open **Routines**. The list is organized by the selected field and its
+   descendants, with incomplete/overdue and completed routines displayed in
+   separate sections. Expand/collapse controls affect the relevant branches;
+   the tree expansion state is persisted in operational settings.
+2. To create a routine, use the create pult. The app creates a routine under
+   the current field context and opens its detail card with the name ready for
+   entry.
+3. Select a routine to open its card. Edit the name, inspect or expand its
+   note, timer blocks, and summary, and assign or detach field relationships
+   through the field controls.
+4. Start or pause a timer block from its controls. Its displayed duration
+   continues from the accumulated time and start timestamp. Depending on
+   operational timer-lock settings, starting a block may pause other running
+   blocks.
+5. Use the summary controls to mark the routine complete or reopen it.
+   Completing pauses any running blocks. Schedule and reminder controls are
+   available in the note area.
+6. To focus on work in progress, use the running-routines pult when it is
+   available. The highlighted mode filters to running routines, includes
+   their field ancestry, and orders them by most recent action. Toggle it again
+   to return to the full list.
+
+Relevant code: [`routines_tab.dart`](lib/features/routines/presentation/routines_tab.dart),
+[`routine_card.dart`](lib/features/routines/presentation/routine_card.dart),
+[`routine_plate.dart`](lib/features/routines/presentation/routine_plate.dart).
+
+## Add a note, checklist, or media to a routine
+
+1. Open a routine card and locate the note or timer-block area for the
+   intended context.
+2. Enter text and use the send action to save it as a trace. Use the checklist
+   control to create or edit checklist items.
+3. If there is no text ready to send, use the attachment action to choose a
+   supported media type (for example photo, audio, video, file, or location).
+4. Existing attachments appear with the trace and can be opened in the media
+   viewer. The trace metadata is stored with app data; media content remains
+   in separate files.
+
+Relevant code: [`trace_field.dart`](lib/features/traces/presentation/trace_field.dart),
+[`media_picker.dart`](lib/features/traces/presentation/services/media_picker.dart),
+[`routine_card.dart`](lib/features/routines/presentation/routine_card.dart).
+
+## Browse routines by date
+
+1. Open **Days** and move between months with the month controls.
+2. Days with routine activity or scheduled/completed routines show marks;
+   signal flags are visually distinguished.
+3. Select a marked day to open the routines associated with that date.
+   Choose a routine from the list to open its detail card.
+
+Relevant code: [`days_tab.dart`](lib/features/days/presentation/days_tab.dart).
+
+## Export or import an archive
+
+### Export
+
+1. Open **Rubka** and expand the data section.
+2. Choose export. The app builds a ZIP archive with structured data, a
+   human-readable report, and media referenced by the exported routines.
+3. Use the generated archive for manual sharing with another device.
+
+### Import from inside the app
+
+1. In **Rubka** → data, choose import and select one or more ZIP files.
+2. The app processes the archives and shows progress. Routines already seen
+   by source key are skipped; new routines and their referenced media are
+   imported.
+3. Review the result notice for imported routines/media and skipped entries.
+
+### Open a ZIP from another app (Android)
+
+Android intent handling and the Dart import handoff are present in the current
+worktree, but the release build has not completed successfully. Treat opening
+an archive by tapping or sharing it from another app as **unverified** until
+the APK builds and both cold-start and already-running app paths are checked.
+Do not assume it is a supported release flow yet.
+
+Relevant code: [`rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart),
+[`report.dart`](lib/features/export_import/presentation/report.dart),
+[`import_service.dart`](lib/features/export_import/application/import_service.dart).
+
+## Configure the app
+
+1. Open **Rubka**.
+2. Use the appearance section for theme and scale; the interface section for
+   layout/language options; and the control section for operational behavior.
+3. Use the data section for archive exchange and local-data tools. Permission
+   controls are presented separately.
+4. Settings are persisted as operational state; routine, field, and trace
+   changes follow their feature data flows described in
+   [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+Relevant code: [`rubka_tab.dart`](lib/features/export_import/presentation/rubka_tab.dart),
+[`rubka_interface.dart`](lib/features/settings/presentation/rubka_interface.dart),
+[`rubka_control.dart`](lib/features/settings/presentation/rubka_control.dart),
+[`rubka_appearance.dart`](lib/features/settings/presentation/rubka_appearance.dart).
+

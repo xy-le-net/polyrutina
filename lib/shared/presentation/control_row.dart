@@ -1,3 +1,5 @@
+// Aligns screen content with the fixed root pult across tabs.
+
 import 'package:material_ui/material_ui.dart';
 
 class ControlRow extends StatelessWidget {

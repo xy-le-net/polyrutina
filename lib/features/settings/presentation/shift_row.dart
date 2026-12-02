@@ -1,3 +1,5 @@
+// Displays and controls shift timing using OperationalLayer state.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/routines/application/routine_commands.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';

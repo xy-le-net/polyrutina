@@ -1,3 +1,5 @@
+// Reads and writes trace snapshots used to restore TraceLayer state.
+
 import 'dart:convert';
 import 'dart:io';
 

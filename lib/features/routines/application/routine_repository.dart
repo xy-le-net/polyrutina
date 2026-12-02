@@ -1,3 +1,5 @@
+// Routine snapshot model and persistence contract for RoutineLayer.
+
 import 'package:polyrutina/features/routines/domain/routine.dart';
 
 class RoutineCache {

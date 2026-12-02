@@ -1,3 +1,5 @@
+// Journal row model exchanged between storage and feature projections.
+
 class JournalEntry {
   final int id;
   final int time;

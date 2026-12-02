@@ -1,3 +1,5 @@
+// Reads and writes routine snapshots used to restore RoutineLayer state.
+
 import 'dart:convert';
 import 'dart:io';
 

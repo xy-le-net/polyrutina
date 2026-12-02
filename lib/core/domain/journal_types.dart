@@ -1,3 +1,6 @@
+// Persisted event IDs and flags shared by journal writers and readers.
+
+/// Stable event IDs stored in the journal; do not renumber existing values.
 class JournalType {
   static const int trace = 0;
   static const int routine = 1;
@@ -20,6 +23,7 @@ class JournalType {
   ];
 }
 
+/// Bit flags persisted with journal entries.
 class JournalFlag {
   static const int urgent = 1 << 0;
   static const int emergency = 1 << 1;

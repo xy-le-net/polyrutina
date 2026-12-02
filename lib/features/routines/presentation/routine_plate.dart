@@ -1,3 +1,5 @@
+// Compact routine row shared by routine lists and selection views.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/routines/application/routine_commands.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';

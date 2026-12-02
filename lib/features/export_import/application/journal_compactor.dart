@@ -1,3 +1,5 @@
+// Rebuilds journal entries from current feature projections and time series.
+
 import 'dart:convert';
 import 'dart:io';
 

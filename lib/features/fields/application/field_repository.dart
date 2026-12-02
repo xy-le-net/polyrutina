@@ -1,3 +1,5 @@
+// Field snapshot model and persistence contract for FieldLayer.
+
 import 'package:polyrutina/features/fields/domain/field_node.dart';
 
 class FieldCache {

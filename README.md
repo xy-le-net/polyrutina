@@ -63,6 +63,23 @@ the flow of data is uniform: a user action turns into a journal entry, the entry
 
 geolocation binding is implemented through flutter_map with OpenStreetMap tiles that do not require access keys; for media, image_picker, file_picker, record, video_player and just_audio are employed; notifications and permissions are handled by flutter_local_notifications and permission_handler; texts and defaults are moved into external files. tests live under `test/`; `flutter analyze` and `flutter test` are run locally, and GitHub Actions runs both checks on pushes and pull requests.
 
+## Project documentation
+
+The root documentation covers agent guidance, architecture, decisions,
+terminology, project status, examples, UI flows, and the `lib/` source map.
+Each document in this list has a Russian counterpart with `_ru` before `.md`.
+`README.md` itself contains both English and Russian versions.
+
+- [Agent instructions](AGENTS.md) — [Russian](AGENTS_ru.md)
+- [Architecture](ARCHITECTURE.md) — [Russian](ARCHITECTURE_ru.md)
+- [Architecture decisions](ADR.md) — [Russian](ADR_ru.md)
+- [Changelog](CHANGELOG.md) — [Russian](CHANGELOG_ru.md)
+- [Glossary](GLOSSARY.md) — [Russian](GLOSSARY_ru.md)
+- [Project status](TODO.md) — [Russian](TODO_ru.md)
+- [Examples](EXAMPLES.md) — [Russian](EXAMPLES_ru.md)
+- [UI flows](UI_FLOWS.md) — [Russian](UI_FLOWS_ru.md)
+- [`lib/` source map](LIBRARY_MAP.md) — [Russian](LIBRARY_MAP_ru.md)
+
 ---
 
 ## полирутина
@@ -129,3 +146,20 @@ geolocation binding is implemented through flutter_map with OpenStreetMap tiles 
 поток данных единообразен: пользовательское действие превращается в запись журнала, запись достигает локальной базы, слои-проекции применяют её к собственному состоянию, и интерфейс получает обновление. каждая проекция хранит курсор последней обработанной записи; снимки в локальных JSON-файлах ускоряют запуск, а при повреждённом или устаревшем снимке состояние собирается заново из журнала. время таймеров вычисляется по временным меткам, а не посекундными тиками: тикер обновляет лишь отображение, модель вычисляет длительность по текущему времени. узлы полей образуют ориентированный ациклический граф (DAG) с проверкой цикла при связывании. медиафайлы хранятся в файловой системе врозь от журнала; исправление и удаление следа записываются журнальными записями поверх целевых. перенос между устройствами использует версионированный ZIP-архив с JSON-манифестом и ключом происхождения рутины (идентификатор устройства, время первого запуска, исходный идентификатор), что позволяет распознать повторно импортируемую рутину без создания копии; импорт применяется транзакционно, с сопоставлением идентификаторов полей локальным.
 
 привязка к геолокации исполнена через flutter_map с плитками OpenStreetMap, не требующими ключей доступа; для медиа применяются image_picker, file_picker, record, video_player и just_audio; уведомления и разрешения обслуживаются flutter_local_notifications и permission_handler; тексты и значения по умолчанию вынесены во внешние файлы. тесты живут под `test/`; `flutter analyze` и `flutter test` исполняются локально, а GitHub Actions гоняет обе проверки на пушах и пулл-реквестах.
+
+## Документация проекта
+
+В корневых документах описаны правила для агента, архитектура, решения,
+термины, статус проекта, примеры, сценарии интерфейса и карта исходников
+`lib/`. У каждого английского документа есть русская копия с суффиксом
+`_ru` перед `.md`; сам `README.md` содержит английскую и русскую версии.
+
+- [Правила для агента](AGENTS_ru.md) — [английская версия](AGENTS.md)
+- [Архитектура](ARCHITECTURE_ru.md) — [английская версия](ARCHITECTURE.md)
+- [Архитектурные решения](ADR_ru.md) — [английская версия](ADR.md)
+- [История изменений](CHANGELOG_ru.md) — [английская версия](CHANGELOG.md)
+- [Глоссарий](GLOSSARY_ru.md) — [английская версия](GLOSSARY.md)
+- [Статус проекта](TODO_ru.md) — [английская версия](TODO.md)
+- [Примеры](EXAMPLES_ru.md) — [английская версия](EXAMPLES.md)
+- [Сценарии интерфейса](UI_FLOWS_ru.md) — [английская версия](UI_FLOWS.md)
+- [Карта исходников `lib/`](LIBRARY_MAP_ru.md) — [английская версия](LIBRARY_MAP.md)

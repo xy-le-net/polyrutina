@@ -1,3 +1,5 @@
+// Notice dialog used by import and settings workflows.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';
 import 'package:material_ui/material_ui.dart';

@@ -1,3 +1,5 @@
+// Converts RoutineLayer and OperationalLayer state into platform notifications.
+
 import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/routines/application/routine_dependencies.dart';
@@ -6,6 +8,7 @@ import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/core/application/notification_service.dart';
 
+/// Publishes ongoing routine and shift timer state to platform notifications.
 class NotificationManager {
   final OperationalLayer bort;
   final RoutineAccess routineLayer;
@@ -48,9 +51,8 @@ class NotificationManager {
     _updateRoutine(now, force: force);
   }
 
-  // is today's total, recalculated at each tick, but pushed to the
-  // platform only when the visible string changes (the chronometer
-  // in the notification handles the seconds).
+  // Recompute the shift total each tick, but push only when visible text
+  // changes; Android's notification chronometer handles sub-minute updates.
   void _updateShift(int now, {bool force = false}) {
     final shiftActive = bort.shiftEnabled && bort.onShift(_shiftFieldId);
 
@@ -85,12 +87,9 @@ class NotificationManager {
     _wasShiftActive = true;
   }
 
-  // Body (four lines):
-  //   <routine name>
-  //   <current slot>: <its time>
-  // The current slot's time restarts on every slot change, but the
-  // total never resets. On slot change the body string differs, so
-  // the push is refreshed immediately.
+  // The notification title is the field label; its body contains the routine,
+  // active block, and total time. The block timer restarts on a slot change,
+  // but the routine total does not.
   void _updateRoutine(int now, {bool force = false}) {
     final currentId = routineLayer.currentRoutineId;
     var currentRoutine = currentId != null
@@ -118,7 +117,8 @@ class NotificationManager {
       return;
     }
 
-    // routine has no field parents.
+    // Use the first linked field as the title, or the shared label if none
+    // is linked.
     String fieldName;
     if (currentRoutine.fieldParents.isNotEmpty) {
       final fId = currentRoutine.fieldParents.first;

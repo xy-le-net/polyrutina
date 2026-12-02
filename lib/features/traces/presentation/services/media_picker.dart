@@ -1,3 +1,5 @@
+// Selects or captures media and attaches it to TraceLayer records.
+
 import 'dart:io';
 
 import 'package:polyrutina/core/localization/providers.dart';
@@ -231,7 +233,3 @@ Future<void> _addFile(BuildContext context, int objectId, String slot) async {
     if (context.mounted) _showMediaError(context, error, stackTrace);
   }
 }
-
-// where the point was placed. Now — a custom map (geo_picker.dart),
-// where the point is confirmed visually, and a snapshot of the map
-// widget is saved along with the coordinates.

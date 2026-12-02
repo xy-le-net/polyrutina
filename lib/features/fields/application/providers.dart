@@ -1,3 +1,5 @@
+// Constructs the field repository and FieldLayer for app consumers.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:polyrutina/features/fields/application/field_repository.dart';
 import 'package:polyrutina/features/fields/application/field_layer.dart';

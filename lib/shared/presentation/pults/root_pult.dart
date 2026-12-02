@@ -1,3 +1,5 @@
+// Root tab selector built on pult_core and shared by app screens.
+
 import 'package:material_ui/material_ui.dart';
 
 class RootTabItem {

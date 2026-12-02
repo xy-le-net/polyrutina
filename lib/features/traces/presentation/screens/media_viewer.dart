@@ -1,3 +1,5 @@
+// Opens attachments selected by TraceMediaRow and managed by TraceLayer.
+
 import 'dart:async';
 import 'dart:io';
 
@@ -590,7 +592,6 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
       );
     }
 
-    // Audio playback.
     final player = _audio;
     final dur = player?.duration;
     if (player == null || dur == null) return const SizedBox.shrink();

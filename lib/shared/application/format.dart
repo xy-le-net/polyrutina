@@ -1,3 +1,5 @@
+// Shared time, duration, and size formatters used by feature UI.
+
 typedef Translate = String Function(String key);
 
 String fmtDate(int unixSec, Translate t) {

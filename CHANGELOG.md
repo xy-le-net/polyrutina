@@ -1,0 +1,39 @@
+# Changelog
+
+Notable changes are recorded here in human-readable form. The repository has
+no release tags to establish a complete published-version history, so older
+releases are not reconstructed from incomplete commit messages. `0.1.2+23` in
+`pubspec.yaml` is the current package/build version, not evidence that a
+release was published.
+
+## [Unreleased]
+
+### Added
+
+- Added filtering of the routines list to show currently running routines,
+  with their field ancestry and ordering by recent action.
+- Added left-handed layout support and expanded controls for appearance,
+  interface, and timer behavior.
+- Added a unified media timeline in Rubka and language-selection controls.
+
+### Changed
+
+- Unified routine-slot and Rubka control layouts, including expansion
+  behavior.
+- Improved routine trace indicators, calendar labels, media previews, and
+  responsive text/control alignment.
+- Clarified media sizing and cleanup controls in Rubka.
+
+### Fixed
+
+- Preserved manually edited timer state during relevant import/replay paths.
+- Removed empty text traces after their last media item is removed.
+- Corrected routine and trace duplication behavior.
+- Improved haptic feedback and input behavior for interface controls.
+
+### In progress
+
+- Android file-opening support for exported ZIP archives is being integrated.
+  The APK build has not yet completed successfully, so this change is not
+  verified for release.
+

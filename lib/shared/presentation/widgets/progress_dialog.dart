@@ -1,3 +1,5 @@
+// Progress overlay and token used by import/export operations.
+
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';

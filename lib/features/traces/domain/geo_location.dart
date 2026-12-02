@@ -1,3 +1,5 @@
+// Location values shared by GeoRepository and the geo picker.
+
 class GeoCoordinates {
   final double latitude;
   final double longitude;

@@ -1,3 +1,5 @@
+// Calculates shift durations used by OperationalLayer day rollovers.
+
 class ShiftDailyTotal {
   const ShiftDailyTotal({required this.dayStart, required this.seconds});
 
@@ -5,6 +7,7 @@ class ShiftDailyTotal {
   final int seconds;
 }
 
+/// Calculates elapsed shift time and daily totals across day boundaries.
 class ShiftAccounting {
   const ShiftAccounting._();
 

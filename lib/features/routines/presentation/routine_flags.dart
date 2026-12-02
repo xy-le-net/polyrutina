@@ -1,9 +1,12 @@
+// Maps Routine flags to localized labels consumed by routine pult controls.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
+// Keep bit, translation key, and icon entries at the same index.
 const List<int> kFlagBits = [
   JournalFlag.urgent,
   JournalFlag.emergency,

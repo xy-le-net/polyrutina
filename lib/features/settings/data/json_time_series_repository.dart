@@ -1,3 +1,5 @@
+// JSON adapter used by OperationalLayer time-series histories.
+
 import 'dart:convert';
 import 'dart:io';
 

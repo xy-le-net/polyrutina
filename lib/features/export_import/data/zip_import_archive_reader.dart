@@ -1,3 +1,5 @@
+// Implements ImportArchiveReader by exposing entries from ZIP archives.
+
 import 'package:archive/archive_io.dart';
 
 import 'package:polyrutina/features/export_import/application/import_archive_reader.dart';

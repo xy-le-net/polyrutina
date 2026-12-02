@@ -1,3 +1,5 @@
+// Draws a timer pulse using pult_core state and routine timer values.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/core/application/ticker.dart';

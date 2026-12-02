@@ -1,3 +1,5 @@
+// Displays formatted timer values for routine block controls.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/core/application/ticker.dart';

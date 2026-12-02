@@ -1,3 +1,5 @@
+// Persists OperationalLayer settings and restores them during startup.
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';

@@ -1,3 +1,5 @@
+// Projects journal events and exposes routine operations through RoutineAccess.
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -17,6 +19,7 @@ abstract class OverdueScheduler {
   void cancel(int routineId);
 }
 
+/// Maintains routine state by replaying journal events over a local snapshot.
 class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   RoutineLayer({
     required RoutineRepository repository,
@@ -726,9 +729,9 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     JournalLayer journal,
     int routineId,
     String kind,
-    int seconds,
-    {bool? timeEdited}
-  ) async {
+    int seconds, {
+    bool? timeEdited,
+  }) async {
     final r = findRoutine(routineId);
     if (r == null) return;
     final b = r.blockOf(kind);
@@ -744,10 +747,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       'at': now,
       if (timeEdited != null) 'time_edited': timeEdited,
     };
-    await journal.log(
-      type: JournalType.routine,
-      body: jsonEncode(body),
-    );
+    await journal.log(type: JournalType.routine, body: jsonEncode(body));
     _scheduleSave();
     notifyListeners();
   }

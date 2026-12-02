@@ -1,3 +1,5 @@
+// Edits checklist items through TraceLayer operations.
+
 import 'dart:math' as math;
 
 import 'package:polyrutina/core/localization/providers.dart';

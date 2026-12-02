@@ -1,3 +1,5 @@
+// Timer tick control used by pulse and routine timer widgets.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';

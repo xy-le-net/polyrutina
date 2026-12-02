@@ -1,3 +1,5 @@
+// Pult primitives consumed by root_pult, pulse, and feature pult controls.
+
 import 'dart:async';
 
 import 'package:polyrutina/shared/application/provider_read.dart';

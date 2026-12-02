@@ -1,3 +1,5 @@
+// Platform notification bridge used by routine reminders and app startup.
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -26,7 +28,8 @@ class NotificationService {
 
   static final ValueNotifier<String?> payloadNotifier = ValueNotifier(null);
 
-  // Keep ongoing-work notifications silent; v4 applies the current channel policy.
+  // Ongoing-work notifications are silent. Version the ID when Android's
+  // stored channel policy must be reset for existing installations.
   static const String _ongoingChannelId = 'polyrutina_ongoing_v4';
   static const String _ongoingChannelName = 'Ongoing Work';
   static const String _ongoingChannelDesc =
@@ -329,8 +332,6 @@ class NotificationService {
     }
     await _ensurePermission();
 
-    // Every field here is const, so the whole details tree can be
-    // const-initialised; the lint prefers that.
     const androidDetails = AndroidNotificationDetails(
       _overdueChannelId,
       _overdueChannelName,
@@ -356,11 +357,8 @@ class NotificationService {
       iOS: iosDetails,
     );
 
-    // Startup pushes use a routine-derived id so several overdue
-    // routines can coexist in the shade. The scheme matches the
-    // deferred notices below; an immediate overdue replaces any
-    // pending deferred notice for the same routine, which is correct
-    // — the lead time has already passed.
+    // Use the same routine-derived ID as scheduled notices, so an immediate
+    // overdue notice replaces that routine's pending reminder.
     try {
       await _plugin.show(
         _scheduledIdFor(routineId),
@@ -374,9 +372,8 @@ class NotificationService {
     }
   }
 
-  // Schedules a one-shot notification at `at`. Used for the lead
-  // time before the due date; fires in the background via
-  // AlarmManager. Safe to call repeatedly for the same routine: the
+  // Schedules a one-shot notice at `at`. Repeated calls replace the pending
+  // notice for this routine by reusing its notification ID.
   static Future<void> scheduleOverdueNotice({
     required int routineId,
     required DateTime at,

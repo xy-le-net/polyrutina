@@ -1,3 +1,5 @@
+// Coordinates persisted preferences, shift state, and time-series history.
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -18,6 +20,7 @@ import 'package:polyrutina/features/settings/data/theme_store.dart';
 import 'package:polyrutina/features/settings/domain/time_series.dart';
 import 'package:polyrutina/features/settings/data/json_time_series_repository.dart';
 
+/// Coordinates persisted app preferences, shift state, and time-series data.
 class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   static const int _schemaVersion = 4;
 
@@ -138,7 +141,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
   Map<String, Map<String, int>> exportCounters = {};
 
-  // side, PultScope.side) is the single scale reference.
+  // Layout dimensions are multipliers of the shared pult side.
   double kPult = 1.0;
   double kPultSmall = 0.8889;
   double kBlockGap = 0.1;

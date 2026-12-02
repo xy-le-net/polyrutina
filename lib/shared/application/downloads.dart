@@ -1,3 +1,5 @@
+// Platform file saver used by archive exports and generated reports.
+
 import 'dart:io';
 
 import 'package:flutter/services.dart';

@@ -1,3 +1,5 @@
+// Camera adapter used by MediaPicker to attach captured trace media.
+
 import 'dart:async';
 
 import 'package:polyrutina/core/localization/providers.dart';

@@ -1,3 +1,5 @@
+// Projects trace events and indexes links used by routine and field views.
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -13,6 +15,7 @@ import 'package:polyrutina/features/traces/domain/trace.dart';
 
 export 'package:polyrutina/features/traces/domain/trace.dart';
 
+/// Maintains trace state and indexes it by object, field, kind, and slot.
 class TraceLayer extends ChangeNotifier implements TraceAccess {
   TraceLayer(this._repository);
 

@@ -1,3 +1,5 @@
+// Renders TraceLayer attachments and opens them through MediaViewer.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/features/traces/application/trace_layer.dart';

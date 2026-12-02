@@ -1,3 +1,5 @@
+// Geolocation port and platform adapter used by the geo picker.
+
 import 'dart:convert';
 
 import 'package:geolocator/geolocator.dart';

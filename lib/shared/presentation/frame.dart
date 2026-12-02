@@ -1,3 +1,5 @@
+// Calculates frame colors and strokes for shared UI widgets.
+
 import 'package:material_ui/material_ui.dart';
 
 /// Frame geometry for one item: color and stroke width. The parity

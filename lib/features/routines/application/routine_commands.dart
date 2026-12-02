@@ -1,3 +1,5 @@
+// Coordinates RoutineLayer timer actions with OperationalLayer shift behavior.
+
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,10 +8,9 @@ import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 
-final routineCommandsProvider = Provider<RoutineCommands>(
-  RoutineCommands.new,
-);
+final routineCommandsProvider = Provider<RoutineCommands>(RoutineCommands.new);
 
+/// Coordinates timer actions that may also start or stop the unified shift.
 class RoutineCommands {
   final Ref _ref;
 

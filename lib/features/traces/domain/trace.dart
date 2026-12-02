@@ -1,3 +1,5 @@
+// Trace, checklist, and media metadata models used by TraceLayer and UI.
+
 class TraceKind {
   static const String text = 'text';
   static const String checklist = 'checklist';

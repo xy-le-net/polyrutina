@@ -1,3 +1,5 @@
+// Constructs routine persistence and RoutineLayer dependencies.
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:polyrutina/features/routines/application/routine_repository.dart';

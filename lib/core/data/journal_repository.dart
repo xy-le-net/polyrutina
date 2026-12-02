@@ -1,3 +1,5 @@
+// Journal storage port and Drift adapter used by JournalLayer.
+
 import 'package:drift/drift.dart';
 import 'package:polyrutina/core/data/database.dart';
 import 'package:polyrutina/core/domain/journal_entry.dart';

@@ -1,3 +1,5 @@
+// Shared clock pulse consumed by timer displays and notification updates.
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';

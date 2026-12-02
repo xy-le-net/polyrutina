@@ -1,3 +1,5 @@
+// Attaches map picks to traces using GeoRepository and TraceLayer.
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;

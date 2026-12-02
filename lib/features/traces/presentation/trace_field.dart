@@ -1,3 +1,5 @@
+// Embeds trace text, checklist, and attachment actions in routine blocks.
+
 import 'dart:math' as math;
 
 import 'package:polyrutina/core/localization/providers.dart';

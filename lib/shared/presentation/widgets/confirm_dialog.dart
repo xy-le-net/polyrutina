@@ -1,3 +1,5 @@
+// Confirmation dialog used by destructive actions across feature screens.
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';

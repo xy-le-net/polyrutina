@@ -1,3 +1,5 @@
+// Settings and operational state contract consumed across feature layers.
+
 import 'package:polyrutina/features/settings/domain/time_series.dart';
 
 abstract interface class OperationalAccess {
