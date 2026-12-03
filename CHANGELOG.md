@@ -10,6 +10,11 @@ release was published.
 
 ### Added
 
+- Added immutable `origin_key.seq` journal identities with transactional
+  per-database sequence allocation and protected Android/Windows origin
+  storage.
+- Added durable projection failure records, isolated projection recovery, and
+  Rubka controls to inspect and rebuild a failed projection.
 - Added filtering of the routines list to show currently running routines,
   with their field ancestry and ordering by recent action.
 - Added left-handed layout support and expanded controls for appearance,

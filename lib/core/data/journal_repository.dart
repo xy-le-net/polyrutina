@@ -1,17 +1,49 @@
-// Journal storage port and Drift adapter used by JournalLayer.
+// Journal storage port and Drift adapter; allocates immutable origin/sequence
+// identities atomically with local journal rows.
 
 import 'package:drift/drift.dart';
+import 'package:crypto/crypto.dart';
 import 'package:polyrutina/core/data/database.dart';
+import 'package:polyrutina/core/data/installation_identity_store.dart';
 import 'package:polyrutina/core/domain/journal_entry.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 
+class JournalProjectionFailure {
+  final int sourceJournalId;
+  final String sourceKey;
+  final String projection;
+  final String stage;
+  final String error;
+  final int failedAt;
+  final int attempts;
+
+  const JournalProjectionFailure({
+    required this.sourceJournalId,
+    required this.sourceKey,
+    required this.projection,
+    required this.stage,
+    required this.error,
+    required this.failedAt,
+    required this.attempts,
+  });
+}
+
 abstract interface class JournalRepository {
+  Future<void> initialize();
   Future<T> transaction<T>(Future<T> Function() action);
   Future<int> insert({required int type, required String body, int flags = 0});
+  Future<void> recordProjectionFailure({
+    required JournalEntry entry,
+    required String projection,
+    required Object error,
+  });
+  Future<List<JournalProjectionFailure>> unresolvedProjectionFailures();
+  Future<void> markProjectionHealthy(String projection);
   Stream<int> watchLastEntryId();
   Future<List<JournalEntry>> entriesAfter(int fromId, {int? type});
   Future<List<JournalEntry>> all();
   Future<void> clearEntries();
+  Future<void> clearAll();
   Future<int> deleteSynced();
   Future<int> countSynced();
   Future<void> markSynced(int id);
@@ -21,26 +53,280 @@ abstract interface class JournalRepository {
 }
 
 class DriftJournalRepository implements JournalRepository {
+  static const _maxSequence = 0x7fffffffffffffff;
+
   final AppDb _db;
+  final InstallationIdentityStore _identityStore;
 
-  DriftJournalRepository(this._db);
+  DriftJournalRepository(this._db, {InstallationIdentityStore? identityStore})
+    : _identityStore =
+          identityStore ?? const MethodChannelInstallationIdentityStore();
+
+  Future<void>? _initialization;
+  int? _localOriginId;
+  String? _localOriginKey;
 
   @override
-  Future<T> transaction<T>(Future<T> Function() action) =>
-      _db.transaction(action);
+  Future<void> initialize() {
+    final pending = _initialization;
+    if (pending != null) return pending;
+    final initialization = _initialize();
+    _initialization = initialization;
+    return initialization;
+  }
 
-  @override
-  Future<int> insert({required int type, required String body, int flags = 0}) {
-    return _db
-        .into(_db.journal)
-        .insert(
-          JournalCompanion.insert(
-            time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-            flags: Value(flags),
-            type: type,
-            body: body,
-          ),
+  Future<void> _initialize() async {
+    final localOrigins = await (_db.select(
+      _db.journalOrigins,
+    )..where((origin) => origin.isLocal.equals(true))).get();
+    if (localOrigins.length > 1) {
+      throw StateError('The database contains multiple local journal origins.');
+    }
+
+    final fingerprintKey = localOrigins.isEmpty
+        ? await _identityStore.replaceOriginKey()
+        : await _identityStore.getOrCreateOriginKey();
+    final fingerprint = sha256.convert(fingerprintKey.codeUnits).toString();
+
+    if (localOrigins.isEmpty) {
+      final orphanCount = await _db
+          .customSelect(
+            'SELECT COUNT(*) AS count FROM journal j '
+            'LEFT JOIN journal_origins o ON o.id = j.origin_id '
+            'WHERE o.id IS NULL',
+          )
+          .getSingle()
+          .then((row) => row.read<int>('count'));
+      if (orphanCount > 0) {
+        throw StateError(
+          'Journal entries reference a missing origin registry row.',
         );
+      }
+
+      _localOriginId = await _db
+          .into(_db.journalOrigins)
+          .insert(
+            JournalOriginsCompanion.insert(
+              isLocal: const Value(true),
+              identityFingerprint: Value(fingerprint),
+            ),
+          );
+      _localOriginKey = fingerprintKey;
+    } else {
+      final localOrigin = localOrigins.single;
+      if (localOrigin.identityFingerprint != null &&
+          localOrigin.identityFingerprint != fingerprint) {
+        throw StateError(
+          'The protected journal identity does not match this database. '
+          'Restore the database and identity together or create a new database.',
+        );
+      }
+      if (localOrigin.originKey != null &&
+          localOrigin.originKey != fingerprintKey) {
+        throw StateError(
+          'The local journal origin does not match its protected identity.',
+        );
+      }
+      if (localOrigin.identityFingerprint == null) {
+        await (_db.update(
+          _db.journalOrigins,
+        )..where((origin) => origin.id.equals(localOrigin.id))).write(
+          JournalOriginsCompanion(identityFingerprint: Value(fingerprint)),
+        );
+      }
+      _localOriginId = localOrigin.id;
+      _localOriginKey = fingerprintKey;
+    }
+
+    await _repairSequenceCounter();
+  }
+
+  Future<void> _repairSequenceCounter() async {
+    final originId = _localOriginId!;
+    await _db.transaction(() async {
+      final current = await (_db.select(
+        _db.journalOrigins,
+      )..where((origin) => origin.id.equals(originId))).getSingle();
+      final maxRow = await _db
+          .customSelect(
+            'SELECT MAX(seq) AS max_seq FROM journal WHERE origin_id = ?',
+            variables: [Variable<int>(originId)],
+          )
+          .getSingle();
+      final maxSeq = maxRow.read<int?>('max_seq') ?? 0;
+      if (maxSeq >= _maxSequence) {
+        throw StateError('The local journal sequence is exhausted.');
+      }
+      final minimumNextSeq = maxSeq + 1;
+      if (current.nextSeq < minimumNextSeq) {
+        await (_db.update(_db.journalOrigins)
+              ..where((origin) => origin.id.equals(originId)))
+            .write(JournalOriginsCompanion(nextSeq: Value(minimumNextSeq)));
+      }
+    });
+  }
+
+  @override
+  Future<T> transaction<T>(Future<T> Function() action) async {
+    await initialize();
+    return _db.transaction(action);
+  }
+
+  @override
+  Future<int> insert({
+    required int type,
+    required String body,
+    int flags = 0,
+  }) async {
+    await initialize();
+    final originId = _localOriginId!;
+    return _db.transaction(() async {
+      final allocation = await _db
+          .customSelect(
+            'UPDATE journal_origins SET next_seq = next_seq + 1 '
+            'WHERE id = ? AND next_seq < ? '
+            'RETURNING next_seq - 1 AS allocated_seq',
+            variables: [
+              Variable<int>(originId),
+              const Variable<int>(_maxSequence),
+            ],
+          )
+          .getSingleOrNull();
+      if (allocation == null) {
+        throw StateError('The local journal sequence is exhausted.');
+      }
+      final seq = allocation.read<int>('allocated_seq');
+      return _db
+          .into(_db.journal)
+          .insert(
+            JournalCompanion.insert(
+              originId: Value(originId),
+              seq: Value(seq),
+              time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+              flags: Value(flags),
+              type: type,
+              body: body,
+            ),
+          );
+    });
+  }
+
+  @override
+  Future<void> recordProjectionFailure({
+    required JournalEntry entry,
+    required String projection,
+    required Object error,
+  }) async {
+    await initialize();
+    final originId = entry.originKey == _localOriginKey
+        ? _localOriginId
+        : await (_db.select(_db.journalOrigins)
+                ..where((origin) => origin.originKey.equals(entry.originKey)))
+              .getSingleOrNull()
+              .then((origin) => origin?.id);
+    if (originId == null) {
+      throw StateError('The failed journal entry has no registered origin.');
+    }
+
+    final message = '$error';
+    final persistedMessage = message.length <= 2048
+        ? message
+        : message.substring(0, 2048);
+    final failedAt = DateTime.now().millisecondsSinceEpoch;
+    await _db.transaction(() async {
+      await _db.customInsert(
+        'INSERT INTO journal_dead_letters '
+        '(origin_id, seq, source_journal_id, projection, stage, error, '
+        'failed_at, attempts, resolved_at) '
+        "VALUES (?, ?, ?, ?, 'apply', ?, ?, 1, NULL) "
+        'ON CONFLICT(origin_id, seq, projection) DO UPDATE SET '
+        'source_journal_id = excluded.source_journal_id, '
+        'stage = excluded.stage, error = excluded.error, '
+        'failed_at = excluded.failed_at, '
+        'attempts = journal_dead_letters.attempts + 1, resolved_at = NULL',
+        variables: [
+          Variable<int>(originId),
+          Variable<int>(entry.seq),
+          Variable<int>(entry.id),
+          Variable<String>(projection),
+          Variable<String>(persistedMessage),
+          Variable<int>(failedAt),
+        ],
+        updates: {_db.journalDeadLetters},
+      );
+      await _db.customInsert(
+        'INSERT INTO journal_projection_health '
+        '(projection, is_degraded, failed_journal_id, updated_at) '
+        'VALUES (?, 1, ?, ?) '
+        'ON CONFLICT(projection) DO UPDATE SET '
+        'is_degraded = 1, failed_journal_id = excluded.failed_journal_id, '
+        'updated_at = excluded.updated_at',
+        variables: [
+          Variable<String>(projection),
+          Variable<int>(entry.id),
+          Variable<int>(failedAt),
+        ],
+        updates: {_db.journalProjectionHealth},
+      );
+    });
+  }
+
+  @override
+  Future<void> markProjectionHealthy(String projection) async {
+    await initialize();
+    final resolvedAt = DateTime.now().millisecondsSinceEpoch;
+    await _db.transaction(() async {
+      await _db.customUpdate(
+        'UPDATE journal_dead_letters SET resolved_at = ? '
+        'WHERE projection = ? AND resolved_at IS NULL',
+        variables: [Variable<int>(resolvedAt), Variable<String>(projection)],
+        updates: {_db.journalDeadLetters},
+      );
+      await _db.customInsert(
+        'INSERT INTO journal_projection_health '
+        '(projection, is_degraded, failed_journal_id, updated_at) '
+        'VALUES (?, 0, NULL, ?) '
+        'ON CONFLICT(projection) DO UPDATE SET '
+        'is_degraded = 0, failed_journal_id = NULL, updated_at = excluded.updated_at',
+        variables: [Variable<String>(projection), Variable<int>(resolvedAt)],
+        updates: {_db.journalProjectionHealth},
+      );
+    });
+  }
+
+  @override
+  Future<List<JournalProjectionFailure>> unresolvedProjectionFailures() async {
+    await initialize();
+    final rows = await _db
+        .customSelect(
+          'SELECT d.source_journal_id, d.origin_id, d.seq, d.projection, '
+          'd.stage, d.error, d.failed_at, d.attempts, '
+          'o.origin_key, o.is_local '
+          'FROM journal_dead_letters d '
+          'JOIN journal_origins o ON o.id = d.origin_id '
+          'WHERE d.resolved_at IS NULL '
+          'ORDER BY d.source_journal_id, d.id',
+        )
+        .get();
+    return rows.map((row) {
+      final isLocal = row.read<bool>('is_local');
+      final originKey = isLocal
+          ? _localOriginKey
+          : row.read<String?>('origin_key');
+      if (originKey == null) {
+        throw StateError('A dead-letter source has no origin key.');
+      }
+      final seq = row.read<int>('seq');
+      return JournalProjectionFailure(
+        sourceJournalId: row.read<int>('source_journal_id'),
+        sourceKey: '$originKey.${seq.toString().padLeft(20, '0')}',
+        projection: row.read<String>('projection'),
+        stage: row.read<String>('stage'),
+        error: row.read<String>('error'),
+        failedAt: row.read<int>('failed_at'),
+        attempts: row.read<int>('attempts'),
+      );
+    }).toList();
   }
 
   @override
@@ -54,43 +340,88 @@ class DriftJournalRepository implements JournalRepository {
 
   @override
   Future<List<JournalEntry>> entriesAfter(int fromId, {int? type}) async {
-    final rows =
-        await (_db.select(_db.journal)
-              ..where((table) {
-                if (type == null) return table.id.isBiggerThanValue(fromId);
-                return table.id.isBiggerThanValue(fromId) &
-                    table.type.equals(type);
-              })
-              ..orderBy([(table) => OrderingTerm.asc(table.id)]))
-            .get();
+    await initialize();
+    final condition = type == null
+        ? _db.journal.id.isBiggerThanValue(fromId)
+        : _db.journal.id.isBiggerThanValue(fromId) &
+              _db.journal.type.equals(type);
+    final query = _db.select(_db.journal).join([
+      innerJoin(
+        _db.journalOrigins,
+        _db.journalOrigins.id.equalsExp(_db.journal.originId),
+      ),
+    ])..where(condition);
+    query.orderBy([OrderingTerm.asc(_db.journal.id)]);
+    final rows = await query.get();
     return rows.map(_toEntry).toList();
   }
 
   @override
   Future<List<JournalEntry>> all() async {
-    final rows = await (_db.select(
-      _db.journal,
-    )..orderBy([(table) => OrderingTerm.asc(table.id)])).get();
+    await initialize();
+    final rows = await (_db.select(_db.journal).join([
+      innerJoin(
+        _db.journalOrigins,
+        _db.journalOrigins.id.equalsExp(_db.journal.originId),
+      ),
+    ])..orderBy([OrderingTerm.asc(_db.journal.id)])).get();
     return rows.map(_toEntry).toList();
   }
 
-  JournalEntry _toEntry(JournalData row) => JournalEntry(
-    id: row.id,
-    time: row.time,
-    flags: row.flags,
-    type: row.type,
-    body: row.body,
-  );
+  JournalEntry _toEntry(TypedResult row) {
+    final entry = row.readTable(_db.journal);
+    final origin = row.readTable(_db.journalOrigins);
+    final originKey = origin.isLocal ? _localOriginKey : origin.originKey;
+    if (originKey == null) {
+      throw StateError('A journal origin is missing its external key.');
+    }
+    return JournalEntry(
+      id: entry.id,
+      originKey: originKey,
+      seq: entry.seq,
+      time: entry.time,
+      flags: entry.flags,
+      type: entry.type,
+      body: entry.body,
+    );
+  }
 
   @override
   Future<void> clearEntries() async {
+    final unresolved = await _db
+        .customSelect(
+          'SELECT COUNT(*) AS count FROM journal_dead_letters '
+          'WHERE resolved_at IS NULL',
+        )
+        .getSingle()
+        .then((row) => row.read<int>('count'));
+    if (unresolved > 0) {
+      throw StateError(
+        'Cannot compact the journal while projection failures are unresolved.',
+      );
+    }
     await _db.delete(_db.journal).go();
+  }
+
+  @override
+  Future<void> clearAll() async {
+    await initialize();
+    await _db.transaction(() async {
+      await _db.delete(_db.journal).go();
+      await _db.delete(_db.journalDeadLetters).go();
+      await _db.delete(_db.journalProjectionHealth).go();
+    });
   }
 
   @override
   Future<int> deleteSynced() {
     return _db.customUpdate(
-      'DELETE FROM journal WHERE (flags & ?1) != 0',
+      'DELETE FROM journal '
+      'WHERE (flags & ?1) != 0 '
+      'AND NOT EXISTS ('
+      'SELECT 1 FROM journal_dead_letters d '
+      'WHERE d.origin_id = journal.origin_id '
+      'AND d.seq = journal.seq AND d.resolved_at IS NULL)',
       variables: [const Variable<int>(JournalFlag.synced)],
       updates: {_db.journal},
     );

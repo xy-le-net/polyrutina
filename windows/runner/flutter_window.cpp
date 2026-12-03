@@ -1,8 +1,86 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <stdexcept>
+#include <string>
+
+#include <flutter/standard_method_codec.h>
+#include <wincred.h>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+constexpr wchar_t kOriginCredentialTarget[] =
+    L"polyrutina/journal_origin/v1";
+
+std::string NewOriginKey() {
+  GUID guid{};
+  const HRESULT status = CoCreateGuid(&guid);
+  if (FAILED(status)) {
+    throw std::runtime_error("Could not generate a journal origin UUID.");
+  }
+
+  wchar_t buffer[39]{};
+  if (StringFromGUID2(guid, buffer, ARRAYSIZE(buffer)) == 0) {
+    throw std::runtime_error("Could not format a journal origin UUID.");
+  }
+  std::string value;
+  value.reserve(36);
+  for (int index = 1; index < 37; index++) {
+    value.push_back(static_cast<char>(buffer[index]));
+  }
+  return value;
+}
+
+std::optional<std::string> ReadOriginKey() {
+  PCREDENTIALW credential = nullptr;
+  if (!CredReadW(kOriginCredentialTarget, CRED_TYPE_GENERIC, 0,
+                 &credential)) {
+    if (GetLastError() == ERROR_NOT_FOUND) {
+      return std::nullopt;
+    }
+    throw std::runtime_error("Could not read the Windows identity credential.");
+  }
+
+  const std::string value(
+      reinterpret_cast<const char*>(credential->CredentialBlob),
+      credential->CredentialBlobSize);
+  CredFree(credential);
+  return value;
+}
+
+void WriteOriginKey(const std::string& value) {
+  CREDENTIALW credential{};
+  credential.Type = CRED_TYPE_GENERIC;
+  credential.TargetName = const_cast<LPWSTR>(kOriginCredentialTarget);
+  credential.Persist = CRED_PERSIST_LOCAL_MACHINE;
+  credential.UserName = const_cast<LPWSTR>(L"polyrutina");
+  credential.CredentialBlobSize = static_cast<DWORD>(value.size());
+  credential.CredentialBlob =
+      reinterpret_cast<LPBYTE>(const_cast<char*>(value.data()));
+  if (!CredWriteW(&credential, 0)) {
+    throw std::runtime_error("Could not write the Windows identity credential.");
+  }
+}
+
+std::string GetOrCreateOriginKey() {
+  const auto existing = ReadOriginKey();
+  if (existing.has_value()) {
+    return *existing;
+  }
+  const std::string value = NewOriginKey();
+  WriteOriginKey(value);
+  return value;
+}
+
+std::string ReplaceOriginKey() {
+  const std::string value = NewOriginKey();
+  WriteOriginKey(value);
+  return value;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -25,6 +103,25 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  identity_channel_ = std::make_unique<flutter::MethodChannel<>>(
+      flutter_controller_->engine()->messenger(),
+      "polyrutina/installation_identity",
+      &flutter::StandardMethodCodec::GetInstance());
+  identity_channel_->SetMethodCallHandler(
+      [](const flutter::MethodCall<>& call,
+         std::unique_ptr<flutter::MethodResult<>> result) {
+        try {
+          if (call.method_name() == "getOrCreateOriginKey") {
+            result->Success(flutter::EncodableValue(GetOrCreateOriginKey()));
+          } else if (call.method_name() == "replaceOriginKey") {
+            result->Success(flutter::EncodableValue(ReplaceOriginKey()));
+          } else {
+            result->NotImplemented();
+          }
+        } catch (const std::exception& error) {
+          result->Error("identity_store_failed", error.what());
+        }
+      });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -40,6 +137,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  identity_channel_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

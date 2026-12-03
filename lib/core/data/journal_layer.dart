@@ -40,11 +40,16 @@ class JournalLayer extends ChangeNotifier {
 
   final Map<String, _LayerReg> _layers = {};
   final Map<String, int> _savedIds = {};
+  final Map<String, JournalProjectionFailure> _projectionFailures = {};
+  final Set<String> _blockedLayers = {};
+  final Set<String> _retryingLayers = {};
 
   File? _stateFile;
   Timer? _saveTimer;
+  Object? lastPumpError;
 
   bool _stateDirty = false;
+  bool _healthLoaded = false;
   bool _pumping = false;
   bool _pumpRequested = false;
   int _txDepth = 0;
@@ -52,18 +57,23 @@ class JournalLayer extends ChangeNotifier {
   StreamSubscription<int>? _sub;
 
   Future<void> init() async {
+    await repository.initialize();
+    await _loadProjectionFailures();
     final dir = await getApplicationDocumentsDirectory();
     _stateFile = File(p.join(dir.path, 'journal_layer.json'));
     await _loadState();
   }
 
+  Set<String> get degradedProjections =>
+      Set.unmodifiable(_projectionFailures.keys);
+
+  List<JournalProjectionFailure> get projectionFailures =>
+      List.unmodifiable(_projectionFailures.values);
+
   void start() {
     _sub ??= repository.watchLastEntryId().listen((lastId) {
-      if (_layers.isEmpty) return;
-      final minLast = _layers.values
-          .map((layer) => layer.lastId)
-          .reduce((a, b) => a < b ? a : b);
-      if (lastId > minLast) pump();
+      final minLast = _minimumHealthyCursor;
+      if (minLast != null && lastId > minLast) _runBackgroundPump();
     });
   }
 
@@ -82,13 +92,15 @@ class JournalLayer extends ChangeNotifier {
     ProgressFn? onProgress,
     int? initialLastId,
   }) {
-    _layers[name] = _LayerReg(
+    final layer = _LayerReg(
       types: types,
       apply: apply,
       reset: reset,
       onProgress: onProgress,
       lastId: initialLastId ?? _savedIds[name] ?? 0,
     );
+    _layers[name] = layer;
+    _applyFailureBarrier(name, layer);
   }
 
   // Drops the persisted mark for one layer and zeroes its in-memory
@@ -125,21 +137,56 @@ class JournalLayer extends ChangeNotifier {
     if (_layers.isEmpty) return;
     _pumping = true;
     try {
+      await _loadProjectionFailures();
       do {
         _pumpRequested = false;
         while (true) {
-          final minLast = _layers.values
-              .map((l) => l.lastId)
-              .reduce((a, b) => a < b ? a : b);
+          final minLast = _minimumHealthyCursor;
+          if (minLast == null) break;
           final entries = await entriesAfter(minLast);
           if (entries.isEmpty) break;
           for (final e in entries) {
-            for (final l in _layers.values) {
+            for (final entry in _layers.entries) {
+              final name = entry.key;
+              final l = entry.value;
+              if (_blockedLayers.contains(name)) continue;
               if (e.id <= l.lastId) continue;
+              final failure = _projectionFailures[name];
+              if (!_retryingLayers.contains(name) &&
+                  failure != null &&
+                  e.id >= failure.sourceJournalId) {
+                _blockedLayers.add(name);
+                continue;
+              }
               if (l.types.contains(e.type)) {
                 try {
                   l.apply(e);
-                } catch (_) {}
+                } catch (error) {
+                  try {
+                    await repository.recordProjectionFailure(
+                      entry: e,
+                      projection: name,
+                      error: error,
+                    );
+                  } catch (_) {
+                    await _restoreProjectionBefore(name, l, e.id);
+                    rethrow;
+                  }
+                  final failure = JournalProjectionFailure(
+                    sourceJournalId: e.id,
+                    sourceKey: e.key,
+                    projection: name,
+                    stage: 'apply',
+                    error: '$error',
+                    failedAt: DateTime.now().millisecondsSinceEpoch,
+                    attempts: 1,
+                  );
+                  _projectionFailures[name] = failure;
+                  _blockedLayers.add(name);
+                  _retryingLayers.remove(name);
+                  await _restoreProjectionBefore(name, l, e.id);
+                  continue;
+                }
               }
               l.lastId = e.id;
               l.onProgress?.call(e.id);
@@ -147,7 +194,12 @@ class JournalLayer extends ChangeNotifier {
             }
           }
         }
+        await _completeSuccessfulRetries();
       } while (_pumpRequested);
+      lastPumpError = null;
+    } catch (error) {
+      lastPumpError = error;
+      rethrow;
     } finally {
       _pumping = false;
     }
@@ -156,6 +208,8 @@ class JournalLayer extends ChangeNotifier {
   }
 
   Future<void> reread() async {
+    _blockedLayers.clear();
+    _retryingLayers.clear();
     for (final l in _layers.values) {
       l.reset?.call();
       l.lastId = 0;
@@ -184,7 +238,10 @@ class JournalLayer extends ChangeNotifier {
   Future<List<JournalEntry>> all() => repository.all();
 
   Future<void> clearAll() async {
-    await repository.clearEntries();
+    await repository.clearAll();
+    _projectionFailures.clear();
+    _blockedLayers.clear();
+    _retryingLayers.clear();
     for (final l in _layers.values) {
       l.reset?.call();
       l.lastId = 0;
@@ -213,6 +270,126 @@ class JournalLayer extends ChangeNotifier {
   Future<int> lastEntryId() => repository.lastEntryId();
 
   Future<void> reclaimSpace() => repository.reclaimSpace();
+
+  Future<void> retryProjection(String name) async {
+    final layer = _layers[name];
+    if (layer == null) {
+      throw ArgumentError.value(name, 'name', 'Unknown journal projection');
+    }
+    if (!_projectionFailures.containsKey(name)) return;
+    if (layer.reset == null) {
+      throw StateError('Projection "$name" does not support rebuilding.');
+    }
+    layer.reset!();
+    layer.lastId = 0;
+    layer.onProgress?.call(0);
+    _blockedLayers.remove(name);
+    _retryingLayers.add(name);
+    _stateDirty = true;
+    await pump();
+  }
+
+  int? get _minimumHealthyCursor {
+    final cursors = [
+      for (final entry in _layers.entries)
+        if (!_blockedLayers.contains(entry.key)) entry.value.lastId,
+    ];
+    if (cursors.isEmpty) return null;
+    return cursors.reduce((a, b) => a < b ? a : b);
+  }
+
+  Future<void> _loadProjectionFailures() async {
+    if (_healthLoaded) return;
+    final failures = await repository.unresolvedProjectionFailures();
+    for (final failure in failures) {
+      _projectionFailures.putIfAbsent(failure.projection, () => failure);
+    }
+    for (final entry in _layers.entries) {
+      _applyFailureBarrier(entry.key, entry.value);
+    }
+    _healthLoaded = true;
+  }
+
+  void _applyFailureBarrier(String name, _LayerReg layer) {
+    final failure = _projectionFailures[name];
+    if (failure == null) return;
+    if (layer.lastId >= failure.sourceJournalId) {
+      if (layer.reset == null) {
+        _blockedLayers.add(name);
+        return;
+      }
+      layer.reset!();
+      layer.lastId = 0;
+      layer.onProgress?.call(0);
+      _stateDirty = true;
+    }
+  }
+
+  Future<void> _restoreProjectionBefore(
+    String name,
+    _LayerReg layer,
+    int failedJournalId,
+  ) async {
+    if (layer.reset == null) return;
+    layer.reset!();
+    layer.lastId = 0;
+    layer.onProgress?.call(0);
+    final entries = await entriesAfter(0);
+    for (final entry in entries) {
+      if (entry.id >= failedJournalId) break;
+      if (layer.types.contains(entry.type)) {
+        try {
+          layer.apply(entry);
+        } catch (error) {
+          await repository.recordProjectionFailure(
+            entry: entry,
+            projection: name,
+            error: error,
+          );
+          _projectionFailures[name] = JournalProjectionFailure(
+            sourceJournalId: entry.id,
+            sourceKey: entry.key,
+            projection: name,
+            stage: 'rebuild',
+            error: '$error',
+            failedAt: DateTime.now().millisecondsSinceEpoch,
+            attempts: 1,
+          );
+          _blockedLayers.add(name);
+          _retryingLayers.remove(name);
+          return;
+        }
+      }
+      layer.lastId = entry.id;
+      layer.onProgress?.call(entry.id);
+    }
+    _stateDirty = true;
+  }
+
+  Future<void> _completeSuccessfulRetries() async {
+    if (_retryingLayers.isEmpty) return;
+    final latestId = await repository.lastEntryId();
+    final completed = [
+      for (final name in _retryingLayers)
+        if (!_blockedLayers.contains(name) && _layers[name]!.lastId >= latestId)
+          name,
+    ];
+    for (final name in completed) {
+      await repository.markProjectionHealthy(name);
+      _projectionFailures.remove(name);
+      _retryingLayers.remove(name);
+    }
+  }
+
+  void _runBackgroundPump() {
+    unawaited(
+      pump().catchError((Object error, StackTrace stackTrace) {
+        debugPrint('Journal projection processing failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+        notifyListeners();
+      }),
+    );
+  }
 
   void _scheduleSave() {
     _saveTimer?.cancel();

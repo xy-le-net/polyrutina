@@ -246,185 +246,184 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   void _applyEntry(JournalEntry e) {
-    try {
-      final data = jsonDecode(e.body) as Map<String, dynamic>;
-      final action = data['action'] as String?;
-      switch (action) {
-        case 'reset':
-          routines = [];
-          currentRoutineId = null;
-          lastActiveBlockKind = null;
-          _sourceKeyIndex.clear();
-          _nodeRoutinesIndex.clear();
-          _routineIndex.clear();
-          _runningRoutineIds.clear();
-          break;
-        case 'snapshot':
-          final raw = data['routine'];
-          if (raw is Map<String, dynamic>) {
-            try {
-              final r = Routine.fromJson(raw);
-              final idx = routines.indexWhere((x) => x.id == r.id);
-              if (idx >= 0) {
-                final old = routines[idx];
-                _indexRemove(old);
-                routines[idx] = r;
-                _indexAdd(r);
-              } else {
-                routines.add(r);
-                _indexAdd(r);
-              }
-            } catch (_) {}
+    final data = jsonDecode(e.body) as Map<String, dynamic>;
+    final action = data['action'] as String?;
+    switch (action) {
+      case 'reset':
+        routines = [];
+        currentRoutineId = null;
+        lastActiveBlockKind = null;
+        _sourceKeyIndex.clear();
+        _nodeRoutinesIndex.clear();
+        _routineIndex.clear();
+        _runningRoutineIds.clear();
+        break;
+      case 'snapshot':
+        final raw = data['routine'];
+        if (raw is! Map<String, dynamic>) {
+          throw const FormatException('Routine snapshot is not an object.');
+        }
+        final r = Routine.fromJson(raw);
+        final idx = routines.indexWhere((x) => x.id == r.id);
+        if (idx >= 0) {
+          final old = routines[idx];
+          _indexRemove(old);
+          routines[idx] = r;
+          _indexAdd(r);
+        } else {
+          routines.add(r);
+          _indexAdd(r);
+        }
+        break;
+      case 'create':
+        final bodyId = (data['routine'] as num?)?.toInt();
+        final id = bodyId ?? e.id;
+        final sourceKey = data['source_key'] as String? ?? '';
+        final createdAt = (data['created_at'] as num?)?.toInt();
+        final fieldParents =
+            (data['field_parents'] as List?)
+                ?.map((x) => (x as num).toInt())
+                .toList() ??
+            [];
+        if (findRoutine(id) == null) {
+          final r = Routine.create(
+            id,
+            at: e.time,
+            sourceKey: sourceKey,
+            createdAt: createdAt,
+            fieldParents: fieldParents,
+          );
+          routines.add(r);
+          _indexAdd(r);
+        }
+        break;
+      case 'rename':
+        final id = (data['routine'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null) {
+          r.name = data['name'] as String? ?? '';
+        }
+        break;
+      case 'delete':
+        final id = (data['routine'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null) _indexRemove(r);
+        routines.removeWhere((r) => r.id == id);
+        if (currentRoutineId == id) currentRoutineId = null;
+        break;
+      case 'flags':
+        final id = (data['routine'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null) {
+          r.flags = (data['value'] as num?)?.toInt() ?? r.flags;
+        }
+        break;
+      case 'complete':
+        final id = (data['routine'] as num).toInt();
+        final v = data['value'] as bool? ?? true;
+        final r = findRoutine(id);
+        if (r != null) {
+          if (v) {
+            r.completeAt(e.time);
+          } else {
+            r.reopenAt();
           }
-          break;
-        case 'create':
-          final bodyId = (data['routine'] as num?)?.toInt();
-          final id = bodyId ?? e.id;
-          final sourceKey = data['source_key'] as String? ?? '';
-          final createdAt = (data['created_at'] as num?)?.toInt();
-          final fieldParents =
-              (data['field_parents'] as List?)
-                  ?.map((x) => (x as num).toInt())
-                  .toList() ??
-              [];
-          if (findRoutine(id) == null) {
-            final r = Routine.create(
-              id,
-              at: e.time,
-              sourceKey: sourceKey,
-              createdAt: createdAt,
-              fieldParents: fieldParents,
-            );
-            routines.add(r);
-            _indexAdd(r);
-          }
-          break;
-        case 'rename':
-          final id = (data['routine'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null) {
-            r.name = data['name'] as String? ?? '';
-          }
-          break;
-        case 'delete':
-          final id = (data['routine'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null) _indexRemove(r);
-          routines.removeWhere((r) => r.id == id);
-          if (currentRoutineId == id) currentRoutineId = null;
-          break;
-        case 'flags':
-          final id = (data['routine'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null) {
-            r.flags = (data['value'] as num?)?.toInt() ?? r.flags;
-          }
-          break;
-        case 'complete':
-          final id = (data['routine'] as num).toInt();
-          final v = data['value'] as bool? ?? true;
-          final r = findRoutine(id);
-          if (r != null) {
-            if (v) {
-              r.completeAt(e.time);
-            } else {
-              r.reopenAt();
-            }
-            if (v) _runningRoutineIds.remove(id);
-          }
-          break;
-        case 'set_schedule':
-          final id = (data['routine'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null) {
-            final at = (data['at'] as num?)?.toInt();
-            r.scheduledAt = at;
-            if (at == null) {
-              r.noticeBeforeSec = 0;
-              r.noticeSet = false;
-            }
-          }
-          break;
-        case 'set_notice':
-          final id = (data['routine'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null) {
-            r.noticeBeforeSec = (data['seconds'] as num?)?.toInt() ?? 0;
-            r.noticeSet = true;
-          }
-          break;
-        case 'clear_notice':
-          final id = (data['routine'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null) {
+          if (v) _runningRoutineIds.remove(id);
+        }
+        break;
+      case 'set_schedule':
+        final id = (data['routine'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null) {
+          final at = (data['at'] as num?)?.toInt();
+          r.scheduledAt = at;
+          if (at == null) {
             r.noticeBeforeSec = 0;
             r.noticeSet = false;
           }
-          break;
-        case 'attach_field':
-          final id = (data['routine'] as num).toInt();
-          final nodeId = (data['node'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null && !r.fieldParents.contains(nodeId)) {
-            r.fieldParents.add(nodeId);
-            _nodeRoutinesIndex.putIfAbsent(nodeId, () => {}).add(id);
+        }
+        break;
+      case 'set_notice':
+        final id = (data['routine'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null) {
+          r.noticeBeforeSec = (data['seconds'] as num?)?.toInt() ?? 0;
+          r.noticeSet = true;
+        }
+        break;
+      case 'clear_notice':
+        final id = (data['routine'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null) {
+          r.noticeBeforeSec = 0;
+          r.noticeSet = false;
+        }
+        break;
+      case 'attach_field':
+        final id = (data['routine'] as num).toInt();
+        final nodeId = (data['node'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null && !r.fieldParents.contains(nodeId)) {
+          r.fieldParents.add(nodeId);
+          _nodeRoutinesIndex.putIfAbsent(nodeId, () => {}).add(id);
+        }
+        break;
+      case 'detach_field':
+        final id = (data['routine'] as num).toInt();
+        final nodeId = (data['node'] as num).toInt();
+        final r = findRoutine(id);
+        if (r != null) {
+          r.fieldParents.remove(nodeId);
+          final set = _nodeRoutinesIndex[nodeId];
+          if (set != null) {
+            set.remove(id);
+            if (set.isEmpty) _nodeRoutinesIndex.remove(nodeId);
           }
-          break;
-        case 'detach_field':
-          final id = (data['routine'] as num).toInt();
-          final nodeId = (data['node'] as num).toInt();
-          final r = findRoutine(id);
-          if (r != null) {
-            r.fieldParents.remove(nodeId);
-            final set = _nodeRoutinesIndex[nodeId];
-            if (set != null) {
-              set.remove(id);
-              if (set.isEmpty) _nodeRoutinesIndex.remove(nodeId);
-            }
+        }
+        break;
+      case 'start_block':
+        final id = (data['routine'] as num).toInt();
+        final kind = data['block'] as String?;
+        final at = (data['at'] as num?)?.toInt() ?? e.time;
+        final r = findRoutine(id);
+        if (r != null && kind != null) {
+          if (r.startBlockAt(kind, at)) {
+            currentRoutineId = id;
+            lastActiveBlockKind = kind;
+            _runningRoutineIds.add(id);
           }
-          break;
-        case 'start_block':
-          final id = (data['routine'] as num).toInt();
-          final kind = data['block'] as String?;
-          final at = (data['at'] as num?)?.toInt() ?? e.time;
-          final r = findRoutine(id);
-          if (r != null && kind != null) {
-            if (r.startBlockAt(kind, at)) {
-              currentRoutineId = id;
-              lastActiveBlockKind = kind;
-              _runningRoutineIds.add(id);
-            }
+        }
+        break;
+      case 'pause_block':
+        final id = (data['routine'] as num).toInt();
+        final kind = data['block'] as String?;
+        final at = (data['at'] as num?)?.toInt() ?? e.time;
+        final r = findRoutine(id);
+        if (r != null && kind != null) {
+          if (r.pauseBlockAt(kind, at) && r.runningBlock == null) {
+            _runningRoutineIds.remove(id);
+            if (currentRoutineId == id) currentRoutineId = null;
           }
-          break;
-        case 'pause_block':
-          final id = (data['routine'] as num).toInt();
-          final kind = data['block'] as String?;
-          final at = (data['at'] as num?)?.toInt() ?? e.time;
-          final r = findRoutine(id);
-          if (r != null && kind != null) {
-            if (r.pauseBlockAt(kind, at) && r.runningBlock == null) {
-              _runningRoutineIds.remove(id);
-              if (currentRoutineId == id) currentRoutineId = null;
-            }
+        }
+        break;
+      case 'set_block_time':
+        final id = (data['routine'] as num).toInt();
+        final kind = data['block'] as String?;
+        final secs = (data['seconds'] as num?)?.toInt();
+        final at = (data['at'] as num?)?.toInt() ?? e.time;
+        final timeEdited = data['time_edited'] as bool?;
+        final r = findRoutine(id);
+        if (r != null && kind != null && secs != null) {
+          final block = r.blockOf(kind);
+          if (block != null) {
+            block.setEditedTime(secs, at: at);
+            if (timeEdited != null) block.timeEdited = timeEdited;
           }
-          break;
-        case 'set_block_time':
-          final id = (data['routine'] as num).toInt();
-          final kind = data['block'] as String?;
-          final secs = (data['seconds'] as num?)?.toInt();
-          final at = (data['at'] as num?)?.toInt() ?? e.time;
-          final timeEdited = data['time_edited'] as bool?;
-          final r = findRoutine(id);
-          if (r != null && kind != null && secs != null) {
-            final block = r.blockOf(kind);
-            if (block != null) {
-              block.setEditedTime(secs, at: at);
-              if (timeEdited != null) block.timeEdited = timeEdited;
-            }
-          }
-          break;
-      }
-    } catch (_) {}
+        }
+        break;
+      default:
+        throw FormatException('Unknown routine journal action: $action');
+    }
   }
 
   void _resetMemory() {

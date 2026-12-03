@@ -729,10 +729,31 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     if (!_sizeLoaded) _refreshSize();
   }
 
+  Future<void> _retryProjection(String name) async {
+    final i18n = ref.read(i18nProvider)!;
+    try {
+      await ref.read(journalLayerProvider).retryProjection(name);
+      if (mounted) {
+        await showNotice(
+          context,
+          title: '${i18n.t('bort.dlo.recovered')}: $name',
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        await showNotice(
+          context,
+          title: '${i18n.t('bort.dlo.retry_failed')}: $error',
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
     ref.watch(i18nProvider);
+    final failures = ref.watch(journalLayerProvider).projectionFailures;
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.read(i18nProvider)!;
     final fg = bort.fg;
@@ -754,6 +775,51 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
         value: _fmtSize(_journalBytes, i18n.t),
         fg: fg,
       ),
+      if (failures.isNotEmpty) ...[
+        _valueRow(
+          helpKey: 'bort.dlo',
+          label: i18n.t('bort.dlo'),
+          value: failures.length.toString(),
+          fg: fgsignal,
+        ),
+        for (final failure in failures) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(failure.projection, style: TextStyle(color: fgsignal)),
+                SelectableText(
+                  '${i18n.t('bort.dlo.source')}: ${failure.sourceKey}',
+                  style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+                ),
+                Text(
+                  '${i18n.t('bort.dlo.error')}: ${failure.error}',
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: fgsignal),
+                ),
+              ],
+            ),
+          ),
+          _pultRow(
+            helpKey: 'bort.dlo.retry',
+            label: i18n.t('bort.dlo.retry'),
+            fg: fgsignal,
+            pult: Pult(
+              spec: PultSpec(
+                id: 'retry-${failure.projection}',
+                icon: Icons.replay,
+                onTap: () => _retryProjection(failure.projection),
+              ),
+              fg: fgsignal,
+              bg: bg,
+              signal: fgsignal,
+              overrideSize: side,
+            ),
+          ),
+        ],
+      ],
       _pultRow(
         helpKey: 'bort.reload',
         label: i18n.t('bort.reload'),

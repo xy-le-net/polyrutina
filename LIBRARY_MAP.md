@@ -44,15 +44,16 @@ that reads other features' application state.
 | [`lib/core/data/atomic_json.dart`](lib/core/data/atomic_json.dart) | Writes JSON through an atomic replacement so snapshots are not left half-written. |
 | [`lib/core/data/database.dart`](lib/core/data/database.dart) | Drift schema and database setup for the SQLite journal. |
 | [`lib/core/data/database.g.dart`](lib/core/data/database.g.dart) | Generated Drift database code; regenerate from `database.dart`, do not edit by hand. |
+| [`lib/core/data/installation_identity_store.dart`](lib/core/data/installation_identity_store.dart) | Platform channel port for protected journal-origin UUID storage on Android and Windows. |
 | [`lib/core/data/journal_layer.dart`](lib/core/data/journal_layer.dart) | Appends journal entries, dispatches them to registered projections, and coordinates cursors and transaction-time pumping. |
-| [`lib/core/data/journal_repository.dart`](lib/core/data/journal_repository.dart) | Journal persistence interface and Drift-backed implementation. |
+| [`lib/core/data/journal_repository.dart`](lib/core/data/journal_repository.dart) | Journal persistence interface and Drift adapter; initializes origin identity and allocates sequence values atomically with inserts. |
 | [`lib/core/data/json_io.dart`](lib/core/data/json_io.dart) | Shared JSON file read/write helpers used by local persistence. |
 
 ### `core/domain/`
 
 | File | Purpose |
 | --- | --- |
-| [`lib/core/domain/journal_entry.dart`](lib/core/domain/journal_entry.dart) | Typed in-memory representation of a journal row. |
+| [`lib/core/domain/journal_entry.dart`](lib/core/domain/journal_entry.dart) | Typed in-memory representation of a journal row and its `origin_key.seq` identity. |
 | [`lib/core/domain/journal_types.dart`](lib/core/domain/journal_types.dart) | Stable journal event type identifiers and entry flags. |
 
 ### `core/localization/`

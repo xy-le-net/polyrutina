@@ -114,53 +114,51 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   }
 
   void _applyEntry(JournalEntry e) {
-    try {
-      final data = jsonDecode(e.body) as Map<String, dynamic>;
-      final isCorrection = (e.flags & JournalFlag.correction) != 0;
-      final target = (data['target'] as num?)?.toInt();
-      final id = target ?? e.id;
+    final data = jsonDecode(e.body) as Map<String, dynamic>;
+    final isCorrection = (e.flags & JournalFlag.correction) != 0;
+    final target = (data['target'] as num?)?.toInt();
+    final id = target ?? e.id;
 
-      if (isCorrection) {
-        final existing = traces[id];
-        if (existing == null) return;
-        existing.kind = data['kind'] as String? ?? existing.kind;
-        existing.slot = data['slot'] as String? ?? existing.slot;
-        existing.text = data['text'] as String? ?? existing.text;
-        if (data['items'] is List) {
-          existing.items = (data['items'] as List)
-              .map((x) => TraceItem.fromJson(x as Map<String, dynamic>))
-              .toList();
-        }
-        if (data['files'] is List) {
-          existing.files = (data['files'] as List)
-              .map((x) => TraceFile.fromJson(x as Map<String, dynamic>))
-              .toList();
-        }
-        if (data['parents'] is List) {
-          existing.parents = (data['parents'] as List)
-              .map((x) => (x as num).toInt())
-              .toList();
-        }
-        if (data['children'] is List) {
-          existing.children = (data['children'] as List)
-              .map((x) => (x as num).toInt())
-              .toList();
-        }
-        if (data['field_parents'] is List) {
-          existing.fieldParents = (data['field_parents'] as List)
-              .map((x) => (x as num).toInt())
-              .toList();
-        }
-        existing.deleted = data['deleted'] as bool? ?? existing.deleted;
-        _rebuildIndices();
-        return;
+    if (isCorrection) {
+      final existing = traces[id];
+      if (existing == null) return;
+      existing.kind = data['kind'] as String? ?? existing.kind;
+      existing.slot = data['slot'] as String? ?? existing.slot;
+      existing.text = data['text'] as String? ?? existing.text;
+      if (data['items'] is List) {
+        existing.items = (data['items'] as List)
+            .map((x) => TraceItem.fromJson(x as Map<String, dynamic>))
+            .toList();
       }
+      if (data['files'] is List) {
+        existing.files = (data['files'] as List)
+            .map((x) => TraceFile.fromJson(x as Map<String, dynamic>))
+            .toList();
+      }
+      if (data['parents'] is List) {
+        existing.parents = (data['parents'] as List)
+            .map((x) => (x as num).toInt())
+            .toList();
+      }
+      if (data['children'] is List) {
+        existing.children = (data['children'] as List)
+            .map((x) => (x as num).toInt())
+            .toList();
+      }
+      if (data['field_parents'] is List) {
+        existing.fieldParents = (data['field_parents'] as List)
+            .map((x) => (x as num).toInt())
+            .toList();
+      }
+      existing.deleted = data['deleted'] as bool? ?? existing.deleted;
+      _rebuildIndices();
+      return;
+    }
 
-      if (traces.containsKey(e.id)) return;
-      final t = Trace.fromJson(e.id, data);
-      traces[e.id] = t;
-      _updateIndexForTrace(t);
-    } catch (_) {}
+    if (traces.containsKey(e.id)) return;
+    final t = Trace.fromJson(e.id, data);
+    traces[e.id] = t;
+    _updateIndexForTrace(t);
   }
 
   void _resetMemory() {

@@ -90,91 +90,91 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
   }
 
   void _applyEntry(JournalEntry e) {
-    try {
-      final data = jsonDecode(e.body) as Map<String, dynamic>;
-      final action = data['action'] as String?;
+    final data = jsonDecode(e.body) as Map<String, dynamic>;
+    final action = data['action'] as String?;
 
-      switch (action) {
-        case 'reset':
-          nodes.clear();
-          rootId = null;
-          activeFieldId = null;
-          break;
-        case 'create':
-          final bodyId = (data['id'] as num?)?.toInt();
-          final id = bodyId ?? e.id;
-          final name = data['name'] as String? ?? '';
-          final parents =
-              (data['parents'] as List?)
-                  ?.map((x) => (x as num).toInt())
-                  .toList() ??
-              [];
-          final isRoot = data['is_root'] as bool? ?? false;
+    switch (action) {
+      case 'reset':
+        nodes.clear();
+        rootId = null;
+        activeFieldId = null;
+        break;
+      case 'create':
+        final bodyId = (data['id'] as num?)?.toInt();
+        final id = bodyId ?? e.id;
+        final name = data['name'] as String? ?? '';
+        final parents =
+            (data['parents'] as List?)
+                ?.map((x) => (x as num).toInt())
+                .toList() ??
+            [];
+        final isRoot = data['is_root'] as bool? ?? false;
 
-          if (!nodes.containsKey(id)) {
-            nodes[id] = FieldNode(
-              id: id,
-              name: name,
-              parents: parents,
-              isRoot: isRoot,
-            );
-            for (final pId in parents) {
-              nodes[pId]?.children.add(id);
-            }
+        if (!nodes.containsKey(id)) {
+          nodes[id] = FieldNode(
+            id: id,
+            name: name,
+            parents: parents,
+            isRoot: isRoot,
+          );
+          for (final pId in parents) {
+            nodes[pId]?.children.add(id);
           }
-          if (isRoot && rootId == null) {
-            rootId = id;
-            activeFieldId ??= id;
+        }
+        if (isRoot && rootId == null) {
+          rootId = id;
+          activeFieldId ??= id;
+        }
+        break;
+      case 'rename':
+        final id = (data['id'] as num).toInt();
+        nodes[id]?.name = data['name'] as String? ?? '';
+        break;
+      case 'attach':
+        final childId = (data['id'] as num).toInt();
+        final parentId = (data['parent'] as num).toInt();
+        final child = nodes[childId];
+        final parent = nodes[parentId];
+        if (child != null && parent != null) {
+          if (!child.parents.contains(parentId)) child.parents.add(parentId);
+          if (!parent.children.contains(childId)) {
+            parent.children.add(childId);
           }
-          break;
-        case 'rename':
-          final id = (data['id'] as num).toInt();
-          nodes[id]?.name = data['name'] as String? ?? '';
-          break;
-        case 'attach':
-          final childId = (data['id'] as num).toInt();
-          final parentId = (data['parent'] as num).toInt();
-          final child = nodes[childId];
-          final parent = nodes[parentId];
-          if (child != null && parent != null) {
-            if (!child.parents.contains(parentId)) child.parents.add(parentId);
-            if (!parent.children.contains(childId)) {
-              parent.children.add(childId);
-            }
+        }
+        break;
+      case 'detach':
+        final childId = (data['id'] as num).toInt();
+        final parentId = (data['parent'] as num).toInt();
+        final child = nodes[childId];
+        final parent = nodes[parentId];
+        if (child != null && parent != null) {
+          child.parents.remove(parentId);
+          parent.children.remove(childId);
+        }
+        break;
+      case 'delete':
+        final id = (data['id'] as num).toInt();
+        final node = nodes.remove(id);
+        if (node != null) {
+          for (final pId in node.parents) {
+            nodes[pId]?.children.remove(id);
           }
-          break;
-        case 'detach':
-          final childId = (data['id'] as num).toInt();
-          final parentId = (data['parent'] as num).toInt();
-          final child = nodes[childId];
-          final parent = nodes[parentId];
-          if (child != null && parent != null) {
-            child.parents.remove(parentId);
-            parent.children.remove(childId);
+          for (final cId in node.children) {
+            nodes[cId]?.parents.remove(id);
           }
-          break;
-        case 'delete':
-          final id = (data['id'] as num).toInt();
-          final node = nodes.remove(id);
-          if (node != null) {
-            for (final pId in node.parents) {
-              nodes[pId]?.children.remove(id);
-            }
-            for (final cId in node.children) {
-              nodes[cId]?.parents.remove(id);
-            }
-            if (activeFieldId == id) {
-              activeFieldId = rootId;
-            }
+          if (activeFieldId == id) {
+            activeFieldId = rootId;
           }
-          break;
-      }
-      if (activeFieldId == null || !nodes.containsKey(activeFieldId)) {
-        activeFieldId = (rootId != null && nodes.containsKey(rootId))
-            ? rootId
-            : null;
-      }
-    } catch (_) {}
+        }
+        break;
+      default:
+        throw FormatException('Unknown field journal action: $action');
+    }
+    if (activeFieldId == null || !nodes.containsKey(activeFieldId)) {
+      activeFieldId = (rootId != null && nodes.containsKey(rootId))
+          ? rootId
+          : null;
+    }
     notifyListeners();
   }
 

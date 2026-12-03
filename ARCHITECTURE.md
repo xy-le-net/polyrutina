@@ -60,10 +60,24 @@ timestamps rather than persisted as a stream of per-second updates.
 
 ## Journal and persistence
 
-The SQLite `journal` table has an auto-increment ID, Unix timestamp, integer
-type, flags bitmask, and JSON body. `JournalRepository` is the storage
-interface; `DriftJournalRepository` implements it. Drift opens the database in
-a background isolate and uses SQLite WAL mode.
+The SQLite `journal` table has an auto-increment local ID, origin-registry
+reference, per-origin integer sequence, Unix timestamp, integer type, flags
+bitmask, and JSON body. The immutable event key is `origin_key.seq`, with a
+period separator and a 20-digit zero-padded sequence. Local SQLite IDs remain
+the ordering key and projection cursor. `JournalRepository` is the storage
+interface; `DriftJournalRepository` assigns sequence values and inserts rows
+in the same SQLite transaction. Drift opens the database in a background
+isolate and uses SQLite WAL mode.
+
+The local origin is owned by the database lineage. Android protects its UUID
+with an Android Keystore key and keeps the encrypted value in the no-backup
+app directory; Windows stores it as a per-user Generic Credential in Windows
+Credential Manager. The database stores a fingerprint to detect a missing or
+changed protected identity, and startup fails explicitly on mismatch rather
+than reassigning existing entries. A new empty database receives a fresh
+origin, even when Windows retains a credential from a removed database.
+Schema upgrades assign existing rows the database's local origin and use
+their SQLite IDs as sequences without changing event bodies.
 
 The journal is the source of replayable routine, field, and trace changes.
 Feature repositories also persist JSON snapshots to speed up startup:
@@ -84,6 +98,16 @@ Operational settings, shift state, drafts, and time-series history are
 persisted separately from routine/field/trace projections. These settings are
 not journal projections, though some operational actions also write journal
 entries where appropriate.
+
+## Projection failures and recovery
+
+When applying a journal entry fails, the repository records a dead letter and
+marks that projection degraded in one SQLite transaction. The original journal
+entry is left unchanged. Only the affected projection pauses; independent
+projections continue. Rubka's data panel displays the event key and failure
+reason and offers an ordered rebuild of that projection from the journal.
+Failure state is cleared only after replay reaches the latest journal entry.
+Unresolved failures prevent compaction or deletion of their source entries.
 
 ## Main domain projections
 

@@ -44,15 +44,16 @@
 | [`lib/core/data/atomic_json.dart`](lib/core/data/atomic_json.dart) | Атомарная запись JSON, предотвращающая появление частично записанных снимков. |
 | [`lib/core/data/database.dart`](lib/core/data/database.dart) | Схема Drift и настройка базы данных SQLite для журнала. |
 | [`lib/core/data/database.g.dart`](lib/core/data/database.g.dart) | Сгенерированный код Drift для базы данных; пересоздавайте из `database.dart`, не редактируйте вручную. |
+| [`lib/core/data/installation_identity_store.dart`](lib/core/data/installation_identity_store.dart) | Платформенный канал к защищённому хранению UUID origin журнала на Android и Windows. |
 | [`lib/core/data/journal_layer.dart`](lib/core/data/journal_layer.dart) | Добавляет записи журнала, передаёт их зарегистрированным проекциям, координирует курсоры и обработку в транзакциях. |
-| [`lib/core/data/journal_repository.dart`](lib/core/data/journal_repository.dart) | Интерфейс хранения журнала и реализация на Drift. |
+| [`lib/core/data/journal_repository.dart`](lib/core/data/journal_repository.dart) | Интерфейс хранения и адаптер Drift; инициализирует origin и атомарно выделяет seq при вставке. |
 | [`lib/core/data/json_io.dart`](lib/core/data/json_io.dart) | Общие помощники чтения/записи JSON-файлов для локального хранения. |
 
 ### `core/domain/`
 
 | Файл | Назначение |
 | --- | --- |
-| [`lib/core/domain/journal_entry.dart`](lib/core/domain/journal_entry.dart) | Типизированное представление записи журнала в памяти. |
+| [`lib/core/domain/journal_entry.dart`](lib/core/domain/journal_entry.dart) | Типизированное представление строки журнала и её идентичности `origin_key.seq`. |
 | [`lib/core/domain/journal_types.dart`](lib/core/domain/journal_types.dart) | Стабильные идентификаторы типов событий журнала и флаги записи. |
 
 ### `core/localization/`

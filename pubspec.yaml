@@ -18,6 +18,7 @@ dependencies:
 
   # Storage and paths.
   drift: ^2.24.0
+  crypto: ^3.0.8
   sqlite3_flutter_libs: ^0.5.42
   path: ^1.9.1
   path_provider: ^2.1.6
@@ -73,23 +74,16 @@ dev_dependencies:
 
   flutter_lints: ^4.0.0
 
-  # Linters for Riverpod
-  custom_lint: ^0.7.1
-  riverpod_lint: ^2.6.4
-
   # Drift code generation.
-  build_runner: ^2.4.13
-  drift_dev: ^2.24.0
+  analyzer: ^14.7.0
+  build_runner: ^2.17.1
+  drift_dev: ^2.35.3
 
   # App icon generator.
   flutter_launcher_icons: ^0.14.1
 
   # Native splash screen generator.
   flutter_native_splash: ^2.4.4
-
-# Разрешение конфликта версий анализатора
-dependency_overrides:
-  analyzer: ^7.0.0
 
 flutter:
   uses-material-design: true

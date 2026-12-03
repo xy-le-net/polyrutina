@@ -61,6 +61,23 @@ class MainActivity : FlutterActivity() {
                 result.error("save_failed", error.message, null)
             }
         }
+        val identityStore = InstallationIdentityStore(noBackupFilesDir)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "polyrutina/installation_identity",
+        ).setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "getOrCreateOriginKey" ->
+                        result.success(identityStore.getOrCreateOriginKey())
+                    "replaceOriginKey" ->
+                        result.success(identityStore.replaceOriginKey())
+                    else -> result.notImplemented()
+                }
+            } catch (error: Exception) {
+                result.error("identity_store_failed", error.message, null)
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {

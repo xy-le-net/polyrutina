@@ -78,3 +78,27 @@ formally approved on the date shown.
 - **Consequences:** The source key prevents duplicate imports but does not
   merge edits or resolve conflicts. Exchange is manual; server sync and
   real-time collaboration remain separate future decisions.
+
+## ADR-006: Give journal entries a database-lineage identity
+
+- **Status:** Accepted; implemented
+- **Context:** Local SQLite IDs are useful ordering and projection cursors, but
+  they can collide when histories are combined and do not identify their
+  installation of origin.
+- **Decision:** Keep SQLite IDs and add an immutable `origin_key.seq` identity.
+  Store a per-database origin in OS-protected storage, a local origin registry
+  and integer counter in SQLite, and allocate the counter with each append in
+  the same transaction. Use a period separator and format `seq` as 20 decimal
+  digits outside the database.
+- **Rationale:** A transactional counter avoids reservation gaps and prevents
+  concurrent writers from receiving the same identity. Binding origin to the
+  database lineage preserves it across upgrades while a clean database starts
+  a new origin.
+- **Consequences:** Android uses Android Keystore-protected storage and
+  Windows uses Credential Manager. A missing/mismatched protected identity
+  must stop startup explicitly. The current state ZIP does not transfer
+  journal history or local identity. Existing rows are assigned their current
+  database origin and `seq = SQLite id` during schema upgrade. `Routine.sourceKey`
+remains independent. Replay failures are stored without modifying source
+rows, pause only the affected projection, and can be resolved by rebuilding
+it from the journal in order. Rubka exposes unresolved failures and retries.

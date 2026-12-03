@@ -27,8 +27,12 @@ below are investigation items, not confirmed defects.
   Cold-start opening was confirmed on an earlier build; the release APK now
   builds successfully. Install this APK and verify both cold- and warm-start
   paths on device.
-- The agreed journal `origin_key + seq` and local DLO implementation are
-  active work. [`2DO.md`](2DO.md) is the live, step-by-step plan and acceptance
+- Journal identity (`origin_key + seq`) and durable DLO are implemented.
+  Focused validation and the project test suite excluding the deliberately
+  deferred `routine_plate_test.dart` pass. Failed projections are persisted,
+  isolated from independent projections, and can be rebuilt in journal order
+  from Rubka. Device-level identity/backup checks and performance baselines
+  remain follow-ups. [`2DO.md`](2DO.md) is the live plan and acceptance
   checklist; keep this file as the high-level status index.
 
 ## Next: verify before changing
@@ -55,13 +59,12 @@ below are investigation items, not confirmed defects.
   - Explicitly unmounting the widget tree in teardown did not remove the hang.
   - Identify the retained ticker, provider/listener, animation, or other
     test-fixture state; make the combined/file-level run finish reliably.
-- Define replay behavior for malformed or unprocessable journal entries:
-  - Cover invalid JSON, a valid JSON value with the wrong shape or field
-    types, unknown actions/types, and corrections whose target is absent.
-  - Current replay catches apply errors and advances projection cursors, so a
-    bad row can be skipped without a surfaced diagnostic.
-  - Decide which failures are recoverable; preserve journal data, report the
-    entry ID/type and reason, and verify later valid entries still replay.
+- Validate durable replay failure handling:
+  - DLO tests cover malformed JSON, unknown routine actions, persistence,
+    isolation of independent projections, ordered retry, and source retention.
+  - Add cases for valid JSON with invalid shape/field types and unknown field
+    or trace actions where supported. Corrections with missing targets remain
+    an intentional no-op and have a regression test.
 - Verify feature memory state when persistence fails:
   - Inject journal insert failures into operations that mutate first, including
     routine rename/flags/delete, field rename/link changes, and trace edits.

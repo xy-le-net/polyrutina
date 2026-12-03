@@ -3,7 +3,14 @@ import 'package:polyrutina/core/domain/journal_entry.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 
 class MemoryJournalRepository implements JournalRepository {
+  static const _originKey = '00000000-0000-4000-8000-000000000001';
+
   final List<JournalEntry> _entries = [];
+  final Map<String, JournalProjectionFailure> _failures = {};
+  int _nextSeq = 1;
+
+  @override
+  Future<void> initialize() async {}
 
   @override
   Future<T> transaction<T>(Future<T> Function() action) => action();
@@ -15,9 +22,12 @@ class MemoryJournalRepository implements JournalRepository {
     int flags = 0,
   }) async {
     final id = _entries.isEmpty ? 1 : _entries.last.id + 1;
+    final seq = _nextSeq++;
     _entries.add(
       JournalEntry(
         id: id,
+        originKey: _originKey,
+        seq: seq,
         time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
         flags: flags,
         type: type,
@@ -25,6 +35,32 @@ class MemoryJournalRepository implements JournalRepository {
       ),
     );
     return id;
+  }
+
+  @override
+  Future<void> recordProjectionFailure({
+    required JournalEntry entry,
+    required String projection,
+    required Object error,
+  }) async {
+    _failures[projection] = JournalProjectionFailure(
+      sourceJournalId: entry.id,
+      sourceKey: entry.key,
+      projection: projection,
+      stage: 'apply',
+      error: '$error',
+      failedAt: DateTime.now().millisecondsSinceEpoch,
+      attempts: 1,
+    );
+  }
+
+  @override
+  Future<List<JournalProjectionFailure>> unresolvedProjectionFailures() async =>
+      _failures.values.toList();
+
+  @override
+  Future<void> markProjectionHealthy(String projection) async {
+    _failures.remove(projection);
   }
 
   @override
@@ -49,6 +85,12 @@ class MemoryJournalRepository implements JournalRepository {
   }
 
   @override
+  Future<void> clearAll() async {
+    _entries.clear();
+    _failures.clear();
+  }
+
+  @override
   Future<int> deleteSynced() async {
     final before = _entries.length;
     _entries.removeWhere((entry) => (entry.flags & JournalFlag.synced) != 0);
@@ -66,6 +108,8 @@ class MemoryJournalRepository implements JournalRepository {
     final entry = _entries[index];
     _entries[index] = JournalEntry(
       id: entry.id,
+      originKey: entry.originKey,
+      seq: entry.seq,
       time: entry.time,
       flags: entry.flags | JournalFlag.synced,
       type: entry.type,

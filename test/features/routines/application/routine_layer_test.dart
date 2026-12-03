@@ -9,6 +9,42 @@ import 'package:polyrutina/features/routines/domain/routine.dart';
 import '../../../support/memory_journal_repository.dart';
 
 void main() {
+  Future<void> verifyFailedRoutineEntry({
+    required String invalidBody,
+    required String expectedError,
+  }) async {
+    final journalRepository = MemoryJournalRepository();
+    final journal = JournalLayer(journalRepository);
+    final layer = RoutineLayer(
+      repository: _MemoryRoutineRepository(),
+      fieldContext: () => (activeFieldId: null, rootId: null),
+      copyTraces: (journal, sourceId, targetId, slots) async {},
+    );
+    addTearDown(journal.dispose);
+    addTearDown(layer.dispose);
+
+    await layer.init(journal);
+    await journal.log(
+      type: JournalType.routine,
+      body: jsonEncode({'action': 'create', 'routine': 1}),
+    );
+    final failedId = await journal.log(
+      type: JournalType.routine,
+      body: invalidBody,
+    );
+
+    expect(layer.routines.map((routine) => routine.id), [1]);
+    expect(journal.projectionFailures.single.sourceJournalId, failedId);
+    expect(journal.projectionFailures.single.error, contains(expectedError));
+    expect((await journal.all()).last.body, invalidBody);
+
+    await journal.log(
+      type: JournalType.routine,
+      body: jsonEncode({'action': 'create', 'routine': 2}),
+    );
+    expect(layer.routines.map((routine) => routine.id), [1]);
+  }
+
   test(
     'replays journal entries newer than the routine cache checkpoint',
     () async {
@@ -48,6 +84,22 @@ void main() {
       expect(layer.findRoutine(1)?.name, 'Updated');
       expect(repository.lastJournalId, 2);
     },
+  );
+
+  test(
+    'dead-letters malformed routine JSON without changing the source',
+    () => verifyFailedRoutineEntry(
+      invalidBody: '{invalid',
+      expectedError: 'FormatException',
+    ),
+  );
+
+  test(
+    'dead-letters unknown routine actions without changing the source',
+    () => verifyFailedRoutineEntry(
+      invalidBody: jsonEncode({'action': 'future_action', 'routine': 1}),
+      expectedError: 'Unknown routine',
+    ),
   );
 
   test('uses injected field context and trace-copy contract', () async {

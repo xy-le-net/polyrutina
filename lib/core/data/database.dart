@@ -1,4 +1,5 @@
-// Defines the SQLite journal schema; Drift generates database.g.dart from it.
+// Defines the SQLite journal and origin registry schema; Drift generates
+// database.g.dart from it and JournalRepository allocates event identities.
 
 import 'dart:io';
 
@@ -19,6 +20,12 @@ class Journal extends Table {
   // SQLite-generated entry ID, also used by object links.
   IntColumn get id => integer().autoIncrement()();
 
+  // Compact reference to the origin registry; never used as event identity.
+  IntColumn get originId => integer().withDefault(const Constant(1))();
+
+  // Monotonic sequence within an origin.
+  IntColumn get seq => integer().withDefault(const Constant(0))();
+
   // Unix timestamp in seconds.
   IntColumn get time => integer()();
 
@@ -32,7 +39,61 @@ class Journal extends Table {
   TextColumn get body => text()();
 }
 
-@DriftDatabase(tables: [Journal])
+class JournalOrigins extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  TextColumn get originKey => text().nullable()();
+
+  BoolColumn get isLocal => boolean().withDefault(const Constant(false))();
+
+  TextColumn get identityFingerprint => text().nullable()();
+
+  IntColumn get nextSeq => integer().withDefault(const Constant(1))();
+}
+
+class JournalDeadLetters extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  IntColumn get originId => integer()();
+
+  IntColumn get seq => integer()();
+
+  IntColumn get sourceJournalId => integer()();
+
+  TextColumn get projection => text()();
+
+  TextColumn get stage => text()();
+
+  TextColumn get error => text()();
+
+  IntColumn get failedAt => integer()();
+
+  IntColumn get attempts => integer().withDefault(const Constant(1))();
+
+  IntColumn get resolvedAt => integer().nullable()();
+}
+
+class JournalProjectionHealth extends Table {
+  TextColumn get projection => text()();
+
+  BoolColumn get isDegraded => boolean().withDefault(const Constant(false))();
+
+  IntColumn get failedJournalId => integer().nullable()();
+
+  IntColumn get updatedAt => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {projection};
+}
+
+@DriftDatabase(
+  tables: [
+    Journal,
+    JournalOrigins,
+    JournalDeadLetters,
+    JournalProjectionHealth,
+  ],
+)
 class AppDb extends _$AppDb {
   AppDb() : super(_openConnection());
 
@@ -41,22 +102,74 @@ class AppDb extends _$AppDb {
 
   // Increment when the database schema changes.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
       await _createTypeIndex();
+      await _createIdentityIndexes();
+      await _createDeadLetterIndexes();
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) await _createTypeIndex();
+      if (from < 3) {
+        await m.createTable(journalOrigins);
+        await m.addColumn(journal, journal.originId);
+        await m.addColumn(journal, journal.seq);
+        await customStatement(
+          'INSERT OR IGNORE INTO journal_origins '
+          '(id, origin_key, is_local, identity_fingerprint, next_seq) '
+          'VALUES (1, NULL, 1, NULL, 1)',
+        );
+        await customStatement('UPDATE journal SET origin_id = 1, seq = id');
+        await customStatement(
+          'UPDATE journal_origins '
+          'SET next_seq = MAX(next_seq, COALESCE('
+          '(SELECT MAX(seq) + 1 FROM journal WHERE origin_id = 1), 1)) '
+          'WHERE id = 1',
+        );
+        await _createIdentityIndexes();
+      }
+      if (from < 4) {
+        await m.createTable(journalDeadLetters);
+        await m.createTable(journalProjectionHealth);
+        await _createDeadLetterIndexes();
+      }
     },
   );
 
   Future<void> _createTypeIndex() => customStatement(
     'CREATE INDEX IF NOT EXISTS journal_type_id_idx ON journal (type, id)',
   );
+
+  Future<void> _createIdentityIndexes() async {
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS journal_origin_key_idx '
+      'ON journal_origins (origin_key) WHERE origin_key IS NOT NULL',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS journal_one_local_origin_idx '
+      'ON journal_origins (is_local) WHERE is_local = 1',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS journal_origin_seq_idx '
+      'ON journal (origin_id, seq)',
+    );
+  }
+
+  Future<void> _createDeadLetterIndexes() async {
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS journal_dead_letter_source_idx '
+      'ON journal_dead_letters '
+      '(origin_id, seq, projection)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS journal_dead_letter_unresolved_idx '
+      'ON journal_dead_letters (projection, resolved_at, source_journal_id)',
+    );
+  }
 }
 
 // Open the database lazily in the application documents directory.

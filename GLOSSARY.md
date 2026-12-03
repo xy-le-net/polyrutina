@@ -12,6 +12,10 @@
 | **Шифт / shift** | Operational work-time accounting, separate from the elapsed time of individual routine blocks. |
 | **Флаг / flag** | A bit in a journal entry or routine state that marks circumstances such as urgency, importance, complexity, or emergency. |
 | **Журнал / journal** | The local SQLite stream of typed, timestamped JSON entries. It is the replay source for routine, field, and trace projections. |
+| **Мёртвое письмо / dead letter (DLO)** | A durable diagnostic for a journal entry that failed in one projection; it preserves the source entry and marks the projection degraded until an ordered rebuild succeeds. |
+| **Ключ origin / origin key** | An opaque installation UUID protected by the platform and owned by one database lineage; distinct from a routine source key. |
+| **Последовательность / sequence (`seq`)** | A monotonically increasing integer within one origin. Its external representation is 20 decimal digits; with the origin key it forms the immutable event key. |
+| **Ключ события / event key** | The immutable journal identity `origin_key.seq`, separate from the local SQLite row ID. |
 | **Проекция / projection** | In-memory feature state built by applying the journal entries registered to that feature. |
 | **Снимок / snapshot** | A JSON cache of a projection and its last processed journal ID; it accelerates startup but can be rebuilt from the journal. |
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
@@ -50,6 +54,8 @@
 - A trace's metadata is journal/snapshot data; media bytes are separate files.
 - A routine source key identifies an imported origin; it is not a revision or
   conflict-resolution key.
+- A journal origin key identifies a database lineage; it is not a routine
+  source key or a mutable device/user display name.
 - The role/competency/server collaboration ideas in product notes are not
   implemented merely because they are described there.
 
