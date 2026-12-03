@@ -34,6 +34,10 @@ import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/app_layout.dart';
 import 'package:polyrutina/features/traces/presentation/screens/media_viewer.dart';
 import 'package:polyrutina/features/export_import/application/journal_compactor.dart';
+import 'package:polyrutina/features/export_import/presentation/dlo_report.dart'
+    show buildDloCopy;
+import 'package:polyrutina/features/export_import/presentation/import_conflict_dialog.dart'
+    show ImportConflictChoice, ImportConflictDialog;
 import 'package:polyrutina/features/export_import/presentation/incoming_archive_handler.dart';
 import 'package:polyrutina/features/export_import/presentation/report.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
@@ -77,11 +81,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     final routines = ref.read(routineLayerProvider);
     final entries = <_MediaListEntry>[];
     final seenPaths = <String>{};
-
     try {
       for (final trace in traces) {
         if (trace.deleted) continue;
-
         Routine? routine;
         for (final parentId in trace.parents) {
           routine = routines.findRoutine(parentId);
@@ -92,7 +94,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
             : routine.name.isEmpty
             ? i18n.t('routine.no_name')
             : routine.name;
-
         for (var index = 0; index < trace.files.length; index++) {
           final file = trace.files[index];
           if (file.path.isEmpty || !seenPaths.add(file.path)) continue;
@@ -125,7 +126,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       if (mounted) await showNotice(context, title: error.message);
       return;
     }
-
     entries.sort((a, b) {
       final dateCompare = b.date.compareTo(a.date);
       if (dateCompare != 0) return dateCompare;
@@ -134,7 +134,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       return a.fileIndex.compareTo(b.fileIndex);
     });
     if (!mounted) return;
-
     await showDialog<void>(
       context: context,
       barrierColor: Colors.transparent,
@@ -175,7 +174,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                               .toDouble();
                           final rows = <Widget>[];
                           DateTime? currentDay;
-
                           for (final entry in entries) {
                             final date = DateTime.fromMillisecondsSinceEpoch(
                               entry.date * 1000,
@@ -226,7 +224,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                                 ),
                               );
                             }
-
                             final mediaIcon = switch (entry.file.kind) {
                               MediaKind.audio => Icons.mic_none,
                               MediaKind.video => Icons.videocam_outlined,
@@ -348,7 +345,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                               ),
                             );
                           }
-
                           return ListView(children: rows);
                         },
                       ),
@@ -373,7 +369,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   Future<void> _refreshSize() async {
     try {
       final dir = await getApplicationDocumentsDirectory();
-
       var j = 0;
       for (final name in const [
         'polyrutina.sqlite',
@@ -391,7 +386,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           j += await f.length();
         }
       }
-
       var m = 0;
       final mediaDir = Directory(p.join(dir.path, 'media'));
       if (await mediaDir.exists()) {
@@ -399,7 +393,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           if (e is File) m += await e.length();
         }
       }
-
       var x = 0;
       final exportsDir = Directory(p.join(dir.path, 'exports'));
       if (await exportsDir.exists()) {
@@ -407,7 +400,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           if (e is File) x += await e.length();
         }
       }
-
       final conflicts = await ref
           .read(journalLayerProvider)
           .repository
@@ -484,6 +476,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           ProgressDialog(token: token, title: i18n.t('bort.compress')),
     );
     CompactResult? result;
+    Object? error;
     try {
       result = await JournalCompactor.compact(
         journal: journal,
@@ -495,14 +488,21 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           if (!token.cancelled) token.report(v);
         },
       );
-    } catch (_) {}
+    } catch (e) {
+      error = e;
+    }
     if (mounted) {
       Navigator.of(context, rootNavigator: true).pop();
       setState(() => _compacting = false);
     }
     await _refreshSize();
-    if (mounted) setState(() {});
-    if (result == null || !mounted) return;
+    if (!mounted) return;
+    setState(() {});
+    if (error != null) {
+      await showNotice(context, title: '${i18n.t('bort.compress')}: $error');
+      return;
+    }
+    if (result == null) return;
     if (result.unchanged) {
       await showNotice(context, title: i18n.t('compact.optimal'));
     } else {
@@ -545,7 +545,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   Future<void> _exportDlo() async {
     final journal = ref.read(journalLayerProvider);
     try {
-      await ReportBuilder.buildDloCopy(journal);
+      await buildDloCopy(journal);
     } catch (error) {
       if (mounted) await showNotice(context, title: '$error');
     }
@@ -596,23 +596,23 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     final journal = ref.read(journalLayerProvider);
     while (mounted) {
       final conflicts = await journal.repository.unresolvedImportConflicts();
+      if (!mounted) return;
       if (conflicts.isEmpty) {
         await showNotice(context, title: i18n.t('import.empty'));
         break;
       }
       final conflict = conflicts.first;
-      final choice = await showDialog<_ImportConflictChoice>(
+      final choice = await showDialog<ImportConflictChoice>(
         context: context,
-        builder: (dialogContext) => _ImportConflictDialog(
-          conflict: conflict,
-          i18n: i18n,
-        ),
+        builder: (dialogContext) =>
+            ImportConflictDialog(conflict: conflict, i18n: i18n),
       );
       if (choice == null || !mounted) break;
       String? mergedBody;
       if (choice.resolution == 'merge') {
         mergedBody = await _mergeConflictFields(conflict, i18n);
         if (mergedBody == null) continue;
+        if (!mounted) return;
       }
       try {
         await journal.resolveImportConflict(
@@ -625,10 +625,12 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
         break;
       }
       if (choice.resolution == 'dead_letter') {
-        await showNotice(
-          context,
-          title: '${i18n.t('bort.dlo')}: ${conflict.existing.key}',
-        );
+        if (mounted) {
+          await showNotice(
+            context,
+            title: '${i18n.t('bort.dlo')}: ${conflict.existing.key}',
+          );
+        }
         break;
       }
     }
@@ -642,15 +644,16 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   ) async {
     final oldValue = jsonDecode(conflict.existing.body);
     final newValue = jsonDecode(conflict.incoming.body);
-    if (oldValue is! Map<String, dynamic> || newValue is! Map<String, dynamic>) {
-      await showNotice(
-        context,
-        title: i18n.t('import.merge_unavailable'),
-      );
+    if (oldValue is! Map<String, dynamic> ||
+        newValue is! Map<String, dynamic>) {
+      if (mounted) {
+        await showNotice(context, title: i18n.t('import.merge_unavailable'));
+      }
       return null;
     }
     final keys = {...oldValue.keys, ...newValue.keys}.toList()..sort();
     final choices = <String, bool>{};
+    if (!mounted) return null;
     return showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -752,7 +755,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   Future<void> _import() async {
     final i18n = ref.read(i18nProvider)!;
     FocusManager.instance.primaryFocus?.unfocus();
-
     final picked = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['zip'],
@@ -763,7 +765,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       await showNotice(context, title: i18n.t('import.cancelled'));
       return;
     }
-
     final paths = picked.files
         .map((file) => file.path)
         .whereType<String>()
@@ -772,7 +773,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       await showNotice(context, title: i18n.t('import.empty'));
       return;
     }
-
     await _runImport(paths);
   }
 
@@ -801,8 +801,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       cancelLabel: i18n.t('common.cancel'),
     );
     if (!ok || !mounted) return;
-
-    // Retain the navigator while localization reloads rebuild the tree.
     final nav = Navigator.of(context, rootNavigator: true);
     final token = ProgressToken();
     showDialog<void>(
@@ -811,8 +809,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       barrierColor: Colors.transparent,
       builder: (_) => ProgressDialog(token: token, title: i18n.t('bort.reset')),
     );
-
-    // Report each stage and always close the progress dialog.
     var succeeded = false;
     try {
       token.report(0.05);
@@ -857,12 +853,10 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       }
       return;
     }
-
     final used = traceLayer.attachedMediaNames(
       parentIds: routineLayer.routines.map((r) => r.id).toSet(),
       fieldIds: fieldLayer.nodes.keys.toSet(),
     );
-
     final files = <File>[];
     final directories = <Directory>[];
     try {
@@ -881,7 +875,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       }
       return;
     }
-
     var removed = 0;
     var freed = 0;
     var failed = 0;
@@ -913,7 +906,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     await _refreshSize();
     if (!mounted) return;
     setState(() {});
-
     if (removed == 0 && failed == 0) {
       await showNotice(context, title: i18n.t('bort.shake_none'));
     } else {
@@ -990,14 +982,16 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               PultSpec(
                 id: 'dlo-projection',
                 icon: Icons.broken_image_outlined,
-                label: '${i18n.t('bort.dlo.damaged')} '
+                label:
+                    '${i18n.t('bort.dlo.damaged')} '
                     '(${ref.read(journalLayerProvider).projectionFailures.length})',
                 onTap: _showProjectionFailures,
               ),
               PultSpec(
                 id: 'dlo-conflicts',
                 icon: Icons.compare_arrows,
-                label: '${i18n.t('import.conflicts_prefix')} '
+                label:
+                    '${i18n.t('import.conflicts_prefix')} '
                     '($_importConflictCount)',
                 onTap: _reviewImportConflicts,
               ),
@@ -1267,10 +1261,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
             else
               LinkText(
                 text: value,
-                fontSize: BortMetrics.of(
-                  context,
-                  compact: true,
-                ).numberFontSize,
+                fontSize: BortMetrics.of(context, compact: true).numberFontSize,
                 fontFamily: 'monospace',
                 onTap: onTap,
               ),

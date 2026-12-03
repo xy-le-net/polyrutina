@@ -1,6 +1,6 @@
 # Project status
 
-Status reviewed: 2026-12-02. This list combines the current code, recent work
+Status reviewed: 2026-12-03. This list combines the current code, recent work
 notes in `_polyx/`, and the active unverified platform work. Proposed risks
 below are investigation items, not confirmed defects.
 
@@ -15,6 +15,25 @@ below are investigation items, not confirmed defects.
   regardless of node creation order.
 - Trace replay from an empty cache and corrections with missing targets have
   focused regression coverage.
+- Immutable `origin_key.seq` journal identities with transactional
+  per-database sequence allocation and protected Android/Windows origin
+  storage.
+- Durable projection failure records, isolated projection recovery, and Rubka
+  controls to inspect and rebuild a failed projection.
+- DLO and import-conflict JSON export (`DloArchive`, `buildDloCopy`).
+- Import-conflict review dialog (`ImportConflictDialog`,
+  `ImportConflictChoice`), wired into Rubka's data panel.
+- `resolveImportConflict` writes `resolved_at = NULL` for `dead_letter`
+  resolutions and a concrete timestamp otherwise; the `Variable<int?>`
+  analyzer error that blocked release builds is gone.
+- `buildDloCopy`, `ImportConflictChoice`, `ImportConflictDialog` analyzer
+  errors that blocked release builds are resolved; `rubka_data.dart` imports
+  them with explicit `show` clauses.
+- `use_build_context_synchronously` warnings in the conflict review and merge
+  dialogs are removed by guarding post-`await` context use with `mounted`.
+- `RubkaData._compress` surfaces compaction errors instead of reporting the
+  journal as already optimal.
+- Deterministic test journal generator (`tool/generate_test_journal.dart`).
 - Recent interface work: left-handed layout, routine expansion controls,
   active-routine filtering, Rubka/media presentation, and haptic/input
   refinements.
@@ -27,62 +46,47 @@ below are investigation items, not confirmed defects.
   Cold-start opening was confirmed on an earlier build; the release APK now
   builds successfully. Install this APK and verify both cold- and warm-start
   paths on device.
-- Journal identity (`origin_key + seq`) and durable DLO are implemented.
-  Focused validation and the project test suite excluding the deliberately
-  deferred `routine_plate_test.dart` pass. Failed projections are persisted,
-  isolated from independent projections, and can be rebuilt in journal order
-  from Rubka. Device-level identity/backup checks and performance baselines
-  remain follow-ups. [`2DO.md`](2DO.md) is the live plan and acceptance
-  checklist; keep this file as the high-level status index.
+- Serializing `reclaimSpace` against an active `JournalLayer` pump and a
+  concurrent transaction. `DriftJournalRepository.reclaimSpace` runs
+  `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly;
+  `JournalLayer.reclaimSpace` delegates without a maintenance lock. A
+  `_maintenance` flag or an operation queue in `JournalLayer` is planned.
 
 ## Next: verify before changing
 
-- Define conflict handling for repeated archive imports:
-  - Chosen direction for the first version: three-way merge against a common
-    base. Automatically combine non-overlapping changes and require a user
-    choice for conflicting changes; never silently overwrite an unresolved
-    conflict.
-  - A matching routine source key is currently treated as a duplicate and
-    skipped regardless of whether the archive contains newer edits; the key
-    identifies origin, not a revision.
-  - A logically similar routine with a different source key is imported as a
-    separate routine. Field nodes are reused by matching name/root status,
-    while imported parent links are added. Conflicting monthly series are
-    overwritten by the imported month rather than summed.
-  - Design revision ancestry/common-base metadata and stable identities for
-    routines, traces, checklist items, field links, and deletions. Define merge
-    rules for routine properties, blocks, traces/media, fields, and monthly
-    series; design a review flow and cover repeated entries within one archive.
-- Investigate the reproducible `routine_plate_test.dart` suite stall:
-  - The trace-strip test passes alone, but hangs in `pumpWidget` after the
-    preceding test switches a routine from stopped to running.
-  - Explicitly unmounting the widget tree in teardown did not remove the hang.
-  - Identify the retained ticker, provider/listener, animation, or other
-    test-fixture state; make the combined/file-level run finish reliably.
-- Validate durable replay failure handling:
-  - DLO tests cover malformed JSON, unknown routine actions, persistence,
-    isolation of independent projections, ordered retry, and source retention.
-  - Add cases for valid JSON with invalid shape/field types and unknown field
-    or trace actions where supported. Corrections with missing targets remain
-    an intentional no-op and have a regression test.
 - Verify feature memory state when persistence fails:
-  - Inject journal insert failures into operations that mutate first, including
-    routine rename/flags/delete, field rename/link changes, and trace edits.
+  - Inject journal insert failures into operations that mutate first,
+    including routine rename/flags/delete, field rename/link changes, and
+    trace edits.
   - After each failure, compare the live model, indexes, cache, and journal.
   - Choose and test one consistent rule: persist before publishing the change,
     or restore the previous in-memory state on failure. Grouped operations
     must also remain atomic.
-- Verify serialization of journal maintenance and replay:
-  - `reclaimSpace` currently delegates directly to the repository; test it
-    against an active `JournalLayer` pump and a concurrent append/transaction.
+- Verify journal maintenance against replay:
   - Ensure checkpoint/VACUUM never runs inside a write transaction and that
     compaction cannot lose or omit an entry arriving during the rebuild.
   - Surface maintenance failures rather than silently reporting success.
+- Rolling back `journal_media_mappings` on a failed journal-copy import: the
+  current rollback deletes saved media files but leaves the mapping rows.
+  Add a `deleteMediaPathMapping` (or `clearMappingsForOrigin`) and use it in
+  `_rollback` of `ArchiveImportService._importJournalCopy`.
+- Duplicate `position` values in a `journal.ndjson` archive are not rejected
+  by `JournalArchiveFormat.decode`; add a `positions` set check.
+- Baseline-name collisions in `_importZip` (data.json path) let two media
+  files with the same basename in different archive subfolders collide;
+  switch `needed` and `extracted` to the archive-relative path.
+- `OperationalLayer.applySeriesMonth` is called inside
+  `ArchiveImportService._importZip`'s transaction but saves the series
+  outside it; on rollback the series remain changed. Defer `saveNow` until
+  after the journal transaction, or roll back the series on failure.
 - Establish performance baselines before optimizing:
   - Measure cold replay, cache/index rebuild, routine-list rebuild, and
     compaction using repeatable small, typical, and large journals.
   - Record entry/object counts and elapsed time; identify a project-specific
     acceptable startup and interaction budget before setting thresholds.
+  - `tool/generate_test_journal.dart` already produces deterministic small,
+    typical, and large journals by varying its counts; wire its output into
+    the baseline runs.
 
 ## Accessibility plan
 
@@ -119,14 +123,18 @@ below are investigation items, not confirmed defects.
 
 ## Validation note
 
-- `flutter analyze` passed after the journal replay/compaction changes.
+- `flutter analyze` passes after the DLO, conflict-dialog, and test-generator
+  additions.
 - Focused compaction, trace replay, field replay, and journal rollback tests
   passed.
 - The `routine_plate_test.dart` trace-strip test passes alone in about four
   seconds. The whole file and a run pairing it with the preceding timer-state
-  test stall during `pumpWidget`; the cause is not yet known.
+  test stall during `pumpWidget`; the cause is not yet known and the file is
+  intentionally deferred.
 - A full `flutter test` run also stalled in that suite after more than three
   minutes without progress and was stopped.
 - The Android release APK now builds successfully with the app-root archive
   handler. Device verification of cold- and warm-start opening remains.
-
+- `tool/generate_test_journal.dart` produces deterministic journals for small,
+  typical, and large configurations; partial archive parts are written to
+  `<output>/exports/`.

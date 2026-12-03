@@ -15,6 +15,18 @@ release was published.
   storage.
 - Added durable projection failure records, isolated projection recovery, and
   Rubka controls to inspect and rebuild a failed projection.
+- Added `DloArchive` (`lib/features/export_import/application/dlo_archive.dart`)
+  and `buildDloCopy`
+  (`lib/features/export_import/presentation/dlo_report.dart`) so unresolved
+  projection failures and import conflicts can be exported as one JSON
+  document from Rubka.
+- Added `ImportConflictDialog` and `ImportConflictChoice`
+  (`lib/features/export_import/presentation/import_conflict_dialog.dart`),
+  completing the import-conflict review flow that was referenced but missing.
+- Added `tool/generate_test_journal.dart`, a deterministic generator of test
+  journals with configurable fields, routines in every state, traces of every
+  kind, media stubs, injected failures, dead letters, and import conflicts,
+  plus partial archive exports and a `report.md` summary.
 - Added filtering of the routines list to show currently running routines,
   with their field ancestry and ordering by recent action.
 - Added left-handed layout support and expanded controls for appearance,
@@ -30,9 +42,20 @@ release was published.
 - Improved routine trace indicators, calendar labels, media previews, and
   responsive text/control alignment.
 - Clarified media sizing and cleanup controls in Rubka.
+- Compression (`RubkaData._compress`) now surfaces the compaction error
+  instead of silently reporting the journal as already optimal.
 
 ### Fixed
 
+- Fixed the blocking analyzer errors that prevented release builds:
+  `Variable<int?>` in `journal_repository.dart` was replaced with a two-branch
+  SQL update that writes `resolved_at = NULL` for `dead_letter` resolutions and
+  a concrete timestamp otherwise; `buildDloCopy`, `ImportConflictChoice`, and
+  `ImportConflictDialog` are now defined; the ambiguous `buildDloCopy` import
+  in `rubka_data.dart` is resolved with explicit `show` clauses.
+- Removed `use_build_context_synchronously` warnings in the import-conflict
+  review and merge dialogs by guarding every post-`await` context use with
+  `mounted`.
 - Preserved manually edited timer state during relevant import/replay paths.
 - Removed empty text traces after their last media item is removed.
 - Corrected routine and trace duplication behavior.
@@ -54,4 +77,14 @@ release was published.
 - Android file-opening support for exported ZIP archives is being integrated.
   Incoming archives are now handled outside the collapsible Rubka data panel,
   and the release APK builds; cold- and warm-start device verification remains.
-
+- Serializing `reclaimSpace` against an active `JournalLayer` pump and a
+  concurrent transaction. The current repository `reclaimSpace` runs
+  `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; the
+  coordination flag is planned.
+- Persisting feature memory atomically with the journal: rename, flags,
+  delete, field link changes, and trace edits mutate the in-memory model
+  before `journal.log` succeeds, and a failed insert leaves the model ahead
+  of the journal. A consistent rule (persist before publish, or roll back on
+  failure) is being chosen.
+- Rolling back `journal_media_mappings` on a failed journal-copy import; the
+  current rollback deletes saved media files but leaves the mapping rows.

@@ -2,9 +2,10 @@
 
 Status: DLO/seq implementation is complete. Focused tests and the project
 suite excluding the deliberately deferred `routine_plate_test.dart` pass.
-Performance baselines and device-level identity/backup checks remain follow-up
-validation. This file tracks the active work; the project-wide status index
-remains [`TODO.md`](TODO.md).
+DLO and import-conflict export is wired through Rubka. Performance baselines
+and device-level identity/backup checks remain follow-up validation. This file
+tracks the active work; the project-wide status index remains
+[`TODO.md`](TODO.md).
 
 ## Agreed contracts
 
@@ -51,7 +52,7 @@ remains [`TODO.md`](TODO.md).
 - Test repeated startup, concurrent writes, rollback, schema upgrade, clean
   database identity rotation, mismatch handling, and key formatting.
 
-Current status: schema v4, local origin registry, protected Android/Windows
+Current status: schema v6, local origin registry, protected Android/Windows
 stores, and transactional sequence allocation are implemented. Allocation,
 rollback, migration, identity mismatch, restart, and platform release-build
 checks have passed.
@@ -92,6 +93,14 @@ ordered replay through the latest entry.
   contract, preserve source event keys, and allocate new local keys only for
   new local events. Never export local secrets or allocator state.
 - Verify compaction does not reuse sequence values and retains DLO state.
+- DLO and import-conflict export is wired: `DloArchive` and `buildDloCopy`
+  produce one JSON document from Rubka; `ImportConflictDialog` completes the
+  conflict review flow.
+- Remaining: serialize `JournalLayer.reclaimSpace` against an active pump and
+  a concurrent transaction; ensure `JournalCompactor.compact` surfaces a
+  clear error instead of returning to `_compress` with `result == null` when
+  `clearEntries` throws on unresolved DLO. `_compress` now surfaces the error
+  through `showNotice`, but the guard inside `compact` is still a follow-up.
 
 ### 5. Reliability and performance validation
 
@@ -101,6 +110,9 @@ ordered replay through the latest entry.
   database behavior, state import/export, and recovery after replay faults.
 - Device-level identity persistence/backup exclusion and measured
   small/typical/large journal performance remain validation follow-ups.
+- `tool/generate_test_journal.dart` provides deterministic small, typical, and
+  large journals (vary `fieldRoots`, `fieldBranches`, `routines`,
+  `journalEntries`); wire its output into the baseline runs.
 - Investigate the deferred `routine_plate_test.dart` stall as a separate
   follow-up; it was intentionally excluded from this task's test run.
 
@@ -117,6 +129,9 @@ ordered replay through the latest entry.
   verified success.
 - Rubka shows unresolved projection failures and provides an explicit rebuild
   action.
+- DLO and import conflicts are exportable as one JSON document; the conflict
+  review dialog offers `keep_existing`, `choose_new`, `merge`, and
+  `dead_letter`, and `dead_letter` keeps the conflict visible.
 - State ZIP import/export is described accurately and never transfers local
   installation identity.
 - Focused tests, `flutter analyze`, and all test files except the deliberately

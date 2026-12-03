@@ -1,6 +1,6 @@
 # `lib/` source map
 
-Inventory reviewed: 2026-12-02. This guide describes the purpose of the
+Inventory reviewed: 2026-12-03. This guide describes the purpose of the
 current files under `lib/`; it is a navigation aid, not a substitute for
 reading implementation and tests. When adding, removing, or moving source
 files, update the relevant section.
@@ -13,6 +13,7 @@ files, update the relevant section.
 | [`lib/core/`](lib/core) | Infrastructure used across features: journal/database, shared providers, ticker, localization, and notifications. |
 | [`lib/features/`](lib/features) | Product capabilities organized by feature and layer. |
 | [`lib/shared/`](lib/shared) | Reusable application helpers and UI components that are not owned by one feature. |
+| [`tool/`](tool) | Developer-only Dart entry points; not shipped with the app. |
 | [`lib/.gitignore`](lib/.gitignore) | Ignore rules for files created under `lib/`. |
 
 Most feature directories use `domain/` for models and rules, `application/`
@@ -80,10 +81,12 @@ separate calendar data repository.
 
 | File | Purpose |
 | --- | --- |
+| [`lib/features/export_import/application/dlo_archive.dart`](lib/features/export_import/application/dlo_archive.dart) | Serializes unresolved projection failures and import conflicts into one JSON document. |
 | [`lib/features/export_import/application/export_context.dart`](lib/features/export_import/application/export_context.dart) | Bundles feature access ports needed by archive export/import. |
 | [`lib/features/export_import/application/import_archive_reader.dart`](lib/features/export_import/application/import_archive_reader.dart) | Port and entry model for reading files from an import archive. |
 | [`lib/features/export_import/application/import_media_repository.dart`](lib/features/export_import/application/import_media_repository.dart) | Port for storing media extracted during import. |
 | [`lib/features/export_import/application/import_service.dart`](lib/features/export_import/application/import_service.dart) | Parses archive data, maps imported objects, applies journal changes, and handles imported media/rollback. |
+| [`lib/features/export_import/application/journal_archive_format.dart`](lib/features/export_import/application/journal_archive_format.dart) | Defines the versioned full-history ZIP manifest and immutable event records. |
 | [`lib/features/export_import/application/journal_compactor.dart`](lib/features/export_import/application/journal_compactor.dart) | Rebuilds compact journal state from current feature projections. |
 | [`lib/features/export_import/application/providers.dart`](lib/features/export_import/application/providers.dart) | Providers for archive import ports/service and the queue of incoming archive paths. |
 | [`lib/features/export_import/application/report_json.dart`](lib/features/export_import/application/report_json.dart) | Converts fields, routines, traces, and time series into the versioned export manifest. |
@@ -105,9 +108,11 @@ separate calendar data repository.
 
 | File | Purpose |
 | --- | --- |
+| [`lib/features/export_import/presentation/dlo_report.dart`](lib/features/export_import/presentation/dlo_report.dart) | Builds and shares the DLO/conflict JSON export; called from Rubka's data panel. |
+| [`lib/features/export_import/presentation/import_conflict_dialog.dart`](lib/features/export_import/presentation/import_conflict_dialog.dart) | Shows a single import conflict and returns the chosen resolution. |
 | [`lib/features/export_import/presentation/report.dart`](lib/features/export_import/presentation/report.dart) | Builds archive/report output and presents export results/actions. |
 | [`lib/features/export_import/presentation/incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart) | Consumes incoming archive paths at the app root, confirms acceptance, and runs the shared import flow independently of Rubka's collapsible data section. |
-| [`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart) | Rubka data controls: manual import/export, compaction, and local storage/media views. |
+| [`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart) | Rubka data controls: manual import/export, compaction, DLO export, and local storage/media views. |
 | [`lib/features/export_import/presentation/rubka_tab.dart`](lib/features/export_import/presentation/rubka_tab.dart) | Composes the Rubka settings and data sections into the root tab. |
 
 ### `features/fields/`
@@ -309,6 +314,12 @@ separate calendar data repository.
 | [`lib/shared/presentation/widgets/screen_header.dart`](lib/shared/presentation/widgets/screen_header.dart) | Reusable screen header widget. |
 | [`lib/shared/presentation/widgets/wheel_picker.dart`](lib/shared/presentation/widgets/wheel_picker.dart) | Reusable wheel-based picker, including duration/date-time selection columns. |
 
+## `tool/`
+
+| File | Purpose |
+| --- | --- |
+| [`tool/generate_test_journal.dart`](tool/generate_test_journal.dart) | Deterministic generator of test journals: fields, routines in every state, traces of every kind, media stubs, injected failures, dead letters, import conflicts, partial archive exports, and a `report.md` summary. Run with `dart run tool/generate_test_journal.dart --output=polyx_test --seed=48879`. |
+
 ## Where to start
 
 - For app startup and top-level navigation, start at
@@ -321,3 +332,6 @@ separate calendar data repository.
   presentation screen.
 - For overall boundaries and journal/data flow, use
   [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- To generate a test journal for manual validation, run
+  [`tool/generate_test_journal.dart`](tool/generate_test_journal.dart); see its
+  header for parameters.

@@ -1,44 +1,94 @@
-# Instructions for coding agents
+# AGENTS.md
 
-## Project
-- Polyrutina is a Flutter/Dart app, currently developed and tested for Android and Windows.
-- Application code is organized feature-first under `lib/features/<feature>/`.
-- `lib/core/` contains cross-feature infrastructure; `lib/shared/` contains reusable UI and helpers.
-- Read `README.md` and the relevant code/tests before making architectural assumptions.
+this file is the operating instruction for coding agents working in the Polyrutina repository. it describes the implementation currently present in the repository, not planned features. it is to be read before any change is made.
 
-## Project documentation
-- Before starting a task, read `ARCHITECTURE.md`, `ADR.md`, `GLOSSARY.md`, `TODO.md`, `EXAMPLES.md`, and `UI_FLOWS.md`, in addition to the relevant code and tests.
-- For tasks that navigate, modify, add, remove, or move files under `lib/`, consult `LIBRARY_MAP.md` and update it when the source inventory or file responsibilities change.
-- Keep documentation consistent with the implementation. Update the relevant architecture, decisions, glossary, examples, or TODO status when a change affects them; do not leave completed work listed as pending or present proposals as implemented facts.
-- Update `CHANGELOG.md` under `Unreleased` for notable user-visible features, behavior changes, and fixes. It does not need to be read for every task or updated for routine internal refactors. Do not invent release dates or mark a release without evidence.
-- Record durable, project-wide user instructions in this file. Keep one-off requests out; preserve the intended scope and resolve conflicts with higher-priority instructions rather than copying them blindly.
-- Keep each Markdown source paired with a Russian copy named `<name>_ru.md` in the same directory, except `README.md`, which already contains both languages. When either copy changes, update the pair so their meaning, structure, examples, and links remain aligned. Do not create `_ru_ru.md`; keep code identifiers and paths unchanged.
+**project and stack.**
 
-## Change guidelines
-- Make the smallest change that fully addresses the request. Preserve existing behavior outside its scope.
-- Follow nearby naming, formatting, localization, and UI patterns; search for existing helpers before adding new ones.
-- Put every code comment on its own line; never append a comment to code. Keep comment lines within 80 columns and wrap prose into short lines or paragraphs.
-- Comment intent, invariants, lifecycle, or non-obvious behavior; avoid comments that merely restate the code. Recheck nearby comments when behavior changes.
-- Start every maintained source file under `lib/` with a brief header comment stating its purpose and its direct relationships to other modules. Use the language's native comment syntax and keep it within the comment style rules above.
-- Do not add headers by hand to generated files. Update their source/generator instead; retain generated-file markers and document the source relationship in the maintained source file.
-- Keep domain rules in the owning feature's `domain/` layer. Do not import Flutter there.
-- Do not let a feature's `domain/` or `data/` layer depend on another feature. The architecture test enforces these boundaries.
-- Keep user-visible text in `assets/i18n.json` and update both Russian and English entries.
-- Do not edit generated files such as Drift `*.g.dart` by hand.
-- Avoid unrelated edits to build logs, generated files, or user changes.
+- Polyrutina is a local-first Flutter application for routines, traces, and field work.
+- the exercised platforms are Android and Windows; server synchronization and real-time collaboration are not implemented.
+- the stack is Flutter and Dart; package constraints are in `pubspec.yaml`.
+- Riverpod provides application-wide dependencies and reactive state.
+- Drift/SQLite stores the append-oriented journal; JSON files store layer snapshots and operational settings.
 
-## Validation
-- Run `dart format` on changed Dart files.
-- Run `flutter analyze`.
-- Run the smallest relevant test first: `flutter test <test-file-or-directory>`.
-- Run `flutter test` when the change may affect behavior across features.
-- The CI workflow runs `flutter pub get`, `flutter analyze`, and `flutter test`.
-- For platform-specific changes, run the relevant build when practical:
-  - Android: `flutter build apk --release`
-  - Windows: `flutter build windows --release`
-- Report commands that were not run and any failures or hangs; do not claim a build passed unless it completed successfully.
+**required reading.**
 
-## Data and safety
-- Journal/import/export changes can affect user data. Preserve existing archive compatibility and add focused tests for format or migration changes.
-- Do not delete user data, change signing/configuration, or run destructive cleanup without explicit approval.
-- Never add credentials, tokens, or other secrets to the repository.
+before changing code, the documents describing the touched area are to be read:
+
+- `ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO (dead-letter office: durable records of unresolved projection failures).
+- `LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
+- `UI_FLOWS.md` — supported user journeys and linked presentation code.
+- `TODO.md` — project-wide status, in-progress work, verification items.
+- `2DO.md` — active work plan for journal identity and DLO, agreed contracts, completion criteria.
+- `CHANGELOG.md` — notable changes; the `[Unreleased]` section lists current work.
+- feature-specific documentation when present.
+
+documents that have a Russian counterpart (`*_ru.md`) are updated together: a change to the primary file requires the matching `_ru.md` update in the same change.
+
+**source layout.**
+
+- `lib/core/` — shared infrastructure: journal, database, localization, ticker, app-level services.
+- `lib/features/<feature>/domain/` — feature-owned models and domain rules.
+- `lib/features/<feature>/application/` — feature layers, commands, ports, Riverpod providers.
+- `lib/features/<feature>/data/` — implementations of feature-owned persistence and external-service ports.
+- `lib/features/<feature>/presentation/` — screens and feature UI.
+- `lib/shared/` — reusable UI, layout, formatting, navigation, presentation helpers.
+- `tool/` — developer-only Dart entry points; not shipped with the app.
+- `test/` — unit and widget tests, organized around source modules.
+
+**boundaries.**
+
+- a feature's `domain/` and `data/` layers must not depend on another feature.
+- domain code must not import Flutter.
+- these boundaries are checked by `test/architecture/feature_boundaries_test.dart`; the test is not to be weakened to accommodate a violation.
+
+**journal and identity rules.**
+
+- every journal row has an immutable `origin_key.seq` identity; the delimiter is a period, and `seq` is rendered as 20 decimal digits with leading zeroes.
+- the SQLite row ID remains the local ordering key, projection cursor, and object link; it is not the portable event identity.
+- the database lineage owns its local origin; a normal app update keeps the origin and sequence counter, while a database with no local origin starts a new origin.
+- Android stores origin material using Android Keystore; Windows uses a per-user Generic Credential in Windows Credential Manager; neither is included in the state ZIP.
+- a lost or mismatched identity must fail visibly; existing journal rows are never relabeled silently.
+- sequence allocation is a SQLite transaction with the journal insert; `seq` is an integer; the allocator resumes at `max(seq) + 1` when that exceeds its stored counter and does not reserve ranges.
+- event identity is envelope metadata, not part of event JSON bodies; `Routine.sourceKey` remains separate from journal identity.
+- existing schema rows are upgraded in place with their current database origin and `seq = SQLite id`; no synthetic legacy origin or history backfill is required.
+- compaction must not reset the sequence counter or reuse sequence values.
+
+**persistence and data flow.**
+
+- for journal-backed data the normal flow is: a user action calls an application-layer operation; the operation appends a typed JSON entry; `JournalLayer` pumps new entries to registered projections; the owning feature layer applies its registered types, updates its in-memory model, and notifies listeners; the UI rebuilds.
+- `JournalLayer` tracks a cursor per registered projection; transactions defer the journal pump until the outer transaction completes.
+- snapshots (`routine_layer.json`, `field_layer.json`, `trace_layer.json`, `journal_layer.json`, `operational_layer.json`) record the journal position they represent; missing, invalid, or replay-requiring snapshots are rebuilt from journal entries.
+- snapshot writes use atomic JSON file replacement.
+- media content is stored as files, not as journal payloads; trace records refer to those files.
+- operational settings, shift state, drafts, and time-series history are persisted separately from routine/field/trace projections and are not journal projections, though some operational actions also write journal entries.
+
+**projection failures and DLO.**
+
+- when applying a journal entry fails, the repository records a dead letter and marks that projection degraded in one SQLite transaction; the original journal entry is left unchanged.
+- only the affected projection pauses; independent projections continue.
+- failure state is cleared only after replay reaches the latest journal entry.
+- unresolved failures prevent compaction or deletion of their source entries.
+- the affected projection is rebuilt from an empty state by replaying the journal in source order; an old failed event is never applied on top of later projected state.
+- DLO and unresolved import conflicts are exported as one JSON document via `DloArchive` and `buildDloCopy`; this is a diagnostic and hand-off artifact, not a sync format.
+- import conflict resolution offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`; `dead_letter` leaves `resolved_at` NULL so the conflict stays visible; `merge` requires a caller-supplied merged body.
+
+**generated files and tooling.**
+
+- `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
+- `tool/generate_test_journal.dart` is a developer-only deterministic generator of test journals; it is not shipped with the app.
+- build artifacts and local exports are not committed.
+
+**checks before finishing.**
+
+- `dart format` on touched Dart files.
+- `flutter analyze` must pass.
+- `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
+- for journal, identity, DLO, or compaction changes, the focused tests named in `2DO.md` and `TODO.md` are run.
+- Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
+
+**constraints.**
+
+- server synchronization, concurrent edit merging, and collaborative conflict resolution are out of scope.
+- the state ZIP is a state transfer, not event-history sync; it is not to be claimed as preserving event provenance or providing history synchronization.
+- local secrets and allocator state are not exported.
+- known follow-ups (see `TODO.md`): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.

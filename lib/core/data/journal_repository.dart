@@ -546,19 +546,29 @@ class DriftJournalRepository implements JournalRepository {
           },
         }),
       );
-      final resolvedAt = resolution == 'dead_letter'
-          ? null
-          : DateTime.now().millisecondsSinceEpoch;
-      final affected = await _db.customUpdate(
-        'UPDATE journal_import_conflicts SET resolution = ?, resolved_at = ? '
-        'WHERE id = ? AND resolved_at IS NULL',
-        variables: [
-          Variable<String>(resolution),
-          Variable<int?>(resolvedAt),
-          Variable<int>(id),
-        ],
-        updates: {_db.journalImportConflicts},
-      );
+      final int affected;
+      if (resolution == 'dead_letter') {
+        affected = await _db.customUpdate(
+          'UPDATE journal_import_conflicts SET resolution = ?, '
+          'resolved_at = NULL '
+          'WHERE id = ? AND resolved_at IS NULL',
+          variables: [Variable<String>(resolution), Variable<int>(id)],
+          updates: {_db.journalImportConflicts},
+        );
+      } else {
+        final resolvedAt = DateTime.now().millisecondsSinceEpoch;
+        affected = await _db.customUpdate(
+          'UPDATE journal_import_conflicts SET resolution = ?, '
+          'resolved_at = ? '
+          'WHERE id = ? AND resolved_at IS NULL',
+          variables: [
+            Variable<String>(resolution),
+            Variable<int>(resolvedAt),
+            Variable<int>(id),
+          ],
+          updates: {_db.journalImportConflicts},
+        );
+      }
       if (affected != 1) {
         throw StateError('The import conflict is missing or already resolved.');
       }

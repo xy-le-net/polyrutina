@@ -27,6 +27,7 @@ implemented.
 | `lib/features/<feature>/data/` | Implementations of feature-owned persistence and external-service ports. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Reusable UI, layout, formatting, navigation, and presentation helpers. |
+| `tool/` | Developer-only Dart entry points; not shipped with the app. |
 | `test/` | Unit and widget tests, organized around the source modules. |
 
 For a file-by-file inventory of the current `lib/` tree, see
@@ -109,6 +110,29 @@ reason and offers an ordered rebuild of that projection from the journal.
 Failure state is cleared only after replay reaches the latest journal entry.
 Unresolved failures prevent compaction or deletion of their source entries.
 
+## DLO and conflict export
+
+Unresolved projection failures and unresolved import conflicts are exported
+together as one JSON document:
+
+- `lib/features/export_import/application/dlo_archive.dart` defines
+  `DloArchive.encode`, which serializes failures (source journal id, source
+  key, projection, stage, error, failed-at, attempts) and conflicts (existing
+  and incoming bodies, keys, times, flags, types, created-at).
+- `lib/features/export_import/presentation/dlo_report.dart` defines
+  `buildDloCopy`, which writes the JSON into `exports/` and hands it to the
+  system share sheet.
+- `RubkaData._exportDlo` calls `buildDloCopy`; the JSON is a diagnostic and
+  hand-off artifact, not a sync format.
+
+Import conflicts are reviewed one at a time in
+`lib/features/export_import/presentation/import_conflict_dialog.dart`, which
+returns an `ImportConflictChoice` with one of `keep_existing`, `choose_new`,
+`merge`, or `dead_letter`. `JournalLayer.resolveImportConflict` writes an
+`importResolution` journal event and reloads resolution overrides; a
+`dead_letter` resolution leaves `resolved_at` NULL so the conflict stays
+visible. The `merge` resolution requires a caller-supplied merged body.
+
 ## Main domain projections
 
 - **Routines** contain named work blocks, timer state, scheduling/completion
@@ -154,85 +178,3 @@ flowchart LR
   Settings["OperationalLayer and JSON state"] --> Shift["Shift state"]
   Settings --> Series["Time-series totals"]
   Journal -. "some operational actions" .-> Settings
-```
-
-| Model | Important state and links |
-| --- | --- |
-| `Routine` | Integer ID, name, flags, schedule/notice and completion state, `sourceKey`, field-parent IDs, and a list of timer blocks. |
-| `RoutineBlock` | Kind (`prep`, `transit`, `work`, `idle`, or `closeout`), accumulated seconds, optional start timestamp, and edited-time state. A non-null start timestamp means the block is running. |
-| `FieldNode` | Integer ID, name, parent IDs, child IDs, and root marker. Links are maintained in both directions and must remain acyclic. |
-| `Trace` | Kind (`text` or `checklist`), slot, text, checklist items, parent/child IDs, field-parent IDs, file metadata, and deleted state. |
-| `TraceItem` | Checklist text and completion state, with optional parent/child links. |
-| `TraceFile` | Media kind, local path and display name; geo entries may also contain coordinates and accuracy. The media bytes are stored separately. |
-| Shift and time series | Operational state and daily/monthly totals stored by the settings layer rather than as routine/field/trace projections. Some operational actions also have journal entries. |
-
-Routine block values are calculated from accumulated seconds and the start
-timestamp; there is no per-second journal update. Completing a routine pauses
-its running blocks. Field relationships may have multiple parents, but cycles
-are rejected. Trace parent IDs are object links used by the trace layer, while
-`fieldParents` explicitly refer to field nodes.
-
-For task-oriented navigation through the visible app, see
-[`UI_FLOWS.md`](UI_FLOWS.md).
-
-## Export and import
-
-Export builds a ZIP archive containing:
-
-- `data.json` — versioned structured data for routines, fields, and supported
-  series;
-- `report.txt` — a human-readable report;
-- `media/` — media files referenced by exported data.
-
-Archive creation runs off the UI isolate. Import reads the manifest and
-structured data, skips routines already present by source key, extracts media
-needed by new routines, and applies journal changes in a transaction. If
-import fails, extracted media is rolled back. This archive workflow is the
-implemented manual transfer mechanism; it is not background or server sync.
-Incoming archive paths are queued by the app and consumed by a root-level
-handler, so opening the archive does not depend on the Rubka data section being
-expanded or mounted.
-
-## Platform integrations
-
-Platform-specific code lives under the corresponding platform directory.
-Flutter plugins provide capabilities such as media selection, camera, audio,
-location, notifications, and permissions. Android-specific activity behavior
-is implemented in `android/app/src/main`; Windows runner code is under
-`windows/`.
-
-When changing platform integration, update native configuration and Dart
-callers together, and validate on the target platform where possible.
-
-## Localization and presentation
-
-The app's Russian and English strings are maintained in
-[`assets/i18n.json`](assets/i18n.json). Add or update both translations when
-introducing user-visible text. Defaults and initial appearance values are in
-[`assets/defaults.json`](assets/defaults.json).
-
-The interface uses shared layout metrics and custom controls from `lib/shared/`
-alongside the configured UI packages. Prefer existing widgets and layout
-helpers to one-off implementations.
-
-## Build and verification
-
-The CI workflow runs:
-
-```powershell
-flutter pub get
-flutter analyze
-flutter test
-```
-
-Release builds:
-
-```powershell
-flutter build apk --release
-flutter build windows --release
-```
-
-For Dart changes, format the touched files with `dart format`, run
-`flutter analyze`, and run the narrowest relevant tests before broader suites.
-For native or plugin changes, run the relevant platform build when the
-environment permits it; report clearly when a build was not completed.

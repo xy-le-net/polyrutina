@@ -1,323 +1,254 @@
-# Карта исходников `lib/`
+опись рассмотрена: 2026-12-03. сей путеводитель описывает назначение нынешних файлов под `lib/`; он есть пособие для навигации, а не замена чтению осуществления и испытаний. при добавлении, удалении либо перемещении исходных файлов соответственный раздел подлежит обновлению.
 
-Инвентаризация проверена: 2026-12-02. В этом справочнике описано назначение
-текущих файлов в `lib/`; это средство навигации, а не замена чтению
-реализации и тестов. При добавлении, удалении или перемещении исходников
-обновляйте соответствующий раздел.
+**общий обзор.**
 
-## Краткий обзор
+- `lib/main.dart` — устроение приложения, начальное устроение, корневая навигация и обращённые к платформе действия приложения.
+- `lib/core/` — инфраструктура, общая для функций: журнал и база данных, общие провайдеры, тикер, локализация и оповещения.
+- `lib/features/` — возможности изделия, устроенные по функциям и слоям.
+- `lib/shared/` — многократно используемые пособия и средства интерфейса, не принадлежащие одной функции.
+- `tool/` — точки входа на Dart, назначенные единственно разработчику; с приложением не поставляются.
+- `lib/.gitignore` — правила исключения для файлов, созидаемых под `lib/`.
 
-| Путь | Назначение |
-| --- | --- |
-| [`lib/main.dart`](lib/main.dart) | Компоновка приложения, запуск, корневая навигация и действия, связанные с платформой. |
-| [`lib/core/`](lib/core) | Инфраструктура для разных функций: журнал/база данных, общие провайдеры, тикер, локализация и уведомления. |
-| [`lib/features/`](lib/features) | Возможности приложения, организованные по функциям и слоям. |
-| [`lib/shared/`](lib/shared) | Общие вспомогательные средства и элементы интерфейса, не принадлежащие одной функции. |
-| [`lib/.gitignore`](lib/.gitignore) | Правила исключения файлов, создаваемых в `lib/`. |
+большинство каталогов функций пользуются `domain/` для моделей и правил, `application/` для операций, состояния и портов функции, `data/` для осуществлений сохранения либо сопряжения, `presentation/` для экранов и виджетов. функция может опускать слои, коих не требует; например, `days` ныне имеет код представления, читающий прикладное состояние иных функций.
 
-В большинстве каталогов функций используются `domain/` для моделей и правил,
-`application/` для операций/состояния/интерфейсов функции, `data/` для
-адаптеров хранения или интеграции, `presentation/` для экранов и виджетов.
-Функция может не иметь ненужных ей слоёв; например, `days` сейчас содержит
-только представление, читающее состояние прикладных слоёв других функций.
+**точка входа приложения.**
 
-## Точка входа приложения
+- `lib/main.dart` — запускает Flutter и Riverpod, совершает начальное устроение ядра и слоёв функций, ведёт три корневые закладки, направляет в карточки рутин и согласует оповещения и поступающие архивы.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/main.dart`](lib/main.dart) | Запускает Flutter и Riverpod, инициализирует основные и функциональные слои, обрабатывает три корневые вкладки, открывает карточки рутин и координирует уведомления и входящие архивы. |
+**`core/`.**
 
-## `core/`
+**`core/application/`.**
 
-### `core/application/`
+- `lib/core/application/notification_service.dart` — начальное устроение платформенных оповещений, расписание и доступ к действиям и полезной нагрузке оповещений.
+- `lib/core/application/providers.dart` — общеприкладные провайдеры базы данных, хранилища и слоя журнала, а также тикера.
+- `lib/core/application/ticker.dart` — общий периодический источник такта для зависимого от времени интерфейса и операционного состояния.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/core/application/notification_service.dart`](lib/core/application/notification_service.dart) | Инициализация платформенных уведомлений, планирование и доступ к действиям/данным уведомления. |
-| [`lib/core/application/providers.dart`](lib/core/application/providers.dart) | Общие провайдеры базы данных, репозитория/слоя журнала и тикера. |
-| [`lib/core/application/ticker.dart`](lib/core/application/ticker.dart) | Общий источник периодических тиков для интерфейса и рабочего состояния, зависящих от времени. |
+**`core/data/`.**
 
-### `core/data/`
+- `lib/core/data/atomic_json.dart` — пишет JSON посредством атомарной замены, дабы снимки не оставались написанными вполовину.
+- `lib/core/data/database.dart` — схема Drift и устроение базы для журнала SQLite.
+- `lib/core/data/database.g.dart` — порождённый код базы Drift; порождается из `database.dart`, рукою не правится.
+- `lib/core/data/installation_identity_store.dart` — платформенный канал-порт для защищённого хранения UUID происхождения журнала на Android и Windows.
+- `lib/core/data/journal_layer.dart` — дописывает записи журнала, рассылает их зарегистрированным проекциям и согласует курсоры и перекачку во время транзакций.
+- `lib/core/data/journal_repository.dart` — интерфейс сохранения журнала и адаптер Drift; совершает начальное устроение идентичности происхождения и назначает значения последовательности атомарно со вставками.
+- `lib/core/data/json_io.dart` — общие пособия чтения и записи файлов JSON, употребляемые местным сохранением.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/core/data/atomic_json.dart`](lib/core/data/atomic_json.dart) | Атомарная запись JSON, предотвращающая появление частично записанных снимков. |
-| [`lib/core/data/database.dart`](lib/core/data/database.dart) | Схема Drift и настройка базы данных SQLite для журнала. |
-| [`lib/core/data/database.g.dart`](lib/core/data/database.g.dart) | Сгенерированный код Drift для базы данных; пересоздавайте из `database.dart`, не редактируйте вручную. |
-| [`lib/core/data/installation_identity_store.dart`](lib/core/data/installation_identity_store.dart) | Платформенный канал к защищённому хранению UUID origin журнала на Android и Windows. |
-| [`lib/core/data/journal_layer.dart`](lib/core/data/journal_layer.dart) | Добавляет записи журнала, передаёт их зарегистрированным проекциям, координирует курсоры и обработку в транзакциях. |
-| [`lib/core/data/journal_repository.dart`](lib/core/data/journal_repository.dart) | Интерфейс хранения и адаптер Drift; инициализирует origin и атомарно выделяет seq при вставке. |
-| [`lib/core/data/json_io.dart`](lib/core/data/json_io.dart) | Общие помощники чтения/записи JSON-файлов для локального хранения. |
+**`core/domain/`.**
 
-### `core/domain/`
+- `lib/core/domain/journal_entry.dart` — типизированное представление строки журнала в памяти и её идентичности `origin_key.seq`.
+- `lib/core/domain/journal_types.dart` — устойчивые определители типов событий журнала и флаги записей.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/core/domain/journal_entry.dart`](lib/core/domain/journal_entry.dart) | Типизированное представление строки журнала и её идентичности `origin_key.seq`. |
-| [`lib/core/domain/journal_types.dart`](lib/core/domain/journal_types.dart) | Стабильные идентификаторы типов событий журнала и флаги записи. |
+**`core/localization/`.**
 
-### `core/localization/`
+- `lib/core/localization/i18n.dart` — загружает словари и разрешает локализованные строки.
+- `lib/core/localization/providers.dart` — состояние Riverpod для ныне загруженного словаря локализации.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/core/localization/i18n.dart`](lib/core/localization/i18n.dart) | Загружает словари и возвращает локализованные строки. |
-| [`lib/core/localization/providers.dart`](lib/core/localization/providers.dart) | Состояние Riverpod для текущего загруженного словаря локализации. |
+**`features/`.**
 
-## `features/`
+**`features/days/`.**
 
-### `features/days/`
+- `lib/features/days/presentation/days_tab.dart` — закладка календаря: переход по месяцам, отметки дат и состояний рутин и отверзание рутин, сопряжённых с днём.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/days/presentation/days_tab.dart`](lib/features/days/presentation/days_tab.dart) | Вкладка календаря: навигация по месяцам, отметки дат/состояния рутин и открытие рутин выбранного дня. |
+календарь потребляет состояние рутин и операционное состояние; отдельного хранилища календарных данных он не определяет.
 
-Календарь использует состояние рутин и настроек; отдельного репозитория
-данных календаря нет.
+**`features/export_import/`.**
 
-### `features/export_import/`
+**`application/`.**
 
-#### `application/`
+- `lib/features/export_import/application/dlo_archive.dart` — сериализует неразрешённые отказы проекций и конфликты импорта в один документ JSON.
+- `lib/features/export_import/application/export_context.dart` — связывает порты доступа к функциям, потребные выгрузке и ввозу архивов.
+- `lib/features/export_import/application/import_archive_reader.dart` — порт и модель записи для чтения файлов из ввозимого архива.
+- `lib/features/export_import/application/import_media_repository.dart` — порт для сохранения медиа, извлечённого при ввозе.
+- `lib/features/export_import/application/import_service.dart` — разбирает данные архива, отображает ввозимые объекты, применяет изменения журнала и ведёт ввозимое медиа и откат.
+- `lib/features/export_import/application/journal_archive_format.dart` — определяет версионированный манифест ZIP полной истории и неизменные записи событий.
+- `lib/features/export_import/application/journal_compactor.dart` — воссоздаёт уплотнённое состояние журнала по нынешним проекциям функций.
+- `lib/features/export_import/application/providers.dart` — провайдеры портов и службы ввоза архивов и очереди поступающих путей архивов.
+- `lib/features/export_import/application/report_json.dart` — преобразует поля, рутины, следы и временные ряды в версионированный манифест выгрузки.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/export_import/application/export_context.dart`](lib/features/export_import/application/export_context.dart) | Объединяет интерфейсы доступа к функциям, необходимые для импорта/экспорта архивов. |
-| [`lib/features/export_import/application/import_archive_reader.dart`](lib/features/export_import/application/import_archive_reader.dart) | Интерфейс и модель записи для чтения файлов из архива импорта. |
-| [`lib/features/export_import/application/import_media_repository.dart`](lib/features/export_import/application/import_media_repository.dart) | Интерфейс хранения медиафайлов, извлечённых при импорте. |
-| [`lib/features/export_import/application/import_service.dart`](lib/features/export_import/application/import_service.dart) | Разбирает данные архива, сопоставляет импортируемые объекты, применяет изменения журнала и обрабатывает медиа/откат. |
-| [`lib/features/export_import/application/journal_compactor.dart`](lib/features/export_import/application/journal_compactor.dart) | Перестраивает компактное состояние журнала по текущим проекциям функций. |
-| [`lib/features/export_import/application/providers.dart`](lib/features/export_import/application/providers.dart) | Провайдеры интерфейсов/сервиса импорта и очереди входящих путей архивов. |
-| [`lib/features/export_import/application/report_json.dart`](lib/features/export_import/application/report_json.dart) | Преобразует поля, рутины, следы и временные ряды в версионированный манифест экспорта. |
+**`data/`.**
 
-#### `data/`
+- `lib/features/export_import/data/local_import_media_repository.dart` — сохраняет извлечённое при ввозе медиа в местное хранилище, управляемое приложением.
+- `lib/features/export_import/data/zip_import_archive_reader.dart` — читает записи ZIP и являет их чрез порт чтения архива.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/export_import/data/local_import_media_repository.dart`](lib/features/export_import/data/local_import_media_repository.dart) | Сохраняет извлечённые медиафайлы в управляемое приложением локальное хранилище. |
-| [`lib/features/export_import/data/zip_import_archive_reader.dart`](lib/features/export_import/data/zip_import_archive_reader.dart) | Читает записи ZIP и предоставляет их через интерфейс чтения архива. |
+**`domain/`.**
 
-#### `domain/`
+- `lib/features/export_import/domain/import_manifest.dart` — разбирает и проверяет версионированные данные манифеста рутин и временных рядов.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/export_import/domain/import_manifest.dart`](lib/features/export_import/domain/import_manifest.dart) | Разбирает и проверяет версионированные данные манифеста рутин и временных рядов. |
-
-#### `presentation/`
+**`presentation/`.**
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/export_import/presentation/report.dart`](lib/features/export_import/presentation/report.dart) | Формирует архив/отчёт и показывает результат экспорта и действия с ним. |
-| [`lib/features/export_import/presentation/incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart) | Обрабатывает входящие пути архивов на уровне приложения, подтверждает приём и запускает общий импорт независимо от сворачиваемого раздела данных Рубки. |
-| [`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart) | Управление данными Рубки: ручной импорт/экспорт, компакция, просмотр локального хранилища и медиа. |
-| [`lib/features/export_import/presentation/rubka_tab.dart`](lib/features/export_import/presentation/rubka_tab.dart) | Объединяет разделы настроек и данных Рубки в корневую вкладку. |
-
-### `features/fields/`
-
-#### `application/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/fields/application/field_access.dart`](lib/features/fields/application/field_access.dart) | Интерфейс состояния и операций с полями для потребителей. |
-| [`lib/features/fields/application/field_layer.dart`](lib/features/fields/application/field_layer.dart) | Загружает граф полей, применяет события журнала, управляет активным полем и изменениями графа. |
-| [`lib/features/fields/application/field_repository.dart`](lib/features/fields/application/field_repository.dart) | Модель снимка/кэша полей и интерфейс хранения. |
-| [`lib/features/fields/application/providers.dart`](lib/features/fields/application/providers.dart) | Провайдеры хранения полей и слоя полей. |
-
-#### `data/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/fields/data/json_field_repository.dart`](lib/features/fields/data/json_field_repository.dart) | Читает и записывает локальный JSON-снимок полей. |
+- `lib/features/export_import/presentation/dlo_report.dart` — созидает и передаёт выгрузку JSON DLO и конфликтов; вызывается из панели данных Rubka.
+- `lib/features/export_import/presentation/import_conflict_dialog.dart` — являет один конфликт импорта и возвращает избранное разрешение.
+- `lib/features/export_import/presentation/report.dart` — созидает вывод архива и отчёта и являет результаты и действия выгрузки.
+- `lib/features/export_import/presentation/incoming_archive_handler.dart` — потребляет поступающие пути архивов в корне приложения, подтверждает принятие и ведёт общий поток ввоза независимо от сворачиваемого раздела данных Rubka.
+- `lib/features/export_import/presentation/rubka_data.dart` — средства данных Rubka: ручной ввоз и выгруз, уплотнение, выгрузка DLO и виды местного хранилища и медиа.
+- `lib/features/export_import/presentation/rubka_tab.dart` — слагает разделы настроек и данных Rubka в корневую закладку.
 
-#### `domain/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/fields/domain/field_node.dart`](lib/features/fields/domain/field_node.dart) | Модель узла поля, включая ID родителей и потомков. |
-| [`lib/features/fields/domain/field_tree.dart`](lib/features/fields/domain/field_tree.dart) | Операции со связями DAG и проверки циклов/согласованности. |
+**`features/fields/`.**
 
-### `features/routines/`
-
-#### `application/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/routines/application/notification_manager.dart`](lib/features/routines/application/notification_manager.dart) | Согласует и планирует уведомления о напоминаниях и просроченных рутинах. |
-| [`lib/features/routines/application/providers.dart`](lib/features/routines/application/providers.dart) | Провайдеры хранения рутин и слоя рутин. |
-| [`lib/features/routines/application/routine_access.dart`](lib/features/routines/application/routine_access.dart) | Интерфейс состояния и операций с рутинами для потребителей. |
-| [`lib/features/routines/application/routine_commands.dart`](lib/features/routines/application/routine_commands.dart) | Координирует команды таймеров и связанные с ними изменения журнала/настроек. |
-| [`lib/features/routines/application/routine_dependencies.dart`](lib/features/routines/application/routine_dependencies.dart) | Типизированные обратные вызовы/интерфейсы для контекста полей, их названий и копирования следов. |
-| [`lib/features/routines/application/routine_layer.dart`](lib/features/routines/application/routine_layer.dart) | Проекция рутин, применение событий журнала, операции с рутинами и индексы списка. |
-| [`lib/features/routines/application/routine_repository.dart`](lib/features/routines/application/routine_repository.dart) | Модель снимка/кэша рутин и интерфейс хранения. |
+**`application/`.**
 
-#### `data/`
+- `lib/features/fields/application/field_access.dart` — обращённый к потребителю интерфейс состояния и операций полей.
+- `lib/features/fields/application/field_layer.dart` — загружает граф полей, применяет события журнала, ведёт действующее поле и изменения графа.
+- `lib/features/fields/application/field_repository.dart` — модель снимка и кэша полей и интерфейс сохранения.
+- `lib/features/fields/application/providers.dart` — провайдеры сохранения полей и слоя полей.
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/routines/data/json_routine_repository.dart`](lib/features/routines/data/json_routine_repository.dart) | Читает и записывает локальный JSON-снимок рутин. |
-
-#### `domain/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/routines/domain/routine.dart`](lib/features/routines/domain/routine.dart) | Модели рутин и блоков таймера, переходы таймеров, правила расписания и завершения. |
-
-#### `presentation/`
+**`data/`.**
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/routines/presentation/routines_tab.dart`](lib/features/routines/presentation/routines_tab.dart) | Список рутин по полям, управление деревом, режим выполняющихся рутин и действия создания/открытия. |
-| [`lib/features/routines/presentation/routine_block_view.dart`](lib/features/routines/presentation/routine_block_view.dart) | Представление одного блока рутины, его таймера, ввода следов и элементов управления. |
-| [`lib/features/routines/presentation/routine_card.dart`](lib/features/routines/presentation/routine_card.dart) | Карточка рутины: название, связи с полями, блоки, расписание, сводка и действия. |
-| [`lib/features/routines/presentation/routine_flags.dart`](lib/features/routines/presentation/routine_flags.dart) | Интерфейс отображения и изменения флагов рутины. |
-| [`lib/features/routines/presentation/routine_plate.dart`](lib/features/routines/presentation/routine_plate.dart) | Компактная строка/плашка рутины в списках и представлениях выбора. |
-| [`lib/features/routines/presentation/timer_text.dart`](lib/features/routines/presentation/timer_text.dart) | Форматирует и отображает значение таймера в интерфейсе рутин. |
+- `lib/features/fields/data/json_field_repository.dart` — читает и пишет местный снимок полей JSON.
 
-### `features/settings/`
-
-#### `application/`
+**`domain/`.**
 
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/settings/application/operational_access.dart`](lib/features/settings/application/operational_access.dart) | Интерфейс настроек, состояния смены и рабочих параметров. |
-| [`lib/features/settings/application/operational_layer.dart`](lib/features/settings/application/operational_layer.dart) | Рабочие настройки/состояние, включая тему, параметры интерфейса и таймер смены. |
-| [`lib/features/settings/application/providers.dart`](lib/features/settings/application/providers.dart) | Провайдер рабочего слоя. |
-
-#### `data/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/settings/data/bort_file.dart`](lib/features/settings/data/bort_file.dart) | Сохраняет в JSON рабочие настройки и связанное состояние Борты. |
-| [`lib/features/settings/data/drafts_store.dart`](lib/features/settings/data/drafts_store.dart) | Сохраняет незаконченные текстовые черновики отдельно от записей журнала. |
-| [`lib/features/settings/data/install_store.dart`](lib/features/settings/data/install_store.dart) | Хранит идентификатор установки и данные первого запуска для ключей источника архивов. |
-| [`lib/features/settings/data/json_time_series_repository.dart`](lib/features/settings/data/json_time_series_repository.dart) | JSON-адаптер хранения итогов временных рядов. |
-| [`lib/features/settings/data/theme_store.dart`](lib/features/settings/data/theme_store.dart) | Загружает и сохраняет настройки темы. |
-
-#### `domain/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/settings/domain/bort_time.dart`](lib/features/settings/domain/bort_time.dart) | Рабочие границы времени и расчёт дней. |
-| [`lib/features/settings/domain/field_shift_state.dart`](lib/features/settings/domain/field_shift_state.dart) | Состояние смены, связанной с полем. |
-| [`lib/features/settings/domain/shift_accounting.dart`](lib/features/settings/domain/shift_accounting.dart) | Чистые расчёты прошедших секунд смены и итогов за день. |
-| [`lib/features/settings/domain/time_series.dart`](lib/features/settings/domain/time_series.dart) | Модель временных рядов/итогов по месяцам и операции агрегации. |
-| [`lib/features/settings/domain/time_series_repository.dart`](lib/features/settings/domain/time_series_repository.dart) | Интерфейс хранения данных временных рядов. |
-
-#### `presentation/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/settings/presentation/action_dialog.dart`](lib/features/settings/presentation/action_dialog.dart) | Показывает и изменяет действия/данные истории рабочего времени. |
-| [`lib/features/settings/presentation/rubka_appearance.dart`](lib/features/settings/presentation/rubka_appearance.dart) | Настройки темы и масштаба. |
-| [`lib/features/settings/presentation/rubka_columns.dart`](lib/features/settings/presentation/rubka_columns.dart) | Общие помощники компоновки колонок и разделов настроек Рубки. |
-| [`lib/features/settings/presentation/rubka_control.dart`](lib/features/settings/presentation/rubka_control.dart) | Настройки таймеров, смен и другого рабочего поведения. |
-| [`lib/features/settings/presentation/rubka_interface.dart`](lib/features/settings/presentation/rubka_interface.dart) | Настройки языка, интерфейса и компоновки. |
-| [`lib/features/settings/presentation/rubka_permissions.dart`](lib/features/settings/presentation/rubka_permissions.dart) | Состояние разрешений и элементы управления ими. |
-| [`lib/features/settings/presentation/shift_row.dart`](lib/features/settings/presentation/shift_row.dart) | Строка таймера смены и элементы управления запуском/остановкой/временем. |
-
-### `features/traces/`
-
-#### `application/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/traces/application/providers.dart`](lib/features/traces/application/providers.dart) | Провайдеры состояния/хранения следов и доступа к геолокации. |
-| [`lib/features/traces/application/trace_access.dart`](lib/features/traces/application/trace_access.dart) | Интерфейс состояния и операций со следами для потребителей. |
-| [`lib/features/traces/application/trace_layer.dart`](lib/features/traces/application/trace_layer.dart) | Проекция следов, обновления из журнала, изменение следов/пунктов и связи с объектами/полями. |
-| [`lib/features/traces/application/trace_repository.dart`](lib/features/traces/application/trace_repository.dart) | Модель снимка/кэша следов и интерфейс хранения. |
-
-#### `data/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/traces/data/geo_repository.dart`](lib/features/traces/data/geo_repository.dart) | Интерфейс доступа к геолокации и реализация на платформенных сервисах. |
-| [`lib/features/traces/data/json_trace_repository.dart`](lib/features/traces/data/json_trace_repository.dart) | Читает и записывает локальный JSON-снимок следов. |
-
-#### `domain/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/traces/domain/geo_location.dart`](lib/features/traces/domain/geo_location.dart) | Модели значений координат и адреса. |
-| [`lib/features/traces/domain/trace.dart`](lib/features/traces/domain/trace.dart) | Модели следов, пунктов контрольного списка, метаданных медиа и идентификаторы типов. |
-
-#### `presentation/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/traces/presentation/trace_field.dart`](lib/features/traces/presentation/trace_field.dart) | Область ввода текста/списка/медиа и действий, встроенная в представления рутин. |
-| [`lib/features/traces/presentation/trace_media_row.dart`](lib/features/traces/presentation/trace_media_row.dart) | Встроенное отображение и открытие вложений следа. |
-
-##### `presentation/screens/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/traces/presentation/screens/checklist_screen.dart`](lib/features/traces/presentation/screens/checklist_screen.dart) | Экран редактирования контрольного списка. |
-| [`lib/features/traces/presentation/screens/geo_picker.dart`](lib/features/traces/presentation/screens/geo_picker.dart) | Выбор места на карте и создание геовложения. |
-| [`lib/features/traces/presentation/screens/media_viewer.dart`](lib/features/traces/presentation/screens/media_viewer.dart) | Просмотр или воспроизведение медиа следа. |
-| [`lib/features/traces/presentation/screens/windows_camera_capture.dart`](lib/features/traces/presentation/screens/windows_camera_capture.dart) | Интерфейс/адаптер съёмки камерой на Windows. |
-
-##### `presentation/services/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/features/traces/presentation/services/audio_dialog.dart`](lib/features/traces/presentation/services/audio_dialog.dart) | Управление записью аудио, используемое средством выбора медиа. |
-| [`lib/features/traces/presentation/services/media_picker.dart`](lib/features/traces/presentation/services/media_picker.dart) | Показывает выбор медиа и прикрепляет выбранное/снятое содержимое к следу. |
-
-## `shared/`
-
-### `shared/application/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/shared/application/app_actions.dart`](lib/shared/application/app_actions.dart) | Общие действия приложения для экранов, например открытие/экспорт рутин и обновление состояния. |
-| [`lib/shared/application/downloads.dart`](lib/shared/application/downloads.dart) | Сохраняет созданные файлы/текст в системную папку загрузок. |
-| [`lib/shared/application/format.dart`](lib/shared/application/format.dart) | Общие помощники форматирования для кода представления. |
-| [`lib/shared/application/haptics.dart`](lib/shared/application/haptics.dart) | Вызывает выбранную интенсивность виброотклика через платформенные API Flutter. |
-| [`lib/shared/application/navigation_provider.dart`](lib/shared/application/navigation_provider.dart) | Хранит выбранную корневую вкладку. |
-| [`lib/shared/application/provider_read.dart`](lib/shared/application/provider_read.dart) | Вспомогательный способ чтения провайдера из контекста сборки. |
-
-### `shared/presentation/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/shared/presentation/app_layout.dart`](lib/shared/presentation/app_layout.dart) | Общие ограничения компоновки и размеры экранов приложения. |
-| [`lib/shared/presentation/bort_metrics.dart`](lib/shared/presentation/bort_metrics.dart) | Масштабированные метрики интерфейса, роли текста и размеры стилей на основе настроек Борты. |
-| [`lib/shared/presentation/control_row.dart`](lib/shared/presentation/control_row.dart) | Обёртка компоновки для рядов элементов управления-пультов. |
-| [`lib/shared/presentation/frame.dart`](lib/shared/presentation/frame.dart) | Общие настройки рамок и стилей. |
-| [`lib/shared/presentation/help_label.dart`](lib/shared/presentation/help_label.dart) | Представление справочных/информационных подписей. |
-| [`lib/shared/presentation/stub_tab.dart`](lib/shared/presentation/stub_tab.dart) | Заглушка вкладки для незавершённых или неиспользуемых экранов. |
-
-#### `shared/presentation/pults/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/shared/presentation/pults/pulse.dart`](lib/shared/presentation/pults/pulse.dart) | Визуальный импульс/отклик при взаимодействии с пультом. |
-| [`lib/shared/presentation/pults/pult_core.dart`](lib/shared/presentation/pults/pult_core.dart) | Модель пульта, состояние/область и базовый виджет/поведение элемента управления. |
-| [`lib/shared/presentation/pults/pult_sheet.dart`](lib/shared/presentation/pults/pult_sheet.dart) | Представление групп действий пульта в листе. |
-| [`lib/shared/presentation/pults/pult_tick.dart`](lib/shared/presentation/pults/pult_tick.dart) | Компактный элемент управления для тиков/таймеров. |
-| [`lib/shared/presentation/pults/root_pult.dart`](lib/shared/presentation/pults/root_pult.dart) | Корневой навигационный пульт и модель элементов вкладок. |
-
-#### `shared/presentation/widgets/`
-
-| Файл | Назначение |
-| --- | --- |
-| [`lib/shared/presentation/widgets/block.dart`](lib/shared/presentation/widgets/block.dart) | Сворачиваемый раздел/блок для экранов функций. |
-| [`lib/shared/presentation/widgets/bort_field.dart`](lib/shared/presentation/widgets/bort_field.dart) | Стилизованное поле ввода/чтения с метриками Борты. |
-| [`lib/shared/presentation/widgets/confirm_dialog.dart`](lib/shared/presentation/widgets/confirm_dialog.dart) | Общий помощник диалога подтверждения. |
-| [`lib/shared/presentation/widgets/dialog_frame.dart`](lib/shared/presentation/widgets/dialog_frame.dart) | Общая рамка диалога, заголовок и область фиксированного списка. |
-| [`lib/shared/presentation/widgets/link_text.dart`](lib/shared/presentation/widgets/link_text.dart) | Стилизованный текст ссылки. |
-| [`lib/shared/presentation/widgets/notice_dialog.dart`](lib/shared/presentation/widgets/notice_dialog.dart) | Общий помощник информационного диалога. |
-| [`lib/shared/presentation/widgets/progress_dialog.dart`](lib/shared/presentation/widgets/progress_dialog.dart) | Диалог выполнения и токен/состояние прогресса. |
-| [`lib/shared/presentation/widgets/screen_header.dart`](lib/shared/presentation/widgets/screen_header.dart) | Повторно используемый заголовок экрана. |
-| [`lib/shared/presentation/widgets/wheel_picker.dart`](lib/shared/presentation/widgets/wheel_picker.dart) | Универсальный колёсный выбор, включая столбцы длительности и даты/времени. |
-
-## С чего начать
-
-- Для запуска приложения и верхнеуровневой навигации начните с
-  [`lib/main.dart`](lib/main.dart).
-- Для доменного правила начните с `domain/` соответствующей функции, затем
-  изучите её слой и тесты.
-- Для хранения проследите интерфейс репозитория из `application/` до его
-  реализации в `data/`.
-- Для пользовательского сценария откройте
-  [`UI_FLOWS_ru.md`](UI_FLOWS_ru.md), затем перейдите к указанному экрану.
-- Для общих границ архитектуры и потока данных журнала используйте
-  [`ARCHITECTURE_ru.md`](ARCHITECTURE_ru.md).
+- `lib/features/fields/domain/field_node.dart` — модель узла поля, включая идентификаторы его родителей и детей.
+- `lib/features/fields/domain/field_tree.dart` — операции связей в DAG и проверки циклов и согласованности.
+
+**`features/routines/`.**
+
+**`application/`.**
+
+- `lib/features/routines/application/notification_manager.dart` — согласует и назначает напоминания и оповещения о просрочке рутин.
+- `lib/features/routines/application/providers.dart` — провайдеры сохранения рутин и слоя рутин.
+- `lib/features/routines/application/routine_access.dart` — обращённый к потребителю интерфейс состояния и операций рутин.
+- `lib/features/routines/application/routine_commands.dart` — согласует команды таймера и их побочные действия в журнале и операционном состоянии.
+- `lib/features/routines/application/routine_dependencies.dart` — типизированные обратные вызовы и порты для контекста полей, меток полей и копирования следов.
+- `lib/features/routines/application/routine_layer.dart` — проекция рутин, применение событий журнала, операции рутин и индексы списков.
+- `lib/features/routines/application/routine_repository.dart` — модель снимка и кэша рутин и интерфейс сохранения.
+
+**`data/`.**
+
+- `lib/features/routines/data/json_routine_repository.dart` — читает и пишет местный снимок рутин JSON.
+
+**`domain/`.**
+
+- `lib/features/routines/domain/routine.dart` — модели рутины и блоков таймера, переходы таймера, расписание и правила завершения.
+
+**`presentation/`.**
+
+- `lib/features/routines/presentation/routines_tab.dart` — список рутин, ориентированный на поля, средства дерева, режим только текущих и действия создания и отверзания.
+- `lib/features/routines/presentation/routine_block_view.dart` — представление одного блока рутины, его таймера, вводов следов и средств управления.
+- `lib/features/routines/presentation/routine_card.dart` — экран подробностей рутины: имя, связи с полями, блоки, расписание, сводка и действия.
+- `lib/features/routines/presentation/routine_flags.dart` — интерфейс показа и изменения флагов рутины.
+- `lib/features/routines/presentation/routine_plate.dart` — компактная строка либо плита рутины, употребляемая в списках и видах выбора.
+- `lib/features/routines/presentation/timer_text.dart` — форматирует и изображает значение таймера в интерфейсе рутин.
+
+**`features/settings/`.**
+
+**`application/`.**
+
+- `lib/features/settings/application/operational_access.dart` — интерфейс настроек, состояния смены и операционных предпочтений.
+- `lib/features/settings/application/operational_layer.dart` — операционные настройки и состояние, включая предпочтения темы и интерфейса и поведение таймера смены.
+- `lib/features/settings/application/providers.dart` — провайдер операционного слоя.
+
+**`data/`.**
+
+- `lib/features/settings/data/bort_file.dart` — сохраняет операционные настройки и сопряжённое состояние Bort в JSON.
+- `lib/features/settings/data/drafts_store.dart` — сохраняет незавершённые текстовые черновики отдельно от записей журнала.
+- `lib/features/settings/data/install_store.dart` — хранит идентичность установки и метаданные первого запуска, употребляемые исходными ключами архивов.
+- `lib/features/settings/data/json_time_series_repository.dart` — адаптер сохранения JSON для итогов временных рядов.
+- `lib/features/settings/data/theme_store.dart` — загружает и хранит предпочтения, относящиеся к теме.
+
+**`domain/`.**
+
+- `lib/features/settings/domain/bort_time.dart` — операционные границы времени и исчисления дня.
+- `lib/features/settings/domain/field_shift_state.dart` — состояние смены, сопряжённое с полем.
+- `lib/features/settings/domain/shift_accounting.dart` — чистые исчисления истекших секунд смены и дневных итогов.
+- `lib/features/settings/domain/time_series.dart` — модель временных рядов и месячных итогов и операции свёртки.
+- `lib/features/settings/domain/time_series_repository.dart` — интерфейс сохранения данных временных рядов.
+
+**`presentation/`.**
+
+- `lib/features/settings/presentation/action_dialog.dart` — являет и правит действия операционной истории и временных рядов.
+- `lib/features/settings/presentation/rubka_appearance.dart` — средства темы и масштаба.
+- `lib/features/settings/presentation/rubka_columns.dart` — общие пособия раскладки для разделов и столбцов настроек Rubka.
+- `lib/features/settings/presentation/rubka_control.dart` — средства управления таймером, сменой и иным операционным поведением.
+- `lib/features/settings/presentation/rubka_interface.dart` — язык и предпочтения интерфейса и раскладки.
+- `lib/features/settings/presentation/rubka_permissions.dart` — состояние разрешений и средства управления разрешениями.
+- `lib/features/settings/presentation/shift_row.dart` — строка таймера смены и средства её пуска, остановки и установки времени.
+
+**`features/traces/`.**
+
+**`application/`.**
+
+- `lib/features/traces/application/providers.dart` — провайдеры состояния и сохранения следов и доступа к геолокации.
+- `lib/features/traces/application/trace_access.dart` — обращённый к потребителю интерфейс состояния и операций следов.
+- `lib/features/traces/application/trace_layer.dart` — проекция следов, обновления журнала, правки следов и их пунктов и связи объектов и полей.
+- `lib/features/traces/application/trace_repository.dart` — модель снимка и кэша следов и интерфейс сохранения.
+
+**`data/`.**
+
+- `lib/features/traces/data/geo_repository.dart` — интерфейс доступа к геолокации и осуществление на платформе.
+- `lib/features/traces/data/json_trace_repository.dart` — читает и пишет местный снимок следов JSON.
+
+**`domain/`.**
+
+- `lib/features/traces/domain/geo_location.dart` — модели значений координат и адреса.
+- `lib/features/traces/domain/trace.dart` — модели следа, пункта чек-листа и метаданных медиа и определители видов.
+
+**`presentation/`.**
+
+- `lib/features/traces/presentation/trace_field.dart` — область ввода текста, чек-листа и медиа и действия, встроенные в виды рутин.
+- `lib/features/traces/presentation/trace_media_row.dart` — встроенный показ и отверзание вложений следа.
+
+**`presentation/screens/`.**
+
+- `lib/features/traces/presentation/screens/checklist_screen.dart` — экран правки чек-листа.
+- `lib/features/traces/presentation/screens/geo_picker.dart` — выбор места на карте и созидание геоприложения.
+- `lib/features/traces/presentation/screens/media_viewer.dart` — просмотр либо проигрывание медиа следа.
+- `lib/features/traces/presentation/screens/windows_camera_capture.dart` — интерфейс и адаптер съёмки камерою, свойственные Windows.
+
+**`presentation/services/`.**
+
+- `lib/features/traces/presentation/services/audio_dialog.dart` — средства звукозаписи, употребляемые средством выбора медиа.
+- `lib/features/traces/presentation/services/media_picker.dart` — являет выбор медиа и прикрепляет избранное либо снятое содержимое к следу.
+
+**`shared/`.**
+
+**`shared/application/`.**
+
+- `lib/shared/application/app_actions.dart` — межфункциональные действия приложения, являемые экранам, как то отверзание и выгруз рутин и обновление состояния.
+- `lib/shared/application/downloads.dart` — сохраняет порождённые файлы и текст в платформенное место загрузок.
+- `lib/shared/application/format.dart` — общие типы и пособия форматирования, употребляемые кодом представления.
+- `lib/shared/application/haptics.dart` — вызывает настроенную силу тактильной отдачи посредством платформенных средств Flutter.
+- `lib/shared/application/navigation_provider.dart` — держит избранную корневую закладку.
+- `lib/shared/application/provider_read.dart` — малое пособие для чтения провайдеров из контекста построения.
+
+**`shared/presentation/`.**
+
+- `lib/shared/presentation/app_layout.dart` — общие ограничения раскладки и размеры экрана прикладного уровня.
+- `lib/shared/presentation/bort_metrics.dart` — масштабированные метрики интерфейса, роли текста и размеры стилей, выводимые из настроек Bort.
+- `lib/shared/presentation/control_row.dart` — обёртка раскладки для рядов средств управления пульта.
+- `lib/shared/presentation/frame.dart` — общие определения рамы и стиля.
+- `lib/shared/presentation/help_label.dart` — представление метки помощи и сведения.
+- `lib/shared/presentation/stub_tab.dart` — заменитель закладки для недовершённых либо неупотребляемых поверхностей.
+
+**`shared/presentation/pults/`.**
+
+- `lib/shared/presentation/pults/pulse.dart` — зрительный эффект пульса и отдачи для взаимодействий с пультом.
+- `lib/shared/presentation/pults/pult_core.dart` — модель пульта, состояние и область действия и основа средства управления и поведения.
+- `lib/shared/presentation/pults/pult_sheet.dart` — представление листа для групп действий пульта.
+- `lib/shared/presentation/pults/pult_tick.dart` — компактное средство управления пульта для действий такта и таймера.
+- `lib/shared/presentation/pults/root_pult.dart` — корневой навигационный пульт и модель пункта закладки.
+
+**`shared/presentation/widgets/`.**
+
+- `lib/shared/presentation/widgets/block.dart` — сворачиваемый раздел либо блок, употребляемый экранами функций.
+- `lib/shared/presentation/widgets/bort_field.dart` — стилизованное правимое либо доступное только для чтения текстовое поле по метрикам Bort.
+- `lib/shared/presentation/widgets/confirm_dialog.dart` — общее пособие диалога подтверждения.
+- `lib/shared/presentation/widgets/dialog_frame.dart` — общая рама диалога, заглавие и область списка с закреплённым размером.
+- `lib/shared/presentation/widgets/link_text.dart` — стилизованный составной элемент текста-ссылки.
+- `lib/shared/presentation/widgets/notice_dialog.dart` — общее пособие диалога сведения.
+- `lib/shared/presentation/widgets/progress_dialog.dart` — диалог хода работы и знак и состояние хода.
+- `lib/shared/presentation/widgets/screen_header.dart` — многократно используемый заголовок экрана.
+- `lib/shared/presentation/widgets/wheel_picker.dart` — многократно используемый выбор колесом, включая столбцы выбора длительности и даты и времени.
+
+**`tool/`.**
+
+- `tool/generate_test_journal.dart` — детерминированный породитель испытательных журналов: поля, рутины во всяком состоянии, следы всякого вида, заменители медиа, внедрённые отказы, мёртвые письма, конфликты импорта, частичные выгрузки архивов и сводка `report.md`. запускается так: `dart run tool/generate_test_journal.dart --output=polyx_test --seed=48879`.
+
+**с чего начать.**
+
+- для начального устроения приложения и навигации верхнего уровня — с `lib/main.dart`.
+- для доменного правила — с `domain/` соответственной функции, затем с её слоя и испытаний.
+- для сохранения — по порту хранилища функции из `application/` к его осуществлению в `data/`.
+- для пути пользователя — по `UI_FLOWS.md`, затем открыть связанный экран представления.
+- для общих границ и потока журнала и данных — по `ARCHITECTURE.md`.
+- для порождения испытательного журнала ради ручной проверки — запустить `tool/generate_test_journal.dart`; параметры описаны в его заголовке.

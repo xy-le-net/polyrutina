@@ -82,6 +82,8 @@ Relevant code: [`days_tab.dart`](lib/features/days/presentation/days_tab.dart).
 1. Open **Rubka** and expand the data section.
 2. Choose export. The app builds a ZIP archive with structured data, a
    human-readable report, and media referenced by the exported routines.
+   A separate journal-copy export preserves `origin_key.seq` identities and
+   referenced media.
 3. Use the generated archive for manual sharing with another device.
 
 ### Import from inside the app
@@ -91,6 +93,11 @@ Relevant code: [`days_tab.dart`](lib/features/days/presentation/days_tab.dart).
    by source key are skipped; new routines and their referenced media are
    imported.
 3. Review the result notice for imported routines/media and skipped entries.
+4. If the import reported conflicts, open the conflict controls next to the
+   journal entry size. Each conflict shows the existing and incoming bodies;
+   choose `keep existing`, `choose new`, `merge`, or `dead letter`. A dead
+   letter keeps the conflict visible for later review. A merge requires a
+   caller-supplied merged body, chosen key by key in the merge dialog.
 
 ### Open a ZIP from another app (Android)
 
@@ -101,7 +108,18 @@ successfully. Cold-start opening was confirmed on an earlier build; install the
 current APK and verify both cold-start and already-running app paths before
 considering the full flow verified for release.
 
+### Export DLO
+
+1. Open **Rubka** → data.
+2. Next to the journal size, open the DLO control and choose `export`.
+3. The app writes a `polyrutina_dlo_<stamp>.json` document into `exports/`
+   and hands it to the system share sheet. The document contains unresolved
+   projection failures and unresolved import conflicts, keyed by source event.
+
 Relevant code:
+[`dlo_archive.dart`](lib/features/export_import/application/dlo_archive.dart),
+[`dlo_report.dart`](lib/features/export_import/presentation/dlo_report.dart),
+[`import_conflict_dialog.dart`](lib/features/export_import/presentation/import_conflict_dialog.dart),
 [`incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart),
 [`rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart),
 [`report.dart`](lib/features/export_import/presentation/report.dart),
@@ -112,8 +130,8 @@ Relevant code:
 1. Open **Rubka**.
 2. Use the appearance section for theme and scale; the interface section for
    layout/language options; and the control section for operational behavior.
-3. Use the data section for archive exchange and local-data tools. Permission
-   controls are presented separately.
+3. Use the data section for archive exchange, DLO export, and local-data
+   tools. Permission controls are presented separately.
 4. Settings are persisted as operational state; routine, field, and trace
    changes follow their feature data flows described in
    [`ARCHITECTURE.md`](ARCHITECTURE.md).
@@ -122,4 +140,3 @@ Relevant code: [`rubka_tab.dart`](lib/features/export_import/presentation/rubka_
 [`rubka_interface.dart`](lib/features/settings/presentation/rubka_interface.dart),
 [`rubka_control.dart`](lib/features/settings/presentation/rubka_control.dart),
 [`rubka_appearance.dart`](lib/features/settings/presentation/rubka_appearance.dart).
-
