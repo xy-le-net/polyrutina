@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
@@ -52,6 +54,100 @@ void main() {
       expect(applied, 0);
     },
   );
+
+  test(
+    'remaps imported object references without changing stored bodies',
+    () async {
+      final repository = MemoryJournalRepository();
+      final journal = JournalLayer(repository);
+      addTearDown(journal.dispose);
+      final projectedBodies = <Map<String, dynamic>>[];
+      journal.register(
+        name: 'routine_projection',
+        types: [JournalType.routine],
+        apply: (entry) {
+          projectedBodies.add(jsonDecode(entry.body) as Map<String, dynamic>);
+        },
+      );
+      const originKey = 'source-installation';
+      const sourceObject = JournalEntry(
+        id: 700,
+        sourceId: 700,
+        originKey: originKey,
+        seq: 1,
+        time: 100,
+        flags: 0,
+        type: JournalType.fieldNode,
+        body: '{"action":"create"}',
+      );
+      const sourceRoutine = JournalEntry(
+        id: 701,
+        sourceId: 701,
+        originKey: originKey,
+        seq: 2,
+        time: 101,
+        flags: 0,
+        type: JournalType.routine,
+        body:
+            '{"action":"attach_field","routine":700,"node":700,'
+            '"field_parents":[700]}',
+      );
+
+      await journal.importEntry(sourceObject);
+      await journal.importEntry(sourceRoutine);
+
+      final localObjectId = (await repository.all()).first.id;
+      expect(projectedBodies.single['routine'], localObjectId);
+      expect(projectedBodies.single['node'], localObjectId);
+      expect(projectedBodies.single['field_parents'], [localObjectId]);
+      expect((await repository.all()).last.body, sourceRoutine.body);
+    },
+  );
+
+  test('records new-version conflict choices as replayable local events', () async {
+    final repository = MemoryJournalRepository();
+    final journal = JournalLayer(repository);
+    addTearDown(journal.dispose);
+    final bodies = <String>[];
+    journal.register(
+      name: 'routine_projection',
+      types: [JournalType.routine],
+      apply: (entry) => bodies.add(entry.body),
+      reset: bodies.clear,
+    );
+    const original = JournalEntry(
+      id: 700,
+      sourceId: 700,
+      originKey: 'source-installation',
+      seq: 1,
+      time: 100,
+      flags: 0,
+      type: JournalType.routine,
+      body: '{"action":"create","name":"old"}',
+    );
+    const candidate = JournalEntry(
+      id: 701,
+      sourceId: 700,
+      originKey: 'source-installation',
+      seq: 1,
+      time: 100,
+      flags: 0,
+      type: JournalType.routine,
+      body: '{"action":"create","name":"new"}',
+    );
+    await journal.importEntry(original);
+    final conflict = await journal.importEntry(candidate);
+
+    await journal.resolveImportConflict(conflict.conflictId!, 'choose_new');
+
+    expect(bodies, [candidate.body]);
+    expect((await repository.all()).first.body, original.body);
+    expect(
+      (await repository.all()).last.type,
+      JournalType.importResolution,
+    );
+    expect(await repository.unresolvedImportConflicts(), isEmpty);
+  });
 
   test(
     'dead-letters a failed projection and pauses only that projection',

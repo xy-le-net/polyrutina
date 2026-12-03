@@ -147,7 +147,11 @@ Future<void> runArchiveImport(
   if (!context.mounted) return;
   Navigator.of(context, rootNavigator: true).pop();
 
-  if (result.routines == 0 && result.media == 0) {
+  if (result.routines == 0 &&
+      result.media == 0 &&
+      result.journalRows == 0 &&
+      result.conflicts == 0 &&
+      result.errors.isEmpty) {
     final title = i18n.t('import.empty');
     final subtitle = result.skipped > 0
         ? '${i18n.t('import.skipped_prefix')} ${result.skipped}'
@@ -168,8 +172,12 @@ Future<void> runArchiveImport(
     '${i18n.t('import.geo_prefix')} ${result.geoTraces}',
     '${i18n.t('import.media_prefix')} ${result.media}',
     '${i18n.t('import.rows_prefix')} ${result.journalRows}',
+    if (result.conflicts > 0)
+      '${i18n.t('import.conflicts_prefix')} ${result.conflicts}',
     if (result.skipped > 0)
       '${i18n.t('import.skipped_prefix')} ${result.skipped}',
+    for (final error in result.errors)
+      '${i18n.t('import.error_prefix')} $error',
   ];
   await showNotice(
     context,

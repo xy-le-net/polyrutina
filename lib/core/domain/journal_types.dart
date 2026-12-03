@@ -9,6 +9,7 @@ class JournalType {
   static const int bort = 4;
   static const int fieldNode = 5;
   static const int template = 6;
+  static const int importResolution = 7;
 
   static const List<int> active = [trace, routine, actor, fieldNode, template];
 
@@ -20,6 +21,7 @@ class JournalType {
     bort,
     fieldNode,
     template,
+    importResolution,
   ];
 }
 

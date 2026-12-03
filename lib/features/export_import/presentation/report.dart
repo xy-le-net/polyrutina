@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -17,6 +18,7 @@ import 'package:polyrutina/features/export_import/application/export_context.dar
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/widgets/progress_dialog.dart';
 import 'package:polyrutina/features/export_import/application/report_json.dart';
+import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
 
 Future<void> _buildArchiveIsolate(Map<String, dynamic> args) async {
   final zipPath = args['zipPath'] as String;
@@ -55,6 +57,45 @@ Future<void> _buildArchiveIsolate(Map<String, dynamic> args) async {
   }
 }
 
+Future<void> _buildJournalCopyIsolate(Map<String, dynamic> args) async {
+  final zipPath = args['zipPath'] as String;
+  final mediaFiles = (args['media'] as List).cast<Map<String, String>>();
+  final tempDir = Directory(
+    p.join(
+      Directory(zipPath).parent.path,
+      'tmp_copy_${DateTime.now().microsecondsSinceEpoch}',
+    ),
+  );
+  await tempDir.create();
+  final encoder = ZipFileEncoder();
+  try {
+    final manifestFile = File(p.join(tempDir.path, 'journal-copy.json'));
+    await manifestFile.writeAsString(args['manifest'] as String);
+    encoder.create(zipPath);
+    encoder.addFile(manifestFile, JournalArchiveFormat.manifestName);
+
+    final eventsFile = File(p.join(tempDir.path, 'journal.ndjson'));
+    await eventsFile.writeAsString(args['events'] as String);
+    encoder.addFile(eventsFile, JournalArchiveFormat.eventsName);
+
+    final mediaIndexFile = File(p.join(tempDir.path, 'media-index.json'));
+    await mediaIndexFile.writeAsString(args['mediaIndex'] as String);
+    encoder.addFile(mediaIndexFile, JournalArchiveFormat.mediaIndexName);
+    for (final media in mediaFiles) {
+      final file = File(media['source']!);
+      if (!await file.exists()) {
+        throw FileSystemException('Journal media file is missing', file.path);
+      }
+      encoder.addFile(file, media['archive']!);
+    }
+  } finally {
+    encoder.close();
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+  }
+}
+
 /// Builds and shares full-project or single-routine export archives.
 class ReportBuilder {
   static String _stamp() {
@@ -88,6 +129,103 @@ class ReportBuilder {
       label: 'all',
       uiContext: uiContext,
     );
+  }
+
+  static Future<String> buildFullCopy(
+    ExportContext app,
+    I18n i18n, {
+    BuildContext? uiContext,
+  }) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final token = ProgressToken();
+    if (uiContext != null && uiContext.mounted) {
+      showDialog<void>(
+        context: uiContext,
+        barrierDismissible: false,
+        barrierColor: Colors.transparent,
+        builder: (_) =>
+            ProgressDialog(token: token, title: i18n.t('export.prep')),
+      );
+    }
+
+    try {
+      token.report(0.05);
+      final entries = await app.journal.repository.all();
+      final mediaBySource = <String, JournalArchiveMedia>{};
+      final archiveFiles = <Map<String, String>>[];
+      for (final entry in entries) {
+        if (entry.type != 0) continue;
+        final decoded = jsonDecode(entry.body);
+        if (decoded is! Map<String, dynamic> || decoded['files'] is! List) {
+          continue;
+        }
+        for (final value in decoded['files'] as List) {
+          if (value is! Map<String, dynamic>) continue;
+          final sourcePath = value['path'];
+          if (sourcePath is! String || sourcePath.isEmpty) continue;
+          final key = '${entry.originKey}\n$sourcePath';
+          if (mediaBySource.containsKey(key)) continue;
+          final localPath =
+              app.journal.localMediaPath(entry.originKey, sourcePath) ??
+              sourcePath;
+          final file = File(localPath);
+          if (!await file.exists()) {
+            throw FileSystemException(
+              'Journal media referenced by ${entry.key} is missing',
+              localPath,
+            );
+          }
+          var extension = p.extension(sourcePath);
+          if (!RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(extension)) {
+            extension = '';
+          }
+          final digest = sha256.convert(key.codeUnits).toString();
+          final archivePath = 'media/${digest.substring(0, 40)}$extension';
+          final media = JournalArchiveMedia(
+            originKey: entry.originKey,
+            sourcePath: sourcePath,
+            archivePath: archivePath,
+          );
+          mediaBySource[key] = media;
+          archiveFiles.add({'archive': archivePath, 'source': localPath});
+        }
+      }
+      token.report(0.35);
+
+      final dir = await getApplicationDocumentsDirectory();
+      final exportsDir = Directory(p.join(dir.path, 'exports'));
+      if (!await exportsDir.exists()) {
+        await exportsDir.create(recursive: true);
+      }
+      final index = app.settings.nextExportIndex('journal_copy');
+      final stamp = _stamp();
+      final name =
+          'polyrutina_copy_${stamp}_${index}_'
+          '${app.settings.deviceId}_${app.settings.firstRunUnixSec}.zip';
+      final zipFile = File(p.join(exportsDir.path, name));
+      await Isolate.run(
+        () => _buildJournalCopyIsolate({
+          'zipPath': zipFile.path,
+          'manifest': JournalArchiveFormat.encodeManifest(),
+          'events': JournalArchiveFormat.encodeEvents(entries),
+          'mediaIndex': JournalArchiveFormat.encodeMediaIndex(
+            mediaBySource.values,
+          ),
+          'media': archiveFiles,
+        }),
+      );
+      token.report(0.95);
+      if (token.cancelled) return zipFile.path;
+      await Share.shareXFiles([
+        XFile(zipFile.path, mimeType: 'application/zip'),
+      ], subject: name);
+      token.report(1);
+      return zipFile.path;
+    } finally {
+      if (uiContext != null && uiContext.mounted) {
+        Navigator.of(uiContext, rootNavigator: true).pop();
+      }
+    }
   }
 
   static Future<String?> buildSingle(

@@ -26,6 +26,9 @@ class Journal extends Table {
   // Monotonic sequence within an origin.
   IntColumn get seq => integer().withDefault(const Constant(0))();
 
+  // Source database row ID, populated only for imported history events.
+  IntColumn get sourceId => integer().nullable()();
+
   // Unix timestamp in seconds.
   IntColumn get time => integer()();
 
@@ -86,12 +89,53 @@ class JournalProjectionHealth extends Table {
   Set<Column<Object>> get primaryKey => {projection};
 }
 
+class JournalImportConflicts extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  IntColumn get originId => integer()();
+
+  IntColumn get seq => integer()();
+
+  IntColumn get existingJournalId => integer()();
+
+  IntColumn get candidateSourceId => integer()();
+
+  IntColumn get candidateTime => integer()();
+
+  IntColumn get candidateFlags => integer()();
+
+  IntColumn get candidateType => integer()();
+
+  TextColumn get candidateBody => text()();
+
+  TextColumn get candidateHash => text()();
+
+  IntColumn get createdAt => integer()();
+
+  TextColumn get resolution => text().nullable()();
+
+  IntColumn get resolvedAt => integer().nullable()();
+}
+
+class JournalMediaMappings extends Table {
+  IntColumn get originId => integer()();
+
+  TextColumn get sourcePath => text()();
+
+  TextColumn get localPath => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {originId, sourcePath};
+}
+
 @DriftDatabase(
   tables: [
     Journal,
     JournalOrigins,
     JournalDeadLetters,
     JournalProjectionHealth,
+    JournalImportConflicts,
+    JournalMediaMappings,
   ],
 )
 class AppDb extends _$AppDb {
@@ -102,7 +146,7 @@ class AppDb extends _$AppDb {
 
   // Increment when the database schema changes.
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -111,6 +155,7 @@ class AppDb extends _$AppDb {
       await _createTypeIndex();
       await _createIdentityIndexes();
       await _createDeadLetterIndexes();
+      await _createImportConflictIndexes();
     },
     onUpgrade: (m, from, to) async {
       if (from < 2) await _createTypeIndex();
@@ -136,6 +181,14 @@ class AppDb extends _$AppDb {
         await m.createTable(journalDeadLetters);
         await m.createTable(journalProjectionHealth);
         await _createDeadLetterIndexes();
+      }
+      if (from < 5) {
+        await m.addColumn(journal, journal.sourceId);
+        await m.createTable(journalImportConflicts);
+        await _createImportConflictIndexes();
+      }
+      if (from < 6) {
+        await m.createTable(journalMediaMappings);
       }
     },
   );
@@ -168,6 +221,21 @@ class AppDb extends _$AppDb {
     await customStatement(
       'CREATE INDEX IF NOT EXISTS journal_dead_letter_unresolved_idx '
       'ON journal_dead_letters (projection, resolved_at, source_journal_id)',
+    );
+  }
+
+  Future<void> _createImportConflictIndexes() async {
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS journal_import_conflict_candidate_idx '
+      'ON journal_import_conflicts (origin_id, seq, candidate_hash)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS journal_import_conflict_pending_idx '
+      'ON journal_import_conflicts (resolved_at, created_at)',
+    );
+    await customStatement(
+      'CREATE UNIQUE INDEX IF NOT EXISTS journal_origin_source_id_idx '
+      'ON journal (origin_id, source_id) WHERE source_id IS NOT NULL',
     );
   }
 }

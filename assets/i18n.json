@@ -201,6 +201,10 @@
     "common.help": "пояснение",
     "export.prep": "подготовка архива",
     "export.cancel": "отмена",
+    "export.state": "срез",
+    "export.copy": "копия",
+    "import.conflicts_prefix": "конфликтов:",
+    "import.error_prefix": "ошибка:",
 
     "checklist.mark_all": "отметить все",
     "checklist.unmark_all": "снять все",
@@ -490,6 +494,10 @@
     "common.help": "help",
     "export.prep": "preparing archive",
     "export.cancel": "cancel",
+    "export.state": "snapshot",
+    "export.copy": "full copy",
+    "import.conflicts_prefix": "conflicts:",
+    "import.error_prefix": "error:",
 
     "checklist.mark_all": "mark all",
     "checklist.unmark_all": "unmark all",

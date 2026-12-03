@@ -1,10 +1,13 @@
 // Rubka data UI: invokes archive, compaction, storage, and media services.
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:polyrutina/core/localization/providers.dart';
+import 'package:polyrutina/core/localization/i18n.dart';
+import 'package:polyrutina/core/data/journal_repository.dart';
 import 'package:polyrutina/features/traces/application/providers.dart';
 import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
@@ -46,6 +49,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   int _journalBytes = 0;
   int _mediaBytes = 0;
   int _exportsBytes = 0;
+  int _importConflictCount = 0;
   bool _sizeLoaded = false;
   bool _compacting = false;
 
@@ -404,11 +408,16 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
         }
       }
 
+      final conflicts = await ref
+          .read(journalLayerProvider)
+          .repository
+          .unresolvedImportConflicts();
       if (!mounted) return;
       setState(() {
         _journalBytes = j;
         _mediaBytes = m;
         _exportsBytes = x;
+        _importConflictCount = conflicts.length;
         _sizeLoaded = true;
       });
     } catch (_) {}
@@ -516,6 +525,205 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     );
     await _refreshSize();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _exportCopy() async {
+    final i18n = ref.read(i18nProvider)!;
+    try {
+      await ReportBuilder.buildFullCopy(
+        ref.read(exportContextProvider),
+        i18n,
+        uiContext: context,
+      );
+    } catch (error) {
+      if (mounted) await showNotice(context, title: '$error');
+    }
+    await _refreshSize();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _exportDlo() async {
+    final journal = ref.read(journalLayerProvider);
+    try {
+      await ReportBuilder.buildDloCopy(journal);
+    } catch (error) {
+      if (mounted) await showNotice(context, title: '$error');
+    }
+    await _refreshSize();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showProjectionFailures() async {
+    final i18n = ref.read(i18nProvider)!;
+    final failures = ref.read(journalLayerProvider).projectionFailures;
+    if (failures.isEmpty) {
+      await showNotice(context, title: i18n.t('import.empty'));
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(i18n.t('bort.dlo')),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final failure in failures) ...[
+                  Text(failure.projection),
+                  SelectableText(failure.sourceKey),
+                  Text(failure.error),
+                  const Divider(),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(i18n.t('common.ok')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _reviewImportConflicts() async {
+    final i18n = ref.read(i18nProvider)!;
+    final journal = ref.read(journalLayerProvider);
+    while (mounted) {
+      final conflicts = await journal.repository.unresolvedImportConflicts();
+      if (conflicts.isEmpty) {
+        await showNotice(context, title: i18n.t('import.empty'));
+        break;
+      }
+      final conflict = conflicts.first;
+      final choice = await showDialog<_ImportConflictChoice>(
+        context: context,
+        builder: (dialogContext) => _ImportConflictDialog(
+          conflict: conflict,
+          i18n: i18n,
+        ),
+      );
+      if (choice == null || !mounted) break;
+      String? mergedBody;
+      if (choice.resolution == 'merge') {
+        mergedBody = await _mergeConflictFields(conflict, i18n);
+        if (mergedBody == null) continue;
+      }
+      try {
+        await journal.resolveImportConflict(
+          conflict.id,
+          choice.resolution,
+          mergedBody: mergedBody,
+        );
+      } catch (error) {
+        if (mounted) await showNotice(context, title: '$error');
+        break;
+      }
+      if (choice.resolution == 'dead_letter') {
+        await showNotice(
+          context,
+          title: '${i18n.t('bort.dlo')}: ${conflict.existing.key}',
+        );
+        break;
+      }
+    }
+    await _refreshSize();
+    if (mounted) setState(() {});
+  }
+
+  Future<String?> _mergeConflictFields(
+    JournalImportConflict conflict,
+    I18n i18n,
+  ) async {
+    final oldValue = jsonDecode(conflict.existing.body);
+    final newValue = jsonDecode(conflict.incoming.body);
+    if (oldValue is! Map<String, dynamic> || newValue is! Map<String, dynamic>) {
+      await showNotice(
+        context,
+        title: i18n.t('import.merge_unavailable'),
+      );
+      return null;
+    }
+    final keys = {...oldValue.keys, ...newValue.keys}.toList()..sort();
+    final choices = <String, bool>{};
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(i18n.t('import.merge')),
+          content: SizedBox(
+            width: 640,
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (final key in keys)
+                    Row(
+                      children: [
+                        Expanded(flex: 2, child: Text(key)),
+                        DropdownButton<bool>(
+                          value: choices[key] ?? false,
+                          items: [
+                            DropdownMenuItem(
+                              value: false,
+                              child: Text(i18n.t('import.actual')),
+                            ),
+                            DropdownMenuItem(
+                              value: true,
+                              child: Text(i18n.t('import.candidate')),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setDialogState(() => choices[key] = value);
+                          },
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            jsonEncode(
+                              choices[key] == true
+                                  ? newValue[key]
+                                  : oldValue[key],
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(i18n.t('common.cancel')),
+            ),
+            TextButton(
+              onPressed: () {
+                final merged = <String, dynamic>{};
+                for (final key in keys) {
+                  final useNew = choices[key] ?? false;
+                  if (useNew && newValue.containsKey(key)) {
+                    merged[key] = newValue[key];
+                  } else if (oldValue.containsKey(key)) {
+                    merged[key] = oldValue[key];
+                  }
+                }
+                Navigator.of(dialogContext).pop(jsonEncode(merged));
+              },
+              child: Text(i18n.t('import.merge')),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _clearExports() async {
@@ -774,6 +982,38 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
         label: i18n.t('bort.journal'),
         value: _fmtSize(_journalBytes, i18n.t),
         fg: fg,
+        trailing: Pult(
+          spec: PultSpec(
+            id: 'journal-dlo',
+            icon: Icons.warning_amber_outlined,
+            subsBuilder: () => [
+              PultSpec(
+                id: 'dlo-projection',
+                icon: Icons.broken_image_outlined,
+                label: '${i18n.t('bort.dlo.damaged')} '
+                    '(${ref.read(journalLayerProvider).projectionFailures.length})',
+                onTap: _showProjectionFailures,
+              ),
+              PultSpec(
+                id: 'dlo-conflicts',
+                icon: Icons.compare_arrows,
+                label: '${i18n.t('import.conflicts_prefix')} '
+                    '($_importConflictCount)',
+                onTap: _reviewImportConflicts,
+              ),
+              PultSpec(
+                id: 'dlo-export',
+                icon: Icons.archive_outlined,
+                label: i18n.t('bort.dlo.export'),
+                onTap: _exportDlo,
+              ),
+            ],
+          ),
+          fg: fgsignal,
+          bg: bg,
+          signal: fgsignal,
+          overrideSize: side,
+        ),
       ),
       if (failures.isNotEmpty) ...[
         _valueRow(
@@ -925,7 +1165,20 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           spec: PultSpec(
             id: 'export',
             icon: Icons.upload,
-            onTap: _export,
+            subsBuilder: () => [
+              PultSpec(
+                id: 'export-state',
+                icon: Icons.filter_alt_outlined,
+                label: i18n.t('export.state'),
+                onTap: _export,
+              ),
+              PultSpec(
+                id: 'export-copy',
+                icon: Icons.archive_outlined,
+                label: i18n.t('export.copy'),
+                onTap: _exportCopy,
+              ),
+            ],
             longSubs: () => [
               PultSpec(
                 id: 'clear_exports',
@@ -988,6 +1241,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     required String value,
     required Color fg,
     VoidCallback? onTap,
+    Widget? trailing,
   }) {
     final bort = ref.read(operationalLayerProvider);
     final side = PultScope.of(context).smallSide;
@@ -1002,17 +1256,27 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           style: TextStyle(color: fg),
           textAlign: TextAlign.end,
         ),
-        controls: onTap == null
-            ? Text(
+        controls: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onTap == null)
+              Text(
                 value,
                 style: TextStyle(color: fg, fontFamily: 'monospace'),
               )
-            : LinkText(
+            else
+              LinkText(
                 text: value,
-                fontSize: BortMetrics.of(context, compact: true).numberFontSize,
+                fontSize: BortMetrics.of(
+                  context,
+                  compact: true,
+                ).numberFontSize,
                 fontFamily: 'monospace',
                 onTap: onTap,
               ),
+            if (trailing != null) trailing,
+          ],
+        ),
       ),
     );
   }

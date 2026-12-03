@@ -2,13 +2,17 @@
 
 import 'dart:convert';
 import 'dart:developer' as developer;
+import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
 import 'package:polyrutina/core/data/journal_layer.dart';
+import 'package:polyrutina/core/data/journal_repository.dart';
+import 'package:polyrutina/core/domain/journal_entry.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/export_import/application/import_archive_reader.dart';
 import 'package:polyrutina/features/export_import/application/import_media_repository.dart';
+import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
 import 'package:polyrutina/features/routines/application/routine_access.dart';
 import 'package:polyrutina/features/traces/application/trace_access.dart';
 import 'package:polyrutina/features/traces/domain/trace.dart';
@@ -31,6 +35,8 @@ class ImportResult {
   final int journalRows;
   final int bytes;
   final int skipped;
+  final int conflicts;
+  final List<String> errors;
 
   const ImportResult({
     this.routines = 0,
@@ -46,6 +52,8 @@ class ImportResult {
     this.journalRows = 0,
     this.bytes = 0,
     this.skipped = 0,
+    this.conflicts = 0,
+    this.errors = const [],
   });
 
   ImportResult merge(ImportResult other) => ImportResult(
@@ -62,6 +70,8 @@ class ImportResult {
     journalRows: journalRows + other.journalRows,
     bytes: bytes + other.bytes,
     skipped: skipped + other.skipped,
+    conflicts: conflicts + other.conflicts,
+    errors: [...errors, ...other.errors],
   );
 }
 
@@ -93,7 +103,7 @@ class ArchiveImportService {
           error: error,
           stackTrace: stackTrace,
         );
-        total = total.merge(const ImportResult(skipped: 1));
+        total = total.merge(ImportResult(skipped: 1, errors: ['$error']));
       }
     }
     if (paths.isNotEmpty) onProgress?.call(1.0);
@@ -102,15 +112,13 @@ class ArchiveImportService {
 
   Future<ImportResult> _importZip(ExportContext app, String path) async {
     final archive = await _archiveReader.read(path);
+    final fullCopy = _entryByName(archive, JournalArchiveFormat.manifestName);
+    if (fullCopy != null) {
+      return _importJournalCopy(app, archive, fullCopy);
+    }
     final journalRowsBefore = await app.journal.lastEntryId();
 
-    ImportArchiveEntry? dataFile;
-    for (final entry in archive) {
-      if (entry.name == 'data.json') {
-        dataFile = entry;
-        break;
-      }
-    }
+    final dataFile = _entryByName(archive, 'data.json');
     if (dataFile == null) {
       return const ImportResult(skipped: 1);
     }
@@ -362,6 +370,159 @@ class ArchiveImportService {
       bytes: mediaBytes,
       skipped: skipped,
     );
+  }
+
+  Future<ImportResult> _importJournalCopy(
+    ExportContext app,
+    List<ImportArchiveEntry> archive,
+    ImportArchiveEntry manifestFile,
+  ) async {
+    final eventsFile = _entryByName(archive, JournalArchiveFormat.eventsName);
+    final mediaIndexFile = _entryByName(
+      archive,
+      JournalArchiveFormat.mediaIndexName,
+    );
+    if (eventsFile == null || mediaIndexFile == null) {
+      throw const FormatException('Journal copy is missing required files.');
+    }
+    final data = JournalArchiveFormat.decode(
+      manifestText: utf8.decode(manifestFile.content),
+      eventsText: utf8.decode(eventsFile.content),
+      mediaIndexText: utf8.decode(mediaIndexFile.content),
+    );
+    final archiveFiles = <String, ImportArchiveEntry>{};
+    for (final entry in archive) {
+      if (!entry.isFile) continue;
+      if (archiveFiles.containsKey(entry.name)) {
+        throw FormatException('Duplicate archive file: ${entry.name}');
+      }
+      archiveFiles[entry.name] = entry;
+    }
+    final mediaBySource = <String, JournalArchiveMedia>{
+      for (final media in data.media)
+        '${media.originKey}\n${media.sourcePath}': media,
+    };
+    for (final entry in data.entries) {
+      if (entry.type != JournalType.trace) continue;
+      Object? decoded;
+      try {
+        decoded = jsonDecode(entry.body);
+      } on FormatException {
+        continue;
+      }
+      if (decoded is! Map<String, dynamic> || decoded['files'] is! List) {
+        continue;
+      }
+      for (final value in decoded['files'] as List) {
+        if (value is! Map<String, dynamic>) continue;
+        final sourcePath = value['path'];
+        if (sourcePath is! String || sourcePath.isEmpty) continue;
+        if (!mediaBySource.containsKey('${entry.originKey}\n$sourcePath')) {
+          throw FormatException(
+            'Journal copy does not contain media referenced by ${entry.key}.',
+          );
+        }
+      }
+    }
+
+    final existingByKey = {
+      for (final entry in await app.journal.repository.all()) entry.key: entry,
+    };
+    final needsImport = <JournalEntry>[];
+    var duplicates = 0;
+    var conflicts = 0;
+    for (final entry in data.entries) {
+      if (!existingByKey.containsKey(entry.key)) {
+        needsImport.add(entry);
+        continue;
+      }
+      final result = await app.journal.importEntry(entry);
+      if (result.status == JournalImportStatus.conflict) {
+        conflicts++;
+      } else {
+        duplicates++;
+      }
+    }
+    if (conflicts > 0) {
+      return ImportResult(skipped: duplicates, conflicts: conflicts);
+    }
+
+    final written = <String>[];
+    final localMediaPaths = <String, String>{};
+    var mediaBytes = 0;
+    try {
+      for (final item in data.media) {
+        final key = '${item.originKey}\n${item.sourcePath}';
+        final existingPath = app.journal.localMediaPath(
+          item.originKey,
+          item.sourcePath,
+        );
+        if (existingPath != null && await File(existingPath).exists()) {
+          localMediaPaths[key] = existingPath;
+          continue;
+        }
+        final file = archiveFiles[item.archivePath];
+        if (file == null) {
+          throw FormatException('Journal copy is missing ${item.archivePath}.');
+        }
+        final extension = p.extension(item.sourcePath);
+        final safeExtension =
+            RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(extension)
+            ? extension
+            : '';
+        final index = app.settings.nextMediaIndex();
+        final name = safeFileName(
+          'media_${index}_${app.settings.deviceId}_'
+          '${app.settings.firstRunUnixSec}$safeExtension',
+        );
+        final savedPath = await _mediaRepository.save(name, file.content);
+        written.add(savedPath);
+        localMediaPaths[key] = savedPath;
+        mediaBytes += file.content.length;
+      }
+
+      var imported = 0;
+      await app.journal.transaction(() async {
+        for (final item in data.media) {
+          final key = '${item.originKey}\n${item.sourcePath}';
+          final localPath = localMediaPaths[key];
+          if (localPath == null) {
+            throw StateError('Imported media has no local path.');
+          }
+          await app.journal.saveImportedMediaMapping(
+            originKey: item.originKey,
+            sourcePath: item.sourcePath,
+            localPath: localPath,
+          );
+        }
+        for (final entry in needsImport) {
+          final result = await app.journal.importEntry(entry);
+          if (result.status == JournalImportStatus.conflict) {
+            throw StateError('Journal conflict appeared during import.');
+          }
+          if (result.status == JournalImportStatus.inserted) imported++;
+        }
+      });
+      return ImportResult(
+        media: localMediaPaths.length,
+        journalRows: imported,
+        bytes: mediaBytes,
+        skipped: duplicates,
+      );
+    } catch (_) {
+      await _rollback(written);
+      rethrow;
+    }
+  }
+
+  ImportArchiveEntry? _entryByName(
+    List<ImportArchiveEntry> archive,
+    String name,
+  ) {
+    for (final entry in archive) {
+      if (entry.name == name) return entry;
+    }
+    return null;
   }
 
   Future<void> _rollback(List<String> written) async {

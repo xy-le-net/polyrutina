@@ -1,6 +1,8 @@
 // Journal storage port and Drift adapter; allocates immutable origin/sequence
 // identities atomically with local journal rows.
 
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:crypto/crypto.dart';
 import 'package:polyrutina/core/data/database.dart';
@@ -28,10 +30,56 @@ class JournalProjectionFailure {
   });
 }
 
+enum JournalImportStatus { inserted, duplicate, conflict }
+
+class JournalImportResult {
+  const JournalImportResult({
+    required this.status,
+    required this.existing,
+    required this.incoming,
+    this.conflictId,
+  });
+
+  final JournalImportStatus status;
+  final JournalEntry? existing;
+  final JournalEntry incoming;
+  final int? conflictId;
+}
+
+class JournalImportConflict {
+  const JournalImportConflict({
+    required this.id,
+    required this.existing,
+    required this.incoming,
+    required this.createdAt,
+    required this.resolution,
+  });
+
+  final int id;
+  final JournalEntry existing;
+  final JournalEntry incoming;
+  final int createdAt;
+  final String? resolution;
+}
+
 abstract interface class JournalRepository {
   Future<void> initialize();
   Future<T> transaction<T>(Future<T> Function() action);
   Future<int> insert({required int type, required String body, int flags = 0});
+  Future<JournalImportResult> insertImported(JournalEntry entry);
+  Future<List<JournalImportConflict>> unresolvedImportConflicts();
+  Future<void> resolveImportConflict(
+    int id,
+    String resolution, {
+    String? mergedBody,
+  });
+  Future<Map<String, Map<int, int>>> sourceIdMappings();
+  Future<Map<String, Map<String, String>>> mediaPathMappings();
+  Future<void> saveMediaPathMapping({
+    required String originKey,
+    required String sourcePath,
+    required String localPath,
+  });
   Future<void> recordProjectionFailure({
     required JournalEntry entry,
     required String projection,
@@ -212,6 +260,411 @@ class DriftJournalRepository implements JournalRepository {
   }
 
   @override
+  Future<JournalImportResult> insertImported(JournalEntry entry) async {
+    await initialize();
+    final sourceId = entry.sourceId;
+    if (entry.seq <= 0 ||
+        entry.seq >= _maxSequence ||
+        sourceId == null ||
+        sourceId <= 0) {
+      throw ArgumentError('An imported journal entry has an invalid identity.');
+    }
+    return _db.transaction(() async {
+      final originId = await _originIdFor(entry.originKey);
+      final existingRow = await _db
+          .customSelect(
+            'SELECT * FROM journal WHERE origin_id = ? AND seq = ?',
+            variables: [Variable<int>(originId), Variable<int>(entry.seq)],
+          )
+          .getSingleOrNull();
+      if (existingRow != null) {
+        final existing = await _entryById(existingRow.read<int>('id'));
+        if (existing.type == entry.type &&
+            existing.time == entry.time &&
+            existing.flags == entry.flags &&
+            existing.body == entry.body) {
+          await _attachSourceId(originId, existing.id, sourceId);
+          return JournalImportResult(
+            status: JournalImportStatus.duplicate,
+            existing: existing,
+            incoming: entry,
+          );
+        }
+        final conflictId = await _recordImportConflict(
+          originId: originId,
+          existing: existing,
+          incoming: entry,
+        );
+        return JournalImportResult(
+          status: JournalImportStatus.conflict,
+          existing: existing,
+          incoming: entry,
+          conflictId: conflictId,
+        );
+      }
+
+      final existingSource = await _db
+          .customSelect(
+            'SELECT id FROM journal WHERE origin_id = ? AND source_id = ?',
+            variables: [Variable<int>(originId), Variable<int>(sourceId)],
+          )
+          .getSingleOrNull();
+      if (existingSource != null) {
+        throw StateError(
+          'Source journal ID $sourceId is already mapped for '
+          '${entry.originKey}.',
+        );
+      }
+
+      final id = await _db
+          .into(_db.journal)
+          .insert(
+            JournalCompanion.insert(
+              originId: Value(originId),
+              seq: Value(entry.seq),
+              sourceId: Value(sourceId),
+              time: entry.time,
+              flags: Value(entry.flags),
+              type: entry.type,
+              body: entry.body,
+            ),
+          );
+      await _advanceOriginCounter(originId, entry.seq);
+      final inserted = JournalEntry(
+        id: id,
+        originKey: entry.originKey,
+        seq: entry.seq,
+        sourceId: sourceId,
+        time: entry.time,
+        flags: entry.flags,
+        type: entry.type,
+        body: entry.body,
+      );
+      return JournalImportResult(
+        status: JournalImportStatus.inserted,
+        existing: null,
+        incoming: inserted,
+      );
+    });
+  }
+
+  Future<int> _originIdFor(String originKey) async {
+    if (originKey == _localOriginKey) return _localOriginId!;
+    final existing = await (_db.select(
+      _db.journalOrigins,
+    )..where((origin) => origin.originKey.equals(originKey))).getSingleOrNull();
+    if (existing != null) return existing.id;
+    return _db
+        .into(_db.journalOrigins)
+        .insert(JournalOriginsCompanion(originKey: Value(originKey)));
+  }
+
+  Future<void> _attachSourceId(
+    int originId,
+    int journalId,
+    int sourceId,
+  ) async {
+    if (sourceId == journalId) return;
+    final mapped = await _db
+        .customSelect(
+          'SELECT id FROM journal WHERE origin_id = ? AND source_id = ?',
+          variables: [Variable<int>(originId), Variable<int>(sourceId)],
+        )
+        .getSingleOrNull();
+    if (mapped != null) {
+      if (mapped.read<int>('id') != journalId) {
+        throw StateError(
+          'Source journal ID $sourceId is already mapped to another entry.',
+        );
+      }
+      return;
+    }
+    await _db.customUpdate(
+      'UPDATE journal SET source_id = ? WHERE id = ? AND source_id IS NULL',
+      variables: [Variable<int>(sourceId), Variable<int>(journalId)],
+      updates: {_db.journal},
+    );
+  }
+
+  Future<int> _recordImportConflict({
+    required int originId,
+    required JournalEntry existing,
+    required JournalEntry incoming,
+  }) async {
+    final candidateHash = sha256
+        .convert(
+          [
+            incoming.sourceId,
+            incoming.time,
+            incoming.flags,
+            incoming.type,
+            incoming.body,
+          ].join('\n').codeUnits,
+        )
+        .toString();
+    final createdAt = DateTime.now().millisecondsSinceEpoch;
+    await _db.customInsert(
+      'INSERT OR IGNORE INTO journal_import_conflicts '
+      '(origin_id, seq, existing_journal_id, candidate_source_id, '
+      'candidate_time, candidate_flags, candidate_type, candidate_body, '
+      'candidate_hash, created_at, resolution, resolved_at) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)',
+      variables: [
+        Variable<int>(originId),
+        Variable<int>(incoming.seq),
+        Variable<int>(existing.id),
+        Variable<int>(incoming.sourceId!),
+        Variable<int>(incoming.time),
+        Variable<int>(incoming.flags),
+        Variable<int>(incoming.type),
+        Variable<String>(incoming.body),
+        Variable<String>(candidateHash),
+        Variable<int>(createdAt),
+      ],
+      updates: {_db.journalImportConflicts},
+    );
+    final conflict =
+        await (_db.select(_db.journalImportConflicts)..where(
+              (row) =>
+                  row.originId.equals(originId) &
+                  row.seq.equals(incoming.seq) &
+                  row.candidateHash.equals(candidateHash),
+            ))
+            .getSingle();
+    return conflict.id;
+  }
+
+  @override
+  Future<List<JournalImportConflict>> unresolvedImportConflicts() async {
+    await initialize();
+    final rows = await _db
+        .customSelect(
+          'SELECT c.id, c.existing_journal_id, c.candidate_source_id, '
+          'c.candidate_time, c.candidate_flags, c.candidate_type, '
+          'c.candidate_body, c.created_at, c.resolution, '
+          'o.origin_key, o.is_local '
+          'FROM journal_import_conflicts c '
+          'JOIN journal_origins o ON o.id = c.origin_id '
+          'WHERE c.resolved_at IS NULL ORDER BY c.created_at, c.id',
+        )
+        .get();
+    final conflicts = <JournalImportConflict>[];
+    for (final row in rows) {
+      final existing = await _entryById(row.read<int>('existing_journal_id'));
+      final originKey = row.read<bool>('is_local')
+          ? _localOriginKey
+          : row.read<String?>('origin_key');
+      if (originKey == null) {
+        throw StateError('An import conflict has no journal origin key.');
+      }
+      conflicts.add(
+        JournalImportConflict(
+          id: row.read<int>('id'),
+          existing: existing,
+          incoming: JournalEntry(
+            id: row.read<int>('candidate_source_id'),
+            originKey: originKey,
+            seq: existing.seq,
+            sourceId: row.read<int>('candidate_source_id'),
+            time: row.read<int>('candidate_time'),
+            flags: row.read<int>('candidate_flags'),
+            type: row.read<int>('candidate_type'),
+            body: row.read<String>('candidate_body'),
+          ),
+          createdAt: row.read<int>('created_at'),
+          resolution: row.read<String?>('resolution'),
+        ),
+      );
+    }
+    return conflicts;
+  }
+
+  @override
+  Future<void> resolveImportConflict(
+    int id,
+    String resolution, {
+    String? mergedBody,
+  }) async {
+    const resolutions = {'keep_existing', 'choose_new', 'merge', 'dead_letter'};
+    if (!resolutions.contains(resolution)) {
+      throw ArgumentError.value(resolution, 'resolution');
+    }
+    await initialize();
+    await _db.transaction(() async {
+      final conflict = (await unresolvedImportConflicts()).where(
+        (item) => item.id == id,
+      );
+      if (conflict.isEmpty) {
+        throw StateError('The import conflict is missing or already resolved.');
+      }
+      final item = conflict.single;
+      final String? chosenBody;
+      final int chosenType;
+      final int chosenTime;
+      final int chosenFlags;
+      final int? chosenSourceId;
+      if (resolution == 'choose_new') {
+        chosenBody = item.incoming.body;
+        chosenType = item.incoming.type;
+        chosenTime = item.incoming.time;
+        chosenFlags = item.incoming.flags;
+        chosenSourceId = item.incoming.sourceId;
+      } else if (resolution == 'merge') {
+        final body = mergedBody;
+        if (body == null) {
+          throw ArgumentError('A merged body is required for this resolution.');
+        }
+        final decoded = jsonDecode(body);
+        if (decoded is! Map<String, dynamic>) {
+          throw const FormatException('Merged journal body must be an object.');
+        }
+        chosenBody = body;
+        chosenType = item.existing.type;
+        chosenTime = item.incoming.time;
+        chosenFlags = item.incoming.flags;
+        chosenSourceId = item.incoming.sourceId;
+      } else {
+        chosenBody = item.existing.body;
+        chosenType = item.existing.type;
+        chosenTime = item.existing.time;
+        chosenFlags = item.existing.flags;
+        chosenSourceId = item.existing.sourceId;
+      }
+      await insert(
+        type: JournalType.importResolution,
+        body: jsonEncode({
+          'action': 'resolve_import_conflict',
+          'resolution': resolution,
+          'origin_key': item.existing.originKey,
+          'seq': item.existing.seq,
+          if (resolution != 'dead_letter') ...{
+            'source_id': chosenSourceId,
+            'time': chosenTime,
+            'flags': chosenFlags,
+            'type': chosenType,
+            'body': chosenBody,
+          },
+        }),
+      );
+      final resolvedAt = resolution == 'dead_letter'
+          ? null
+          : DateTime.now().millisecondsSinceEpoch;
+      final affected = await _db.customUpdate(
+        'UPDATE journal_import_conflicts SET resolution = ?, resolved_at = ? '
+        'WHERE id = ? AND resolved_at IS NULL',
+        variables: [
+          Variable<String>(resolution),
+          Variable<int?>(resolvedAt),
+          Variable<int>(id),
+        ],
+        updates: {_db.journalImportConflicts},
+      );
+      if (affected != 1) {
+        throw StateError('The import conflict is missing or already resolved.');
+      }
+    });
+  }
+
+  Future<void> _advanceOriginCounter(int originId, int seq) async {
+    final origin = await (_db.select(
+      _db.journalOrigins,
+    )..where((row) => row.id.equals(originId))).getSingle();
+    if (origin.isLocal && origin.nextSeq <= seq) {
+      if (seq >= _maxSequence) {
+        throw StateError('The local journal sequence is exhausted.');
+      }
+      await (_db.update(_db.journalOrigins)
+            ..where((row) => row.id.equals(originId)))
+          .write(JournalOriginsCompanion(nextSeq: Value(seq + 1)));
+    }
+  }
+
+  Future<JournalEntry> _entryById(int id) async {
+    final result = await (_db.select(
+      _db.journal,
+    )..where((entry) => entry.id.equals(id))).getSingle();
+    final origins = await (_db.select(
+      _db.journalOrigins,
+    )..where((origin) => origin.id.equals(result.originId))).getSingle();
+    final key = origins.isLocal ? _localOriginKey : origins.originKey;
+    if (key == null) throw StateError('A journal origin has no external key.');
+    return JournalEntry(
+      id: result.id,
+      originKey: key,
+      seq: result.seq,
+      sourceId: result.sourceId,
+      time: result.time,
+      flags: result.flags,
+      type: result.type,
+      body: result.body,
+    );
+  }
+
+  @override
+  Future<Map<String, Map<int, int>>> sourceIdMappings() async {
+    await initialize();
+    final rows = await _db
+        .customSelect(
+          'SELECT j.id, j.source_id, o.origin_key, o.is_local '
+          'FROM journal j JOIN journal_origins o ON o.id = j.origin_id '
+          'WHERE j.source_id IS NOT NULL',
+        )
+        .get();
+    final mappings = <String, Map<int, int>>{};
+    for (final row in rows) {
+      final key = row.read<bool>('is_local')
+          ? _localOriginKey
+          : row.read<String?>('origin_key');
+      if (key == null) throw StateError('A source ID has no journal origin.');
+      mappings
+          .putIfAbsent(key, () => {})
+          .putIfAbsent(row.read<int>('source_id'), () => row.read<int>('id'));
+    }
+    return mappings;
+  }
+
+  @override
+  Future<Map<String, Map<String, String>>> mediaPathMappings() async {
+    await initialize();
+    final rows = await _db
+        .customSelect(
+          'SELECT m.source_path, m.local_path, o.origin_key, o.is_local '
+          'FROM journal_media_mappings m '
+          'JOIN journal_origins o ON o.id = m.origin_id',
+        )
+        .get();
+    final mappings = <String, Map<String, String>>{};
+    for (final row in rows) {
+      final key = row.read<bool>('is_local')
+          ? _localOriginKey
+          : row.read<String?>('origin_key');
+      if (key == null) throw StateError('A media mapping has no origin key.');
+      mappings.putIfAbsent(key, () => {})[row.read<String>('source_path')] = row
+          .read<String>('local_path');
+    }
+    return mappings;
+  }
+
+  @override
+  Future<void> saveMediaPathMapping({
+    required String originKey,
+    required String sourcePath,
+    required String localPath,
+  }) async {
+    await initialize();
+    final originId = await _originIdFor(originKey);
+    await _db
+        .into(_db.journalMediaMappings)
+        .insertOnConflictUpdate(
+          JournalMediaMappingsCompanion.insert(
+            originId: originId,
+            sourcePath: sourcePath,
+            localPath: localPath,
+          ),
+        );
+  }
+
+  @override
   Future<void> recordProjectionFailure({
     required JournalEntry entry,
     required String projection,
@@ -379,6 +832,7 @@ class DriftJournalRepository implements JournalRepository {
       id: entry.id,
       originKey: originKey,
       seq: entry.seq,
+      sourceId: entry.sourceId,
       time: entry.time,
       flags: entry.flags,
       type: entry.type,
@@ -400,6 +854,15 @@ class DriftJournalRepository implements JournalRepository {
         'Cannot compact the journal while projection failures are unresolved.',
       );
     }
+    final conflictCount = await _db
+        .customSelect('SELECT COUNT(*) AS count FROM journal_import_conflicts')
+        .getSingle()
+        .then((row) => row.read<int>('count'));
+    if (conflictCount > 0) {
+      throw StateError(
+        'Cannot compact the journal while import conflicts are retained.',
+      );
+    }
     await _db.delete(_db.journal).go();
   }
 
@@ -410,6 +873,7 @@ class DriftJournalRepository implements JournalRepository {
       await _db.delete(_db.journal).go();
       await _db.delete(_db.journalDeadLetters).go();
       await _db.delete(_db.journalProjectionHealth).go();
+      await _db.delete(_db.journalImportConflicts).go();
     });
   }
 
@@ -421,7 +885,10 @@ class DriftJournalRepository implements JournalRepository {
       'AND NOT EXISTS ('
       'SELECT 1 FROM journal_dead_letters d '
       'WHERE d.origin_id = journal.origin_id '
-      'AND d.seq = journal.seq AND d.resolved_at IS NULL)',
+      'AND d.seq = journal.seq AND d.resolved_at IS NULL) '
+      'AND NOT EXISTS ('
+      'SELECT 1 FROM journal_import_conflicts c '
+      'WHERE c.origin_id = journal.origin_id AND c.seq = journal.seq)',
       variables: [const Variable<int>(JournalFlag.synced)],
       updates: {_db.journal},
     );

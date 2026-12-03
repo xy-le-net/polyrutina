@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:polyrutina/core/data/atomic_json.dart';
 import 'package:polyrutina/core/data/journal_repository.dart';
 import 'package:polyrutina/core/domain/journal_entry.dart';
+import 'package:polyrutina/core/domain/journal_types.dart';
 
 typedef ApplyFn = void Function(JournalEntry entry);
 typedef ResetFn = void Function();
@@ -41,6 +42,9 @@ class JournalLayer extends ChangeNotifier {
   final Map<String, _LayerReg> _layers = {};
   final Map<String, int> _savedIds = {};
   final Map<String, JournalProjectionFailure> _projectionFailures = {};
+  final Map<String, Map<int, int>> _sourceIds = {};
+  final Map<String, Map<String, String>> _sourceMediaPaths = {};
+  final Map<String, JournalEntry> _resolvedImportBodies = {};
   final Set<String> _blockedLayers = {};
   final Set<String> _retryingLayers = {};
 
@@ -58,6 +62,9 @@ class JournalLayer extends ChangeNotifier {
 
   Future<void> init() async {
     await repository.initialize();
+    _replaceSourceIdMappings(await repository.sourceIdMappings());
+    _replaceMediaPathMappings(await repository.mediaPathMappings());
+    await _reloadResolutionOverrides();
     await _loadProjectionFailures();
     final dir = await getApplicationDocumentsDirectory();
     _stateFile = File(p.join(dir.path, 'journal_layer.json'));
@@ -123,10 +130,213 @@ class JournalLayer extends ChangeNotifier {
     _txDepth++;
     try {
       return await repository.transaction(action);
+    } catch (_) {
+      _replaceSourceIdMappings(await repository.sourceIdMappings());
+      _replaceMediaPathMappings(await repository.mediaPathMappings());
+      rethrow;
     } finally {
       _txDepth--;
-      if (_txDepth == 0) await pump();
+      if (_txDepth == 0) {
+        _replaceSourceIdMappings(await repository.sourceIdMappings());
+        _replaceMediaPathMappings(await repository.mediaPathMappings());
+        await _reloadResolutionOverrides();
+        await pump();
+      }
     }
+  }
+
+  Future<JournalImportResult> importEntry(JournalEntry entry) async {
+    final result = await repository.insertImported(entry);
+    if (result.status != JournalImportStatus.conflict) {
+      final localId = result.existing?.id ?? result.incoming.id;
+      _sourceIds.putIfAbsent(entry.originKey, () => {})[entry.sourceId!] =
+          localId;
+    }
+    if (result.status == JournalImportStatus.inserted &&
+        entry.type == JournalType.importResolution) {
+      await _reloadResolutionOverrides();
+    }
+    if (result.status == JournalImportStatus.inserted && _txDepth == 0) {
+      await pump();
+    }
+    return result;
+  }
+
+  void _replaceSourceIdMappings(Map<String, Map<int, int>> mappings) {
+    _sourceIds
+      ..clear()
+      ..addAll({
+        for (final entry in mappings.entries)
+          entry.key: Map<int, int>.of(entry.value),
+      });
+  }
+
+  void _replaceMediaPathMappings(Map<String, Map<String, String>> mappings) {
+    _sourceMediaPaths
+      ..clear()
+      ..addAll({
+        for (final entry in mappings.entries)
+          entry.key: Map<String, String>.of(entry.value),
+      });
+  }
+
+  Future<void> saveImportedMediaMapping({
+    required String originKey,
+    required String sourcePath,
+    required String localPath,
+  }) async {
+    await repository.saveMediaPathMapping(
+      originKey: originKey,
+      sourcePath: sourcePath,
+      localPath: localPath,
+    );
+    _sourceMediaPaths.putIfAbsent(originKey, () => {})[sourcePath] = localPath;
+  }
+
+  String? localMediaPath(String originKey, String sourcePath) =>
+      _sourceMediaPaths[originKey]?[sourcePath];
+
+  Future<void> _reloadResolutionOverrides() async {
+    final entries = await repository.all();
+    _resolvedImportBodies.clear();
+    for (final event in entries) {
+      if (event.type != JournalType.importResolution) continue;
+      final decoded = jsonDecode(event.body);
+      if (decoded is! Map<String, dynamic> ||
+          !{'choose_new', 'merge'}.contains(decoded['resolution'])) {
+        continue;
+      }
+      final originKey = decoded['origin_key'];
+      final seq = decoded['seq'];
+      final type = decoded['type'];
+      final time = decoded['time'];
+      final flags = decoded['flags'];
+      final body = decoded['body'];
+      final sourceId = decoded['source_id'];
+      if (originKey is! String ||
+          seq is! int ||
+          type is! int ||
+          time is! int ||
+          flags is! int ||
+          body is! String ||
+          sourceId is! int) {
+        throw const FormatException('Import resolution event is malformed.');
+      }
+      final key = '$originKey.${seq.toString().padLeft(20, '0')}';
+      _resolvedImportBodies[key] = JournalEntry(
+        id: event.id,
+        originKey: originKey,
+        seq: seq,
+        sourceId: sourceId,
+        time: time,
+        flags: flags,
+        type: type,
+        body: body,
+      );
+    }
+  }
+
+  Future<void> resolveImportConflict(
+    int id,
+    String resolution, {
+    String? mergedBody,
+  }) async {
+    await repository.resolveImportConflict(
+      id,
+      resolution,
+      mergedBody: mergedBody,
+    );
+    await _reloadResolutionOverrides();
+    await reread();
+  }
+
+  int _localSourceId(String originKey, int sourceId) =>
+      _sourceIds[originKey]?[sourceId] ?? sourceId;
+
+  JournalEntry _entryForProjection(JournalEntry entry) {
+    final resolved = _resolvedImportBodies[entry.key];
+    final source = resolved == null
+        ? entry
+        : JournalEntry(
+            id: entry.id,
+            originKey: entry.originKey,
+            seq: entry.seq,
+            sourceId: resolved.sourceId,
+            time: resolved.time,
+            flags: resolved.flags,
+            type: resolved.type,
+            body: resolved.body,
+          );
+    if (source.sourceId == null) return source;
+    final decoded = jsonDecode(source.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw const FormatException('Journal event body is not an object.');
+    }
+    final data = Map<String, dynamic>.of(decoded);
+    int mapValue(Object? value) => value is num
+        ? _localSourceId(source.originKey, value.toInt())
+        : value as int;
+    List<dynamic> mapList(Object? value) =>
+        value is List ? value.map(mapValue).toList() : value as List<dynamic>;
+
+    switch (source.type) {
+      case JournalType.routine:
+        final routine = data['routine'];
+        if (routine is num) {
+          data['routine'] = mapValue(routine);
+        } else if (routine is Map<String, dynamic>) {
+          final mappedRoutine = Map<String, dynamic>.of(routine);
+          if (mappedRoutine['id'] is num) {
+            mappedRoutine['id'] = mapValue(mappedRoutine['id']);
+          }
+          if (mappedRoutine['field_parents'] is List) {
+            mappedRoutine['field_parents'] = mapList(
+              mappedRoutine['field_parents'],
+            );
+          }
+          data['routine'] = mappedRoutine;
+        }
+        if (data['node'] is num) data['node'] = mapValue(data['node']);
+        if (data['field_parents'] is List) {
+          data['field_parents'] = mapList(data['field_parents']);
+        }
+      case JournalType.fieldNode:
+        for (final key in ['id', 'parent']) {
+          if (data[key] is num) data[key] = mapValue(data[key]);
+        }
+        for (final key in ['parents', 'children']) {
+          if (data[key] is List) data[key] = mapList(data[key]);
+        }
+      case JournalType.trace:
+        for (final key in ['target']) {
+          if (data[key] is num) data[key] = mapValue(data[key]);
+        }
+        for (final key in ['parents', 'children', 'field_parents']) {
+          if (data[key] is List) data[key] = mapList(data[key]);
+        }
+        if (data['items'] is List) {
+          data['items'] = (data['items'] as List).map((value) {
+            if (value is! Map<String, dynamic>) return value;
+            final item = Map<String, dynamic>.of(value);
+            for (final key in ['parents', 'children']) {
+              if (item[key] is List) item[key] = mapList(item[key]);
+            }
+            return item;
+          }).toList();
+        }
+        if (data['files'] is List) {
+          data['files'] = (data['files'] as List).map((value) {
+            if (value is! Map<String, dynamic>) return value;
+            final file = Map<String, dynamic>.of(value);
+            final path = file['path'];
+            if (path is String) {
+              file['path'] = localMediaPath(source.originKey, path) ?? path;
+            }
+            return file;
+          }).toList();
+        }
+    }
+    return source.copyWith(body: jsonEncode(data));
   }
 
   Future<void> pump() async {
@@ -160,7 +370,7 @@ class JournalLayer extends ChangeNotifier {
               }
               if (l.types.contains(e.type)) {
                 try {
-                  l.apply(e);
+                  l.apply(_entryForProjection(e));
                 } catch (error) {
                   try {
                     await repository.recordProjectionFailure(

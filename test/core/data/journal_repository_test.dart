@@ -2,6 +2,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polyrutina/core/data/database.dart';
 import 'package:polyrutina/core/data/journal_repository.dart';
+import 'package:polyrutina/core/domain/journal_entry.dart';
+import 'package:polyrutina/core/domain/journal_types.dart';
 
 import '../../support/memory_installation_identity_store.dart';
 
@@ -46,6 +48,102 @@ void main() {
     );
     expect(entries.first.key, endsWith('.00000000000000000001'));
   });
+
+  test('imports immutable history with stable source ID mappings', () async {
+    final db = AppDb.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repository = DriftJournalRepository(
+      db,
+      identityStore: MemoryInstallationIdentityStore(),
+    );
+    const originKey = 'remote-installation';
+    const source = JournalEntry(
+      id: 700,
+      sourceId: 700,
+      originKey: originKey,
+      seq: 12,
+      time: 123,
+      flags: 4,
+      type: JournalType.fieldNode,
+      body: '{"action":"create"}',
+    );
+
+    final inserted = await repository.insertImported(source);
+
+    expect(inserted.status, JournalImportStatus.inserted);
+    expect(inserted.incoming.id, 1);
+    expect(inserted.incoming.sourceId, 700);
+    expect((await repository.all()).single.body, source.body);
+    expect(await repository.sourceIdMappings(), {
+      originKey: {700: 1},
+    });
+
+    final duplicate = await repository.insertImported(source);
+    expect(duplicate.status, JournalImportStatus.duplicate);
+    expect(await repository.countEntries(), 1);
+
+    final conflicting = JournalEntry(
+      id: source.id,
+      sourceId: source.sourceId,
+      originKey: source.originKey,
+      seq: source.seq,
+      time: source.time,
+      flags: source.flags,
+      type: source.type,
+      body: '{"action":"delete"}',
+    );
+    final conflict = await repository.insertImported(conflicting);
+
+    expect(conflict.status, JournalImportStatus.conflict);
+    expect(conflict.conflictId, isNotNull);
+    expect((await repository.unresolvedImportConflicts()), hasLength(1));
+    expect((await repository.all()).single.body, source.body);
+    await expectLater(repository.clearEntries(), throwsStateError);
+    expect(await repository.deleteSynced(), 0);
+
+    await repository.resolveImportConflict(
+      conflict.conflictId!,
+      'keep_existing',
+    );
+    expect(await repository.unresolvedImportConflicts(), isEmpty);
+    await repository.clearAll();
+    expect(await repository.countEntries(), 0);
+    expect(await db.select(db.journalImportConflicts).get(), isEmpty);
+  });
+
+  test(
+    'importing local-origin history advances the sequence allocator',
+    () async {
+      final db = AppDb.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      final identityStore = MemoryInstallationIdentityStore();
+      final repository = DriftJournalRepository(
+        db,
+        identityStore: identityStore,
+      );
+      await repository.initialize();
+
+      await repository.insertImported(
+        JournalEntry(
+          id: 500,
+          sourceId: 500,
+          originKey: identityStore.currentKey,
+          seq: 9,
+          time: 123,
+          flags: 0,
+          type: JournalType.routine,
+          body: '{}',
+        ),
+      );
+
+      final newId = await repository.insert(
+        type: JournalType.routine,
+        body: '{}',
+      );
+      final entries = await repository.all();
+      expect(entries.singleWhere((entry) => entry.id == newId).seq, 10);
+    },
+  );
 
   test('rolls back sequence allocation with the journal insert', () async {
     final db = AppDb.forTesting(NativeDatabase.memory());

@@ -43,6 +43,17 @@ class $JournalTable extends Journal with TableInfo<$JournalTable, JournalData> {
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _sourceIdMeta = const VerificationMeta(
+    'sourceId',
+  );
+  @override
+  late final GeneratedColumn<int> sourceId = GeneratedColumn<int>(
+    'source_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _timeMeta = const VerificationMeta('time');
   @override
   late final GeneratedColumn<int> time = GeneratedColumn<int>(
@@ -85,6 +96,7 @@ class $JournalTable extends Journal with TableInfo<$JournalTable, JournalData> {
     id,
     originId,
     seq,
+    sourceId,
     time,
     flags,
     type,
@@ -115,6 +127,12 @@ class $JournalTable extends Journal with TableInfo<$JournalTable, JournalData> {
       context.handle(
         _seqMeta,
         seq.isAcceptableOrUnknown(data['seq']!, _seqMeta),
+      );
+    }
+    if (data.containsKey('source_id')) {
+      context.handle(
+        _sourceIdMeta,
+        sourceId.isAcceptableOrUnknown(data['source_id']!, _sourceIdMeta),
       );
     }
     if (data.containsKey('time')) {
@@ -168,6 +186,10 @@ class $JournalTable extends Journal with TableInfo<$JournalTable, JournalData> {
         DriftSqlType.int,
         data['${effectivePrefix}seq'],
       )!,
+      sourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}source_id'],
+      ),
       time: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}time'],
@@ -197,6 +219,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
   final int id;
   final int originId;
   final int seq;
+  final int? sourceId;
   final int time;
   final int flags;
   final int type;
@@ -205,6 +228,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
     required this.id,
     required this.originId,
     required this.seq,
+    this.sourceId,
     required this.time,
     required this.flags,
     required this.type,
@@ -216,6 +240,9 @@ class JournalData extends DataClass implements Insertable<JournalData> {
     map['id'] = Variable<int>(id);
     map['origin_id'] = Variable<int>(originId);
     map['seq'] = Variable<int>(seq);
+    if (!nullToAbsent || sourceId != null) {
+      map['source_id'] = Variable<int>(sourceId);
+    }
     map['time'] = Variable<int>(time);
     map['flags'] = Variable<int>(flags);
     map['type'] = Variable<int>(type);
@@ -228,6 +255,9 @@ class JournalData extends DataClass implements Insertable<JournalData> {
       id: Value(id),
       originId: Value(originId),
       seq: Value(seq),
+      sourceId: sourceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sourceId),
       time: Value(time),
       flags: Value(flags),
       type: Value(type),
@@ -244,6 +274,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
       id: serializer.fromJson<int>(json['id']),
       originId: serializer.fromJson<int>(json['originId']),
       seq: serializer.fromJson<int>(json['seq']),
+      sourceId: serializer.fromJson<int?>(json['sourceId']),
       time: serializer.fromJson<int>(json['time']),
       flags: serializer.fromJson<int>(json['flags']),
       type: serializer.fromJson<int>(json['type']),
@@ -257,6 +288,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
       'id': serializer.toJson<int>(id),
       'originId': serializer.toJson<int>(originId),
       'seq': serializer.toJson<int>(seq),
+      'sourceId': serializer.toJson<int?>(sourceId),
       'time': serializer.toJson<int>(time),
       'flags': serializer.toJson<int>(flags),
       'type': serializer.toJson<int>(type),
@@ -268,6 +300,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
     int? id,
     int? originId,
     int? seq,
+    Value<int?> sourceId = const Value.absent(),
     int? time,
     int? flags,
     int? type,
@@ -276,6 +309,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
     id: id ?? this.id,
     originId: originId ?? this.originId,
     seq: seq ?? this.seq,
+    sourceId: sourceId.present ? sourceId.value : this.sourceId,
     time: time ?? this.time,
     flags: flags ?? this.flags,
     type: type ?? this.type,
@@ -286,6 +320,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
       id: data.id.present ? data.id.value : this.id,
       originId: data.originId.present ? data.originId.value : this.originId,
       seq: data.seq.present ? data.seq.value : this.seq,
+      sourceId: data.sourceId.present ? data.sourceId.value : this.sourceId,
       time: data.time.present ? data.time.value : this.time,
       flags: data.flags.present ? data.flags.value : this.flags,
       type: data.type.present ? data.type.value : this.type,
@@ -299,6 +334,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
           ..write('id: $id, ')
           ..write('originId: $originId, ')
           ..write('seq: $seq, ')
+          ..write('sourceId: $sourceId, ')
           ..write('time: $time, ')
           ..write('flags: $flags, ')
           ..write('type: $type, ')
@@ -308,7 +344,8 @@ class JournalData extends DataClass implements Insertable<JournalData> {
   }
 
   @override
-  int get hashCode => Object.hash(id, originId, seq, time, flags, type, body);
+  int get hashCode =>
+      Object.hash(id, originId, seq, sourceId, time, flags, type, body);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -316,6 +353,7 @@ class JournalData extends DataClass implements Insertable<JournalData> {
           other.id == this.id &&
           other.originId == this.originId &&
           other.seq == this.seq &&
+          other.sourceId == this.sourceId &&
           other.time == this.time &&
           other.flags == this.flags &&
           other.type == this.type &&
@@ -326,6 +364,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
   final Value<int> id;
   final Value<int> originId;
   final Value<int> seq;
+  final Value<int?> sourceId;
   final Value<int> time;
   final Value<int> flags;
   final Value<int> type;
@@ -334,6 +373,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
     this.id = const Value.absent(),
     this.originId = const Value.absent(),
     this.seq = const Value.absent(),
+    this.sourceId = const Value.absent(),
     this.time = const Value.absent(),
     this.flags = const Value.absent(),
     this.type = const Value.absent(),
@@ -343,6 +383,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
     this.id = const Value.absent(),
     this.originId = const Value.absent(),
     this.seq = const Value.absent(),
+    this.sourceId = const Value.absent(),
     required int time,
     this.flags = const Value.absent(),
     required int type,
@@ -354,6 +395,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
     Expression<int>? id,
     Expression<int>? originId,
     Expression<int>? seq,
+    Expression<int>? sourceId,
     Expression<int>? time,
     Expression<int>? flags,
     Expression<int>? type,
@@ -363,6 +405,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
       if (id != null) 'id': id,
       if (originId != null) 'origin_id': originId,
       if (seq != null) 'seq': seq,
+      if (sourceId != null) 'source_id': sourceId,
       if (time != null) 'time': time,
       if (flags != null) 'flags': flags,
       if (type != null) 'type': type,
@@ -374,6 +417,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
     Value<int>? id,
     Value<int>? originId,
     Value<int>? seq,
+    Value<int?>? sourceId,
     Value<int>? time,
     Value<int>? flags,
     Value<int>? type,
@@ -383,6 +427,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
       id: id ?? this.id,
       originId: originId ?? this.originId,
       seq: seq ?? this.seq,
+      sourceId: sourceId ?? this.sourceId,
       time: time ?? this.time,
       flags: flags ?? this.flags,
       type: type ?? this.type,
@@ -401,6 +446,9 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
     }
     if (seq.present) {
       map['seq'] = Variable<int>(seq.value);
+    }
+    if (sourceId.present) {
+      map['source_id'] = Variable<int>(sourceId.value);
     }
     if (time.present) {
       map['time'] = Variable<int>(time.value);
@@ -423,6 +471,7 @@ class JournalCompanion extends UpdateCompanion<JournalData> {
           ..write('id: $id, ')
           ..write('originId: $originId, ')
           ..write('seq: $seq, ')
+          ..write('sourceId: $sourceId, ')
           ..write('time: $time, ')
           ..write('flags: $flags, ')
           ..write('type: $type, ')
@@ -1739,6 +1788,1064 @@ class JournalProjectionHealthCompanion
   }
 }
 
+class $JournalImportConflictsTable extends JournalImportConflicts
+    with TableInfo<$JournalImportConflictsTable, JournalImportConflict> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $JournalImportConflictsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _originIdMeta = const VerificationMeta(
+    'originId',
+  );
+  @override
+  late final GeneratedColumn<int> originId = GeneratedColumn<int>(
+    'origin_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _seqMeta = const VerificationMeta('seq');
+  @override
+  late final GeneratedColumn<int> seq = GeneratedColumn<int>(
+    'seq',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _existingJournalIdMeta = const VerificationMeta(
+    'existingJournalId',
+  );
+  @override
+  late final GeneratedColumn<int> existingJournalId = GeneratedColumn<int>(
+    'existing_journal_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _candidateSourceIdMeta = const VerificationMeta(
+    'candidateSourceId',
+  );
+  @override
+  late final GeneratedColumn<int> candidateSourceId = GeneratedColumn<int>(
+    'candidate_source_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _candidateTimeMeta = const VerificationMeta(
+    'candidateTime',
+  );
+  @override
+  late final GeneratedColumn<int> candidateTime = GeneratedColumn<int>(
+    'candidate_time',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _candidateFlagsMeta = const VerificationMeta(
+    'candidateFlags',
+  );
+  @override
+  late final GeneratedColumn<int> candidateFlags = GeneratedColumn<int>(
+    'candidate_flags',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _candidateTypeMeta = const VerificationMeta(
+    'candidateType',
+  );
+  @override
+  late final GeneratedColumn<int> candidateType = GeneratedColumn<int>(
+    'candidate_type',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _candidateBodyMeta = const VerificationMeta(
+    'candidateBody',
+  );
+  @override
+  late final GeneratedColumn<String> candidateBody = GeneratedColumn<String>(
+    'candidate_body',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _candidateHashMeta = const VerificationMeta(
+    'candidateHash',
+  );
+  @override
+  late final GeneratedColumn<String> candidateHash = GeneratedColumn<String>(
+    'candidate_hash',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _resolutionMeta = const VerificationMeta(
+    'resolution',
+  );
+  @override
+  late final GeneratedColumn<String> resolution = GeneratedColumn<String>(
+    'resolution',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resolvedAtMeta = const VerificationMeta(
+    'resolvedAt',
+  );
+  @override
+  late final GeneratedColumn<int> resolvedAt = GeneratedColumn<int>(
+    'resolved_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    originId,
+    seq,
+    existingJournalId,
+    candidateSourceId,
+    candidateTime,
+    candidateFlags,
+    candidateType,
+    candidateBody,
+    candidateHash,
+    createdAt,
+    resolution,
+    resolvedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'journal_import_conflicts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<JournalImportConflict> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('origin_id')) {
+      context.handle(
+        _originIdMeta,
+        originId.isAcceptableOrUnknown(data['origin_id']!, _originIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_originIdMeta);
+    }
+    if (data.containsKey('seq')) {
+      context.handle(
+        _seqMeta,
+        seq.isAcceptableOrUnknown(data['seq']!, _seqMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_seqMeta);
+    }
+    if (data.containsKey('existing_journal_id')) {
+      context.handle(
+        _existingJournalIdMeta,
+        existingJournalId.isAcceptableOrUnknown(
+          data['existing_journal_id']!,
+          _existingJournalIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_existingJournalIdMeta);
+    }
+    if (data.containsKey('candidate_source_id')) {
+      context.handle(
+        _candidateSourceIdMeta,
+        candidateSourceId.isAcceptableOrUnknown(
+          data['candidate_source_id']!,
+          _candidateSourceIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_candidateSourceIdMeta);
+    }
+    if (data.containsKey('candidate_time')) {
+      context.handle(
+        _candidateTimeMeta,
+        candidateTime.isAcceptableOrUnknown(
+          data['candidate_time']!,
+          _candidateTimeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_candidateTimeMeta);
+    }
+    if (data.containsKey('candidate_flags')) {
+      context.handle(
+        _candidateFlagsMeta,
+        candidateFlags.isAcceptableOrUnknown(
+          data['candidate_flags']!,
+          _candidateFlagsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_candidateFlagsMeta);
+    }
+    if (data.containsKey('candidate_type')) {
+      context.handle(
+        _candidateTypeMeta,
+        candidateType.isAcceptableOrUnknown(
+          data['candidate_type']!,
+          _candidateTypeMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_candidateTypeMeta);
+    }
+    if (data.containsKey('candidate_body')) {
+      context.handle(
+        _candidateBodyMeta,
+        candidateBody.isAcceptableOrUnknown(
+          data['candidate_body']!,
+          _candidateBodyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_candidateBodyMeta);
+    }
+    if (data.containsKey('candidate_hash')) {
+      context.handle(
+        _candidateHashMeta,
+        candidateHash.isAcceptableOrUnknown(
+          data['candidate_hash']!,
+          _candidateHashMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_candidateHashMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('resolution')) {
+      context.handle(
+        _resolutionMeta,
+        resolution.isAcceptableOrUnknown(data['resolution']!, _resolutionMeta),
+      );
+    }
+    if (data.containsKey('resolved_at')) {
+      context.handle(
+        _resolvedAtMeta,
+        resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  JournalImportConflict map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return JournalImportConflict(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      originId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}origin_id'],
+      )!,
+      seq: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}seq'],
+      )!,
+      existingJournalId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}existing_journal_id'],
+      )!,
+      candidateSourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}candidate_source_id'],
+      )!,
+      candidateTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}candidate_time'],
+      )!,
+      candidateFlags: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}candidate_flags'],
+      )!,
+      candidateType: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}candidate_type'],
+      )!,
+      candidateBody: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}candidate_body'],
+      )!,
+      candidateHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}candidate_hash'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+      resolution: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}resolution'],
+      ),
+      resolvedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}resolved_at'],
+      ),
+    );
+  }
+
+  @override
+  $JournalImportConflictsTable createAlias(String alias) {
+    return $JournalImportConflictsTable(attachedDatabase, alias);
+  }
+}
+
+class JournalImportConflict extends DataClass
+    implements Insertable<JournalImportConflict> {
+  final int id;
+  final int originId;
+  final int seq;
+  final int existingJournalId;
+  final int candidateSourceId;
+  final int candidateTime;
+  final int candidateFlags;
+  final int candidateType;
+  final String candidateBody;
+  final String candidateHash;
+  final int createdAt;
+  final String? resolution;
+  final int? resolvedAt;
+  const JournalImportConflict({
+    required this.id,
+    required this.originId,
+    required this.seq,
+    required this.existingJournalId,
+    required this.candidateSourceId,
+    required this.candidateTime,
+    required this.candidateFlags,
+    required this.candidateType,
+    required this.candidateBody,
+    required this.candidateHash,
+    required this.createdAt,
+    this.resolution,
+    this.resolvedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['origin_id'] = Variable<int>(originId);
+    map['seq'] = Variable<int>(seq);
+    map['existing_journal_id'] = Variable<int>(existingJournalId);
+    map['candidate_source_id'] = Variable<int>(candidateSourceId);
+    map['candidate_time'] = Variable<int>(candidateTime);
+    map['candidate_flags'] = Variable<int>(candidateFlags);
+    map['candidate_type'] = Variable<int>(candidateType);
+    map['candidate_body'] = Variable<String>(candidateBody);
+    map['candidate_hash'] = Variable<String>(candidateHash);
+    map['created_at'] = Variable<int>(createdAt);
+    if (!nullToAbsent || resolution != null) {
+      map['resolution'] = Variable<String>(resolution);
+    }
+    if (!nullToAbsent || resolvedAt != null) {
+      map['resolved_at'] = Variable<int>(resolvedAt);
+    }
+    return map;
+  }
+
+  JournalImportConflictsCompanion toCompanion(bool nullToAbsent) {
+    return JournalImportConflictsCompanion(
+      id: Value(id),
+      originId: Value(originId),
+      seq: Value(seq),
+      existingJournalId: Value(existingJournalId),
+      candidateSourceId: Value(candidateSourceId),
+      candidateTime: Value(candidateTime),
+      candidateFlags: Value(candidateFlags),
+      candidateType: Value(candidateType),
+      candidateBody: Value(candidateBody),
+      candidateHash: Value(candidateHash),
+      createdAt: Value(createdAt),
+      resolution: resolution == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolution),
+      resolvedAt: resolvedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(resolvedAt),
+    );
+  }
+
+  factory JournalImportConflict.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return JournalImportConflict(
+      id: serializer.fromJson<int>(json['id']),
+      originId: serializer.fromJson<int>(json['originId']),
+      seq: serializer.fromJson<int>(json['seq']),
+      existingJournalId: serializer.fromJson<int>(json['existingJournalId']),
+      candidateSourceId: serializer.fromJson<int>(json['candidateSourceId']),
+      candidateTime: serializer.fromJson<int>(json['candidateTime']),
+      candidateFlags: serializer.fromJson<int>(json['candidateFlags']),
+      candidateType: serializer.fromJson<int>(json['candidateType']),
+      candidateBody: serializer.fromJson<String>(json['candidateBody']),
+      candidateHash: serializer.fromJson<String>(json['candidateHash']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      resolution: serializer.fromJson<String?>(json['resolution']),
+      resolvedAt: serializer.fromJson<int?>(json['resolvedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'originId': serializer.toJson<int>(originId),
+      'seq': serializer.toJson<int>(seq),
+      'existingJournalId': serializer.toJson<int>(existingJournalId),
+      'candidateSourceId': serializer.toJson<int>(candidateSourceId),
+      'candidateTime': serializer.toJson<int>(candidateTime),
+      'candidateFlags': serializer.toJson<int>(candidateFlags),
+      'candidateType': serializer.toJson<int>(candidateType),
+      'candidateBody': serializer.toJson<String>(candidateBody),
+      'candidateHash': serializer.toJson<String>(candidateHash),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'resolution': serializer.toJson<String?>(resolution),
+      'resolvedAt': serializer.toJson<int?>(resolvedAt),
+    };
+  }
+
+  JournalImportConflict copyWith({
+    int? id,
+    int? originId,
+    int? seq,
+    int? existingJournalId,
+    int? candidateSourceId,
+    int? candidateTime,
+    int? candidateFlags,
+    int? candidateType,
+    String? candidateBody,
+    String? candidateHash,
+    int? createdAt,
+    Value<String?> resolution = const Value.absent(),
+    Value<int?> resolvedAt = const Value.absent(),
+  }) => JournalImportConflict(
+    id: id ?? this.id,
+    originId: originId ?? this.originId,
+    seq: seq ?? this.seq,
+    existingJournalId: existingJournalId ?? this.existingJournalId,
+    candidateSourceId: candidateSourceId ?? this.candidateSourceId,
+    candidateTime: candidateTime ?? this.candidateTime,
+    candidateFlags: candidateFlags ?? this.candidateFlags,
+    candidateType: candidateType ?? this.candidateType,
+    candidateBody: candidateBody ?? this.candidateBody,
+    candidateHash: candidateHash ?? this.candidateHash,
+    createdAt: createdAt ?? this.createdAt,
+    resolution: resolution.present ? resolution.value : this.resolution,
+    resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
+  );
+  JournalImportConflict copyWithCompanion(
+    JournalImportConflictsCompanion data,
+  ) {
+    return JournalImportConflict(
+      id: data.id.present ? data.id.value : this.id,
+      originId: data.originId.present ? data.originId.value : this.originId,
+      seq: data.seq.present ? data.seq.value : this.seq,
+      existingJournalId: data.existingJournalId.present
+          ? data.existingJournalId.value
+          : this.existingJournalId,
+      candidateSourceId: data.candidateSourceId.present
+          ? data.candidateSourceId.value
+          : this.candidateSourceId,
+      candidateTime: data.candidateTime.present
+          ? data.candidateTime.value
+          : this.candidateTime,
+      candidateFlags: data.candidateFlags.present
+          ? data.candidateFlags.value
+          : this.candidateFlags,
+      candidateType: data.candidateType.present
+          ? data.candidateType.value
+          : this.candidateType,
+      candidateBody: data.candidateBody.present
+          ? data.candidateBody.value
+          : this.candidateBody,
+      candidateHash: data.candidateHash.present
+          ? data.candidateHash.value
+          : this.candidateHash,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      resolution: data.resolution.present
+          ? data.resolution.value
+          : this.resolution,
+      resolvedAt: data.resolvedAt.present
+          ? data.resolvedAt.value
+          : this.resolvedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('JournalImportConflict(')
+          ..write('id: $id, ')
+          ..write('originId: $originId, ')
+          ..write('seq: $seq, ')
+          ..write('existingJournalId: $existingJournalId, ')
+          ..write('candidateSourceId: $candidateSourceId, ')
+          ..write('candidateTime: $candidateTime, ')
+          ..write('candidateFlags: $candidateFlags, ')
+          ..write('candidateType: $candidateType, ')
+          ..write('candidateBody: $candidateBody, ')
+          ..write('candidateHash: $candidateHash, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('resolution: $resolution, ')
+          ..write('resolvedAt: $resolvedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    originId,
+    seq,
+    existingJournalId,
+    candidateSourceId,
+    candidateTime,
+    candidateFlags,
+    candidateType,
+    candidateBody,
+    candidateHash,
+    createdAt,
+    resolution,
+    resolvedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is JournalImportConflict &&
+          other.id == this.id &&
+          other.originId == this.originId &&
+          other.seq == this.seq &&
+          other.existingJournalId == this.existingJournalId &&
+          other.candidateSourceId == this.candidateSourceId &&
+          other.candidateTime == this.candidateTime &&
+          other.candidateFlags == this.candidateFlags &&
+          other.candidateType == this.candidateType &&
+          other.candidateBody == this.candidateBody &&
+          other.candidateHash == this.candidateHash &&
+          other.createdAt == this.createdAt &&
+          other.resolution == this.resolution &&
+          other.resolvedAt == this.resolvedAt);
+}
+
+class JournalImportConflictsCompanion
+    extends UpdateCompanion<JournalImportConflict> {
+  final Value<int> id;
+  final Value<int> originId;
+  final Value<int> seq;
+  final Value<int> existingJournalId;
+  final Value<int> candidateSourceId;
+  final Value<int> candidateTime;
+  final Value<int> candidateFlags;
+  final Value<int> candidateType;
+  final Value<String> candidateBody;
+  final Value<String> candidateHash;
+  final Value<int> createdAt;
+  final Value<String?> resolution;
+  final Value<int?> resolvedAt;
+  const JournalImportConflictsCompanion({
+    this.id = const Value.absent(),
+    this.originId = const Value.absent(),
+    this.seq = const Value.absent(),
+    this.existingJournalId = const Value.absent(),
+    this.candidateSourceId = const Value.absent(),
+    this.candidateTime = const Value.absent(),
+    this.candidateFlags = const Value.absent(),
+    this.candidateType = const Value.absent(),
+    this.candidateBody = const Value.absent(),
+    this.candidateHash = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.resolution = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+  });
+  JournalImportConflictsCompanion.insert({
+    this.id = const Value.absent(),
+    required int originId,
+    required int seq,
+    required int existingJournalId,
+    required int candidateSourceId,
+    required int candidateTime,
+    required int candidateFlags,
+    required int candidateType,
+    required String candidateBody,
+    required String candidateHash,
+    required int createdAt,
+    this.resolution = const Value.absent(),
+    this.resolvedAt = const Value.absent(),
+  }) : originId = Value(originId),
+       seq = Value(seq),
+       existingJournalId = Value(existingJournalId),
+       candidateSourceId = Value(candidateSourceId),
+       candidateTime = Value(candidateTime),
+       candidateFlags = Value(candidateFlags),
+       candidateType = Value(candidateType),
+       candidateBody = Value(candidateBody),
+       candidateHash = Value(candidateHash),
+       createdAt = Value(createdAt);
+  static Insertable<JournalImportConflict> custom({
+    Expression<int>? id,
+    Expression<int>? originId,
+    Expression<int>? seq,
+    Expression<int>? existingJournalId,
+    Expression<int>? candidateSourceId,
+    Expression<int>? candidateTime,
+    Expression<int>? candidateFlags,
+    Expression<int>? candidateType,
+    Expression<String>? candidateBody,
+    Expression<String>? candidateHash,
+    Expression<int>? createdAt,
+    Expression<String>? resolution,
+    Expression<int>? resolvedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (originId != null) 'origin_id': originId,
+      if (seq != null) 'seq': seq,
+      if (existingJournalId != null) 'existing_journal_id': existingJournalId,
+      if (candidateSourceId != null) 'candidate_source_id': candidateSourceId,
+      if (candidateTime != null) 'candidate_time': candidateTime,
+      if (candidateFlags != null) 'candidate_flags': candidateFlags,
+      if (candidateType != null) 'candidate_type': candidateType,
+      if (candidateBody != null) 'candidate_body': candidateBody,
+      if (candidateHash != null) 'candidate_hash': candidateHash,
+      if (createdAt != null) 'created_at': createdAt,
+      if (resolution != null) 'resolution': resolution,
+      if (resolvedAt != null) 'resolved_at': resolvedAt,
+    });
+  }
+
+  JournalImportConflictsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? originId,
+    Value<int>? seq,
+    Value<int>? existingJournalId,
+    Value<int>? candidateSourceId,
+    Value<int>? candidateTime,
+    Value<int>? candidateFlags,
+    Value<int>? candidateType,
+    Value<String>? candidateBody,
+    Value<String>? candidateHash,
+    Value<int>? createdAt,
+    Value<String?>? resolution,
+    Value<int?>? resolvedAt,
+  }) {
+    return JournalImportConflictsCompanion(
+      id: id ?? this.id,
+      originId: originId ?? this.originId,
+      seq: seq ?? this.seq,
+      existingJournalId: existingJournalId ?? this.existingJournalId,
+      candidateSourceId: candidateSourceId ?? this.candidateSourceId,
+      candidateTime: candidateTime ?? this.candidateTime,
+      candidateFlags: candidateFlags ?? this.candidateFlags,
+      candidateType: candidateType ?? this.candidateType,
+      candidateBody: candidateBody ?? this.candidateBody,
+      candidateHash: candidateHash ?? this.candidateHash,
+      createdAt: createdAt ?? this.createdAt,
+      resolution: resolution ?? this.resolution,
+      resolvedAt: resolvedAt ?? this.resolvedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (originId.present) {
+      map['origin_id'] = Variable<int>(originId.value);
+    }
+    if (seq.present) {
+      map['seq'] = Variable<int>(seq.value);
+    }
+    if (existingJournalId.present) {
+      map['existing_journal_id'] = Variable<int>(existingJournalId.value);
+    }
+    if (candidateSourceId.present) {
+      map['candidate_source_id'] = Variable<int>(candidateSourceId.value);
+    }
+    if (candidateTime.present) {
+      map['candidate_time'] = Variable<int>(candidateTime.value);
+    }
+    if (candidateFlags.present) {
+      map['candidate_flags'] = Variable<int>(candidateFlags.value);
+    }
+    if (candidateType.present) {
+      map['candidate_type'] = Variable<int>(candidateType.value);
+    }
+    if (candidateBody.present) {
+      map['candidate_body'] = Variable<String>(candidateBody.value);
+    }
+    if (candidateHash.present) {
+      map['candidate_hash'] = Variable<String>(candidateHash.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (resolution.present) {
+      map['resolution'] = Variable<String>(resolution.value);
+    }
+    if (resolvedAt.present) {
+      map['resolved_at'] = Variable<int>(resolvedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('JournalImportConflictsCompanion(')
+          ..write('id: $id, ')
+          ..write('originId: $originId, ')
+          ..write('seq: $seq, ')
+          ..write('existingJournalId: $existingJournalId, ')
+          ..write('candidateSourceId: $candidateSourceId, ')
+          ..write('candidateTime: $candidateTime, ')
+          ..write('candidateFlags: $candidateFlags, ')
+          ..write('candidateType: $candidateType, ')
+          ..write('candidateBody: $candidateBody, ')
+          ..write('candidateHash: $candidateHash, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('resolution: $resolution, ')
+          ..write('resolvedAt: $resolvedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $JournalMediaMappingsTable extends JournalMediaMappings
+    with TableInfo<$JournalMediaMappingsTable, JournalMediaMapping> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $JournalMediaMappingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _originIdMeta = const VerificationMeta(
+    'originId',
+  );
+  @override
+  late final GeneratedColumn<int> originId = GeneratedColumn<int>(
+    'origin_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourcePathMeta = const VerificationMeta(
+    'sourcePath',
+  );
+  @override
+  late final GeneratedColumn<String> sourcePath = GeneratedColumn<String>(
+    'source_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _localPathMeta = const VerificationMeta(
+    'localPath',
+  );
+  @override
+  late final GeneratedColumn<String> localPath = GeneratedColumn<String>(
+    'local_path',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [originId, sourcePath, localPath];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'journal_media_mappings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<JournalMediaMapping> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('origin_id')) {
+      context.handle(
+        _originIdMeta,
+        originId.isAcceptableOrUnknown(data['origin_id']!, _originIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_originIdMeta);
+    }
+    if (data.containsKey('source_path')) {
+      context.handle(
+        _sourcePathMeta,
+        sourcePath.isAcceptableOrUnknown(data['source_path']!, _sourcePathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourcePathMeta);
+    }
+    if (data.containsKey('local_path')) {
+      context.handle(
+        _localPathMeta,
+        localPath.isAcceptableOrUnknown(data['local_path']!, _localPathMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_localPathMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {originId, sourcePath};
+  @override
+  JournalMediaMapping map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return JournalMediaMapping(
+      originId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}origin_id'],
+      )!,
+      sourcePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_path'],
+      )!,
+      localPath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}local_path'],
+      )!,
+    );
+  }
+
+  @override
+  $JournalMediaMappingsTable createAlias(String alias) {
+    return $JournalMediaMappingsTable(attachedDatabase, alias);
+  }
+}
+
+class JournalMediaMapping extends DataClass
+    implements Insertable<JournalMediaMapping> {
+  final int originId;
+  final String sourcePath;
+  final String localPath;
+  const JournalMediaMapping({
+    required this.originId,
+    required this.sourcePath,
+    required this.localPath,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['origin_id'] = Variable<int>(originId);
+    map['source_path'] = Variable<String>(sourcePath);
+    map['local_path'] = Variable<String>(localPath);
+    return map;
+  }
+
+  JournalMediaMappingsCompanion toCompanion(bool nullToAbsent) {
+    return JournalMediaMappingsCompanion(
+      originId: Value(originId),
+      sourcePath: Value(sourcePath),
+      localPath: Value(localPath),
+    );
+  }
+
+  factory JournalMediaMapping.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return JournalMediaMapping(
+      originId: serializer.fromJson<int>(json['originId']),
+      sourcePath: serializer.fromJson<String>(json['sourcePath']),
+      localPath: serializer.fromJson<String>(json['localPath']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'originId': serializer.toJson<int>(originId),
+      'sourcePath': serializer.toJson<String>(sourcePath),
+      'localPath': serializer.toJson<String>(localPath),
+    };
+  }
+
+  JournalMediaMapping copyWith({
+    int? originId,
+    String? sourcePath,
+    String? localPath,
+  }) => JournalMediaMapping(
+    originId: originId ?? this.originId,
+    sourcePath: sourcePath ?? this.sourcePath,
+    localPath: localPath ?? this.localPath,
+  );
+  JournalMediaMapping copyWithCompanion(JournalMediaMappingsCompanion data) {
+    return JournalMediaMapping(
+      originId: data.originId.present ? data.originId.value : this.originId,
+      sourcePath: data.sourcePath.present
+          ? data.sourcePath.value
+          : this.sourcePath,
+      localPath: data.localPath.present ? data.localPath.value : this.localPath,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('JournalMediaMapping(')
+          ..write('originId: $originId, ')
+          ..write('sourcePath: $sourcePath, ')
+          ..write('localPath: $localPath')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(originId, sourcePath, localPath);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is JournalMediaMapping &&
+          other.originId == this.originId &&
+          other.sourcePath == this.sourcePath &&
+          other.localPath == this.localPath);
+}
+
+class JournalMediaMappingsCompanion
+    extends UpdateCompanion<JournalMediaMapping> {
+  final Value<int> originId;
+  final Value<String> sourcePath;
+  final Value<String> localPath;
+  final Value<int> rowid;
+  const JournalMediaMappingsCompanion({
+    this.originId = const Value.absent(),
+    this.sourcePath = const Value.absent(),
+    this.localPath = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  JournalMediaMappingsCompanion.insert({
+    required int originId,
+    required String sourcePath,
+    required String localPath,
+    this.rowid = const Value.absent(),
+  }) : originId = Value(originId),
+       sourcePath = Value(sourcePath),
+       localPath = Value(localPath);
+  static Insertable<JournalMediaMapping> custom({
+    Expression<int>? originId,
+    Expression<String>? sourcePath,
+    Expression<String>? localPath,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (originId != null) 'origin_id': originId,
+      if (sourcePath != null) 'source_path': sourcePath,
+      if (localPath != null) 'local_path': localPath,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  JournalMediaMappingsCompanion copyWith({
+    Value<int>? originId,
+    Value<String>? sourcePath,
+    Value<String>? localPath,
+    Value<int>? rowid,
+  }) {
+    return JournalMediaMappingsCompanion(
+      originId: originId ?? this.originId,
+      sourcePath: sourcePath ?? this.sourcePath,
+      localPath: localPath ?? this.localPath,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (originId.present) {
+      map['origin_id'] = Variable<int>(originId.value);
+    }
+    if (sourcePath.present) {
+      map['source_path'] = Variable<String>(sourcePath.value);
+    }
+    if (localPath.present) {
+      map['local_path'] = Variable<String>(localPath.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('JournalMediaMappingsCompanion(')
+          ..write('originId: $originId, ')
+          ..write('sourcePath: $sourcePath, ')
+          ..write('localPath: $localPath, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDb extends GeneratedDatabase {
   _$AppDb(QueryExecutor e) : super(e);
   $AppDbManager get managers => $AppDbManager(this);
@@ -1748,6 +2855,10 @@ abstract class _$AppDb extends GeneratedDatabase {
       $JournalDeadLettersTable(this);
   late final $JournalProjectionHealthTable journalProjectionHealth =
       $JournalProjectionHealthTable(this);
+  late final $JournalImportConflictsTable journalImportConflicts =
+      $JournalImportConflictsTable(this);
+  late final $JournalMediaMappingsTable journalMediaMappings =
+      $JournalMediaMappingsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1757,6 +2868,8 @@ abstract class _$AppDb extends GeneratedDatabase {
     journalOrigins,
     journalDeadLetters,
     journalProjectionHealth,
+    journalImportConflicts,
+    journalMediaMappings,
   ];
 }
 
@@ -1765,6 +2878,7 @@ typedef $$JournalTableCreateCompanionBuilder =
       Value<int> id,
       Value<int> originId,
       Value<int> seq,
+      Value<int?> sourceId,
       required int time,
       Value<int> flags,
       required int type,
@@ -1775,6 +2889,7 @@ typedef $$JournalTableUpdateCompanionBuilder =
       Value<int> id,
       Value<int> originId,
       Value<int> seq,
+      Value<int?> sourceId,
       Value<int> time,
       Value<int> flags,
       Value<int> type,
@@ -1801,6 +2916,11 @@ class $$JournalTableFilterComposer extends Composer<_$AppDb, $JournalTable> {
 
   ColumnFilters<int> get seq => $composableBuilder(
     column: $table.seq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sourceId => $composableBuilder(
+    column: $table.sourceId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1848,6 +2968,11 @@ class $$JournalTableOrderingComposer extends Composer<_$AppDb, $JournalTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get sourceId => $composableBuilder(
+    column: $table.sourceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get time => $composableBuilder(
     column: $table.time,
     builder: (column) => ColumnOrderings(column),
@@ -1886,6 +3011,9 @@ class $$JournalTableAnnotationComposer
 
   GeneratedColumn<int> get seq =>
       $composableBuilder(column: $table.seq, builder: (column) => column);
+
+  GeneratedColumn<int> get sourceId =>
+      $composableBuilder(column: $table.sourceId, builder: (column) => column);
 
   GeneratedColumn<int> get time =>
       $composableBuilder(column: $table.time, builder: (column) => column);
@@ -1931,6 +3059,7 @@ class $$JournalTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<int> originId = const Value.absent(),
                 Value<int> seq = const Value.absent(),
+                Value<int?> sourceId = const Value.absent(),
                 Value<int> time = const Value.absent(),
                 Value<int> flags = const Value.absent(),
                 Value<int> type = const Value.absent(),
@@ -1939,6 +3068,7 @@ class $$JournalTableTableManager
                 id: id,
                 originId: originId,
                 seq: seq,
+                sourceId: sourceId,
                 time: time,
                 flags: flags,
                 type: type,
@@ -1949,6 +3079,7 @@ class $$JournalTableTableManager
                 Value<int> id = const Value.absent(),
                 Value<int> originId = const Value.absent(),
                 Value<int> seq = const Value.absent(),
+                Value<int?> sourceId = const Value.absent(),
                 required int time,
                 Value<int> flags = const Value.absent(),
                 required int type,
@@ -1957,6 +3088,7 @@ class $$JournalTableTableManager
                 id: id,
                 originId: originId,
                 seq: seq,
+                sourceId: sourceId,
                 time: time,
                 flags: flags,
                 type: type,
@@ -2731,6 +3863,592 @@ typedef $$JournalProjectionHealthTableProcessedTableManager =
       JournalProjectionHealthData,
       PrefetchHooks Function()
     >;
+typedef $$JournalImportConflictsTableCreateCompanionBuilder =
+    JournalImportConflictsCompanion Function({
+      Value<int> id,
+      required int originId,
+      required int seq,
+      required int existingJournalId,
+      required int candidateSourceId,
+      required int candidateTime,
+      required int candidateFlags,
+      required int candidateType,
+      required String candidateBody,
+      required String candidateHash,
+      required int createdAt,
+      Value<String?> resolution,
+      Value<int?> resolvedAt,
+    });
+typedef $$JournalImportConflictsTableUpdateCompanionBuilder =
+    JournalImportConflictsCompanion Function({
+      Value<int> id,
+      Value<int> originId,
+      Value<int> seq,
+      Value<int> existingJournalId,
+      Value<int> candidateSourceId,
+      Value<int> candidateTime,
+      Value<int> candidateFlags,
+      Value<int> candidateType,
+      Value<String> candidateBody,
+      Value<String> candidateHash,
+      Value<int> createdAt,
+      Value<String?> resolution,
+      Value<int?> resolvedAt,
+    });
+
+class $$JournalImportConflictsTableFilterComposer
+    extends Composer<_$AppDb, $JournalImportConflictsTable> {
+  $$JournalImportConflictsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get originId => $composableBuilder(
+    column: $table.originId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get seq => $composableBuilder(
+    column: $table.seq,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get existingJournalId => $composableBuilder(
+    column: $table.existingJournalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get candidateSourceId => $composableBuilder(
+    column: $table.candidateSourceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get candidateTime => $composableBuilder(
+    column: $table.candidateTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get candidateFlags => $composableBuilder(
+    column: $table.candidateFlags,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get candidateType => $composableBuilder(
+    column: $table.candidateType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get candidateBody => $composableBuilder(
+    column: $table.candidateBody,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get candidateHash => $composableBuilder(
+    column: $table.candidateHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get resolution => $composableBuilder(
+    column: $table.resolution,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$JournalImportConflictsTableOrderingComposer
+    extends Composer<_$AppDb, $JournalImportConflictsTable> {
+  $$JournalImportConflictsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get originId => $composableBuilder(
+    column: $table.originId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get seq => $composableBuilder(
+    column: $table.seq,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get existingJournalId => $composableBuilder(
+    column: $table.existingJournalId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get candidateSourceId => $composableBuilder(
+    column: $table.candidateSourceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get candidateTime => $composableBuilder(
+    column: $table.candidateTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get candidateFlags => $composableBuilder(
+    column: $table.candidateFlags,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get candidateType => $composableBuilder(
+    column: $table.candidateType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get candidateBody => $composableBuilder(
+    column: $table.candidateBody,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get candidateHash => $composableBuilder(
+    column: $table.candidateHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get resolution => $composableBuilder(
+    column: $table.resolution,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$JournalImportConflictsTableAnnotationComposer
+    extends Composer<_$AppDb, $JournalImportConflictsTable> {
+  $$JournalImportConflictsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get originId =>
+      $composableBuilder(column: $table.originId, builder: (column) => column);
+
+  GeneratedColumn<int> get seq =>
+      $composableBuilder(column: $table.seq, builder: (column) => column);
+
+  GeneratedColumn<int> get existingJournalId => $composableBuilder(
+    column: $table.existingJournalId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get candidateSourceId => $composableBuilder(
+    column: $table.candidateSourceId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get candidateTime => $composableBuilder(
+    column: $table.candidateTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get candidateFlags => $composableBuilder(
+    column: $table.candidateFlags,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get candidateType => $composableBuilder(
+    column: $table.candidateType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get candidateBody => $composableBuilder(
+    column: $table.candidateBody,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get candidateHash => $composableBuilder(
+    column: $table.candidateHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get resolution => $composableBuilder(
+    column: $table.resolution,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get resolvedAt => $composableBuilder(
+    column: $table.resolvedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$JournalImportConflictsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDb,
+          $JournalImportConflictsTable,
+          JournalImportConflict,
+          $$JournalImportConflictsTableFilterComposer,
+          $$JournalImportConflictsTableOrderingComposer,
+          $$JournalImportConflictsTableAnnotationComposer,
+          $$JournalImportConflictsTableCreateCompanionBuilder,
+          $$JournalImportConflictsTableUpdateCompanionBuilder,
+          (
+            JournalImportConflict,
+            BaseReferences<
+              _$AppDb,
+              $JournalImportConflictsTable,
+              JournalImportConflict
+            >,
+          ),
+          JournalImportConflict,
+          PrefetchHooks Function()
+        > {
+  $$JournalImportConflictsTableTableManager(
+    _$AppDb db,
+    $JournalImportConflictsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$JournalImportConflictsTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$JournalImportConflictsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$JournalImportConflictsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> originId = const Value.absent(),
+                Value<int> seq = const Value.absent(),
+                Value<int> existingJournalId = const Value.absent(),
+                Value<int> candidateSourceId = const Value.absent(),
+                Value<int> candidateTime = const Value.absent(),
+                Value<int> candidateFlags = const Value.absent(),
+                Value<int> candidateType = const Value.absent(),
+                Value<String> candidateBody = const Value.absent(),
+                Value<String> candidateHash = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<String?> resolution = const Value.absent(),
+                Value<int?> resolvedAt = const Value.absent(),
+              }) => JournalImportConflictsCompanion(
+                id: id,
+                originId: originId,
+                seq: seq,
+                existingJournalId: existingJournalId,
+                candidateSourceId: candidateSourceId,
+                candidateTime: candidateTime,
+                candidateFlags: candidateFlags,
+                candidateType: candidateType,
+                candidateBody: candidateBody,
+                candidateHash: candidateHash,
+                createdAt: createdAt,
+                resolution: resolution,
+                resolvedAt: resolvedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int originId,
+                required int seq,
+                required int existingJournalId,
+                required int candidateSourceId,
+                required int candidateTime,
+                required int candidateFlags,
+                required int candidateType,
+                required String candidateBody,
+                required String candidateHash,
+                required int createdAt,
+                Value<String?> resolution = const Value.absent(),
+                Value<int?> resolvedAt = const Value.absent(),
+              }) => JournalImportConflictsCompanion.insert(
+                id: id,
+                originId: originId,
+                seq: seq,
+                existingJournalId: existingJournalId,
+                candidateSourceId: candidateSourceId,
+                candidateTime: candidateTime,
+                candidateFlags: candidateFlags,
+                candidateType: candidateType,
+                candidateBody: candidateBody,
+                candidateHash: candidateHash,
+                createdAt: createdAt,
+                resolution: resolution,
+                resolvedAt: resolvedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $JournalImportConflictsTable,
+                    JournalImportConflict
+                  >(table),
+                  BaseReferences<
+                    _$AppDb,
+                    $JournalImportConflictsTable,
+                    JournalImportConflict
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$JournalImportConflictsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDb,
+      $JournalImportConflictsTable,
+      JournalImportConflict,
+      $$JournalImportConflictsTableFilterComposer,
+      $$JournalImportConflictsTableOrderingComposer,
+      $$JournalImportConflictsTableAnnotationComposer,
+      $$JournalImportConflictsTableCreateCompanionBuilder,
+      $$JournalImportConflictsTableUpdateCompanionBuilder,
+      (
+        JournalImportConflict,
+        BaseReferences<
+          _$AppDb,
+          $JournalImportConflictsTable,
+          JournalImportConflict
+        >,
+      ),
+      JournalImportConflict,
+      PrefetchHooks Function()
+    >;
+typedef $$JournalMediaMappingsTableCreateCompanionBuilder =
+    JournalMediaMappingsCompanion Function({
+      required int originId,
+      required String sourcePath,
+      required String localPath,
+      Value<int> rowid,
+    });
+typedef $$JournalMediaMappingsTableUpdateCompanionBuilder =
+    JournalMediaMappingsCompanion Function({
+      Value<int> originId,
+      Value<String> sourcePath,
+      Value<String> localPath,
+      Value<int> rowid,
+    });
+
+class $$JournalMediaMappingsTableFilterComposer
+    extends Composer<_$AppDb, $JournalMediaMappingsTable> {
+  $$JournalMediaMappingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get originId => $composableBuilder(
+    column: $table.originId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sourcePath => $composableBuilder(
+    column: $table.sourcePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get localPath => $composableBuilder(
+    column: $table.localPath,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$JournalMediaMappingsTableOrderingComposer
+    extends Composer<_$AppDb, $JournalMediaMappingsTable> {
+  $$JournalMediaMappingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get originId => $composableBuilder(
+    column: $table.originId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sourcePath => $composableBuilder(
+    column: $table.sourcePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get localPath => $composableBuilder(
+    column: $table.localPath,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$JournalMediaMappingsTableAnnotationComposer
+    extends Composer<_$AppDb, $JournalMediaMappingsTable> {
+  $$JournalMediaMappingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get originId =>
+      $composableBuilder(column: $table.originId, builder: (column) => column);
+
+  GeneratedColumn<String> get sourcePath => $composableBuilder(
+    column: $table.sourcePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get localPath =>
+      $composableBuilder(column: $table.localPath, builder: (column) => column);
+}
+
+class $$JournalMediaMappingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDb,
+          $JournalMediaMappingsTable,
+          JournalMediaMapping,
+          $$JournalMediaMappingsTableFilterComposer,
+          $$JournalMediaMappingsTableOrderingComposer,
+          $$JournalMediaMappingsTableAnnotationComposer,
+          $$JournalMediaMappingsTableCreateCompanionBuilder,
+          $$JournalMediaMappingsTableUpdateCompanionBuilder,
+          (
+            JournalMediaMapping,
+            BaseReferences<
+              _$AppDb,
+              $JournalMediaMappingsTable,
+              JournalMediaMapping
+            >,
+          ),
+          JournalMediaMapping,
+          PrefetchHooks Function()
+        > {
+  $$JournalMediaMappingsTableTableManager(
+    _$AppDb db,
+    $JournalMediaMappingsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$JournalMediaMappingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$JournalMediaMappingsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$JournalMediaMappingsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> originId = const Value.absent(),
+                Value<String> sourcePath = const Value.absent(),
+                Value<String> localPath = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => JournalMediaMappingsCompanion(
+                originId: originId,
+                sourcePath: sourcePath,
+                localPath: localPath,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int originId,
+                required String sourcePath,
+                required String localPath,
+                Value<int> rowid = const Value.absent(),
+              }) => JournalMediaMappingsCompanion.insert(
+                originId: originId,
+                sourcePath: sourcePath,
+                localPath: localPath,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$JournalMediaMappingsTable, JournalMediaMapping>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDb,
+                    $JournalMediaMappingsTable,
+                    JournalMediaMapping
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$JournalMediaMappingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDb,
+      $JournalMediaMappingsTable,
+      JournalMediaMapping,
+      $$JournalMediaMappingsTableFilterComposer,
+      $$JournalMediaMappingsTableOrderingComposer,
+      $$JournalMediaMappingsTableAnnotationComposer,
+      $$JournalMediaMappingsTableCreateCompanionBuilder,
+      $$JournalMediaMappingsTableUpdateCompanionBuilder,
+      (
+        JournalMediaMapping,
+        BaseReferences<
+          _$AppDb,
+          $JournalMediaMappingsTable,
+          JournalMediaMapping
+        >,
+      ),
+      JournalMediaMapping,
+      PrefetchHooks Function()
+    >;
 
 class $AppDbManager {
   final _$AppDb _db;
@@ -2746,4 +4464,11 @@ class $AppDbManager {
         _db,
         _db.journalProjectionHealth,
       );
+  $$JournalImportConflictsTableTableManager get journalImportConflicts =>
+      $$JournalImportConflictsTableTableManager(
+        _db,
+        _db.journalImportConflicts,
+      );
+  $$JournalMediaMappingsTableTableManager get journalMediaMappings =>
+      $$JournalMediaMappingsTableTableManager(_db, _db.journalMediaMappings);
 }

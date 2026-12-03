@@ -4,6 +4,7 @@ class JournalEntry {
   final int id;
   final String originKey;
   final int seq;
+  final int? sourceId;
   final int time;
   final int flags;
   final int type;
@@ -13,6 +14,7 @@ class JournalEntry {
     required this.id,
     required this.originKey,
     required this.seq,
+    this.sourceId,
     required this.time,
     required this.flags,
     required this.type,
@@ -20,4 +22,15 @@ class JournalEntry {
   });
 
   String get key => '$originKey.${seq.toString().padLeft(20, '0')}';
+
+  JournalEntry copyWith({String? body}) => JournalEntry(
+    id: id,
+    originKey: originKey,
+    seq: seq,
+    sourceId: sourceId,
+    time: time,
+    flags: flags,
+    type: type,
+    body: body ?? this.body,
+  );
 }

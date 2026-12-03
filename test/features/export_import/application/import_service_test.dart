@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
+import 'package:polyrutina/core/domain/journal_entry.dart';
+import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/application/import_archive_reader.dart';
 import 'package:polyrutina/features/export_import/application/import_media_repository.dart';
 import 'package:polyrutina/features/export_import/application/import_service.dart';
+import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
 import 'package:polyrutina/features/fields/application/field_access.dart';
 import 'package:polyrutina/features/fields/domain/field_node.dart';
 import 'package:polyrutina/features/routines/application/routine_layer.dart';
@@ -18,6 +21,159 @@ import 'package:polyrutina/features/traces/domain/trace.dart';
 import '../../../support/memory_journal_repository.dart';
 
 void main() {
+  test('auto-detects and idempotently imports a full journal copy', () async {
+    final journal = JournalLayer(MemoryJournalRepository());
+    final routines = RoutineLayer(
+      repository: _MemoryRoutineRepository(),
+      fieldContext: () => (activeFieldId: null, rootId: 9),
+      copyTraces: (journal, sourceId, targetId, slots) async {},
+    );
+    const entries = [
+      JournalEntry(
+        id: 50,
+        sourceId: 500,
+        originKey: 'source-origin',
+        seq: 1,
+        time: 100,
+        flags: 0,
+        type: JournalType.fieldNode,
+        body: '{"action":"create"}',
+      ),
+      JournalEntry(
+        id: 51,
+        sourceId: 501,
+        originKey: 'source-origin',
+        seq: 2,
+        time: 101,
+        flags: 0,
+        type: JournalType.routine,
+        body: '{"action":"create","routine":500}',
+      ),
+    ];
+    final service = ArchiveImportService(
+      archiveReader: _MemoryArchiveReader([
+        ImportArchiveEntry(
+          name: JournalArchiveFormat.manifestName,
+          isFile: true,
+          content: utf8.encode(JournalArchiveFormat.encodeManifest()),
+        ),
+        ImportArchiveEntry(
+          name: JournalArchiveFormat.eventsName,
+          isFile: true,
+          content: utf8.encode(JournalArchiveFormat.encodeEvents(entries)),
+        ),
+        ImportArchiveEntry(
+          name: JournalArchiveFormat.mediaIndexName,
+          isFile: true,
+          content: utf8.encode(JournalArchiveFormat.encodeMediaIndex(const [])),
+        ),
+      ]),
+      mediaRepository: _MemoryMediaRepository(),
+    );
+    final context = ExportContext(
+      journal: journal,
+      fieldLayer: _MemoryFieldAccess(),
+      routineLayer: routines,
+      settings: _MemoryOperationalAccess(),
+      traceLayer: _MemoryTraceAccess(),
+    );
+    addTearDown(journal.dispose);
+    addTearDown(routines.dispose);
+
+    final first = await service.importArchives(app: context, paths: ['copy']);
+    final second = await service.importArchives(app: context, paths: ['copy']);
+
+    expect(first.journalRows, 2);
+    expect(second.journalRows, 0);
+    expect(second.skipped, 2);
+    expect(await journal.countEntries(), 2);
+    expect((await journal.repository.all()).first.body, entries.first.body);
+    expect((await journal.repository.sourceIdMappings())['source-origin'], {
+      500: 1,
+      501: 2,
+    });
+  });
+
+  test(
+    'stores a conflicting archive version without replacing the source',
+    () async {
+      final repository = MemoryJournalRepository();
+      final journal = JournalLayer(repository);
+      final routines = RoutineLayer(
+        repository: _MemoryRoutineRepository(),
+        fieldContext: () => (activeFieldId: null, rootId: 9),
+        copyTraces: (journal, sourceId, targetId, slots) async {},
+      );
+      const existing = JournalEntry(
+        id: 1,
+        sourceId: 100,
+        originKey: 'source-origin',
+        seq: 1,
+        time: 100,
+        flags: 0,
+        type: JournalType.routine,
+        body: '{"action":"create","name":"old"}',
+      );
+      await journal.importEntry(existing);
+      const candidate = JournalEntry(
+        id: 1,
+        sourceId: 100,
+        originKey: 'source-origin',
+        seq: 1,
+        time: 100,
+        flags: 0,
+        type: JournalType.routine,
+        body: '{"action":"create","name":"new"}',
+      );
+      final service = ArchiveImportService(
+        archiveReader: _MemoryArchiveReader([
+          ImportArchiveEntry(
+            name: JournalArchiveFormat.manifestName,
+            isFile: true,
+            content: utf8.encode(JournalArchiveFormat.encodeManifest()),
+          ),
+          ImportArchiveEntry(
+            name: JournalArchiveFormat.eventsName,
+            isFile: true,
+            content: utf8.encode(
+              JournalArchiveFormat.encodeEvents([candidate]),
+            ),
+          ),
+          ImportArchiveEntry(
+            name: JournalArchiveFormat.mediaIndexName,
+            isFile: true,
+            content: utf8.encode(
+              JournalArchiveFormat.encodeMediaIndex(const []),
+            ),
+          ),
+        ]),
+        mediaRepository: _MemoryMediaRepository(),
+      );
+      final context = ExportContext(
+        journal: journal,
+        fieldLayer: _MemoryFieldAccess(),
+        routineLayer: routines,
+        settings: _MemoryOperationalAccess(),
+        traceLayer: _MemoryTraceAccess(),
+      );
+      addTearDown(journal.dispose);
+      addTearDown(routines.dispose);
+
+      final result = await service.importArchives(
+        app: context,
+        paths: ['copy'],
+      );
+
+      expect(result.conflicts, 1);
+      expect(await journal.countEntries(), 1);
+      expect((await repository.all()).single.body, existing.body);
+      expect(
+        (await repository.unresolvedImportConflicts()).single.incoming.body,
+        candidate.body,
+      );
+    },
+  );
+
   test('reuses an existing field instead of duplicating it', () async {
     final journal = JournalLayer(MemoryJournalRepository());
     final routines = RoutineLayer(
