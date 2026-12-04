@@ -1,5 +1,7 @@
 # AGENTS.md
 
+[русская версия](AGENTS_ru.md)
+
 this file is the operating instruction for coding agents working in the Polyrutina repository. it describes the implementation currently present in the repository, not planned features. it is to be read before any change is made.
 
 **project and stack.**
@@ -17,8 +19,7 @@ before changing code, the documents describing the touched area are to be read:
 - `ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO (dead-letter office: durable records of unresolved projection failures).
 - `LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
 - `UI_FLOWS.md` — supported user journeys and linked presentation code.
-- `TODO.md` — project-wide status, in-progress work, verification items.
-- `2DO.md` — active work plan for journal identity and DLO, agreed contracts, completion criteria.
+- `ROADMAP.md` — project status, active work plan for journal identity and DLO, agreed contracts, completion criteria.
 - `CHANGELOG.md` — notable changes; the `[Unreleased]` section lists current work.
 - feature-specific documentation when present.
 
@@ -32,7 +33,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - `lib/features/<feature>/data/` — implementations of feature-owned persistence and external-service ports.
 - `lib/features/<feature>/presentation/` — screens and feature UI.
 - `lib/shared/` — reusable UI, layout, formatting, navigation, presentation helpers.
-- `tool/` — developer-only Dart entry points; not shipped with the app.
+- `tools/` — developer-only Dart entry points; not shipped with the app.
 - `test/` — unit and widget tests, organized around source modules.
 
 **boundaries.**
@@ -75,7 +76,6 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 **generated files and tooling.**
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
-- `tool/generate_test_journal.dart` is a developer-only deterministic generator of test journals; it is not shipped with the app.
 - build artifacts and local exports are not committed.
 
 **checks before finishing.**
@@ -83,7 +83,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - `dart format` on touched Dart files.
 - `flutter analyze` must pass.
 - `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
-- for journal, identity, DLO, or compaction changes, the focused tests named in `2DO.md` and `TODO.md` are run.
+- for journal, identity, DLO, or compaction changes, the focused tests named in `ROADMAP.md` are run.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
 
 **constraints.**
@@ -91,4 +91,10 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - server synchronization, concurrent edit merging, and collaborative conflict resolution are out of scope.
 - the state ZIP is a state transfer, not event-history sync; it is not to be claimed as preserving event provenance or providing history synchronization.
 - local secrets and allocator state are not exported.
-- known follow-ups (see `TODO.md`): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
+- known follow-ups (see `ROADMAP.md`): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
+
+**conventions.**
+
+- functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
+- `README.md` is bilingual (the English half links to the Russian half from under the heading); every other English file carries a link to its Russian version under the heading and is duplicated into the matching `*_ru.md` file.
+- the Russian text is primary and follows the genprox.md protocol; the English text strives to keep stylistic similarity.

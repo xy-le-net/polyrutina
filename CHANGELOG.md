@@ -1,5 +1,7 @@
 # Changelog
 
+[русская версия](CHANGELOG_ru.md)
+
 Notable changes are recorded here in human-readable form. The repository has
 no release tags to establish a complete published-version history, so older
 releases are not reconstructed from incomplete commit messages. `0.1.2+23` in

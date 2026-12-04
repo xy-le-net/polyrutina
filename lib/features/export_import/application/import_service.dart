@@ -482,6 +482,9 @@ class ArchiveImportService {
       }
 
       var imported = 0;
+      var routineCount = 0;
+      var fieldCount = 0;
+      final traceKinds = <String, int>{};
       await app.journal.transaction(() async {
         for (final item in data.media) {
           final key = '${item.originKey}\n${item.sourcePath}';
@@ -500,10 +503,52 @@ class ArchiveImportService {
           if (result.status == JournalImportStatus.conflict) {
             throw StateError('Journal conflict appeared during import.');
           }
-          if (result.status == JournalImportStatus.inserted) imported++;
+          if (result.status == JournalImportStatus.inserted) {
+            imported++;
+            switch (entry.type) {
+              case JournalType.routine:
+                routineCount++;
+              case JournalType.fieldNode:
+                fieldCount++;
+              case JournalType.trace:
+                try {
+                  final body = jsonDecode(entry.body);
+                  if (body is Map<String, dynamic>) {
+                    if (body['kind'] == 'checklist') {
+                      traceKinds['checklist'] =
+                          (traceKinds['checklist'] ?? 0) + 1;
+                    } else {
+                      traceKinds['text'] = (traceKinds['text'] ?? 0) + 1;
+                    }
+                    final files = body['files'];
+                    if (files is List) {
+                      for (final f in files) {
+                        if (f is Map<String, dynamic>) {
+                          final kindKey = 'media_${f['kind'] ?? 'file'}';
+                          traceKinds[kindKey] = (traceKinds[kindKey] ?? 0) + 1;
+                        }
+                      }
+                    }
+                  }
+                } on FormatException {
+                  // Slotted on purpose by argen; counted as a journal row.
+                }
+              default:
+                break;
+            }
+          }
         }
       });
       return ImportResult(
+        routines: routineCount,
+        fields: fieldCount,
+        textTraces: traceKinds['text'] ?? 0,
+        checklistTraces: traceKinds['checklist'] ?? 0,
+        photoTraces: traceKinds['media_photo'] ?? 0,
+        audioTraces: traceKinds['media_audio'] ?? 0,
+        videoTraces: traceKinds['media_video'] ?? 0,
+        fileTraces: traceKinds['media_file'] ?? 0,
+        geoTraces: traceKinds['media_geo'] ?? 0,
         media: localMediaPaths.length,
         journalRows: imported,
         bytes: mediaBytes,

@@ -549,7 +549,7 @@ class JournalLayer extends ChangeNotifier {
       if (entry.id >= failedJournalId) break;
       if (layer.types.contains(entry.type)) {
         try {
-          layer.apply(entry);
+          layer.apply(_entryForProjection(entry));
         } catch (error) {
           await repository.recordProjectionFailure(
             entry: entry,

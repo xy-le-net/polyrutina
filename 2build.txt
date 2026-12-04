@@ -6,3 +6,7 @@ flutter analyze
 flutter test
 flutter build apk --release 2>&1 | Tee-Object -FilePath buildlog_apk.txt
 flutter build windows --release 2>&1 | Tee-Object -FilePath buildlog_win.txt
+powershell -ExecutionPolicy Bypass -File tools\check.ps1
+
+flutter test tools/argen.dart
+flutter test tools/dlo_smoke_test.dart

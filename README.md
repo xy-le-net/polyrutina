@@ -1,3 +1,5 @@
+[русская версия](README_ru.md)
+
 **Polyrutina** ([полирутина](README_ru.md)) is a local-first Flutter application for routines, traces, and field work. Android and Windows are the currently exercised platforms; server synchronization and real-time collaboration are not implemented.
 
 **purpose.** the application keeps a field journal of work: routines with timers and scheduling, field nodes, traces (text, checklists, media, geo observations), calendar views, and operational settings. the journal is append-oriented and is stored in SQLite; feature snapshots and operational settings are stored as JSON files.
@@ -28,7 +30,5 @@
 - `ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO.
 - `LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
 - `UI_FLOWS.md` — supported user journeys and linked presentation code.
-- `TODO.md` — project-wide status, in-progress work, verification items.
-- `2DO.md` — active work plan for journal identity and DLO, agreed contracts, completion criteria.
+- `ROADMAP.md` — project status, active work plan, agreed contracts, and verification items.
 - `CHANGELOG.md` — notable changes; the `[Unreleased]` section lists current work.
-- `tool/generate_test_journal.dart` — deterministic generator of test journals for manual validation; not shipped with the app.
