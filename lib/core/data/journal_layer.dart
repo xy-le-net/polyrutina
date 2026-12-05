@@ -390,8 +390,19 @@ class JournalLayer extends ChangeNotifier {
                     error: '$error',
                     failedAt: DateTime.now().millisecondsSinceEpoch,
                     attempts: 1,
+                    disputed: (e.flags & JournalFlag.disputable) != 0,
                   );
                   _projectionFailures[name] = failure;
+                  if (failure.disputed) {
+                    // Disputed entries do not block the projection: advance
+                    // past the failed row and continue. The DLO still
+                    // records the failure.
+                    _retryingLayers.remove(name);
+                    l.lastId = e.id;
+                    l.onProgress?.call(e.id);
+                    _stateDirty = true;
+                    continue;
+                  }
                   _blockedLayers.add(name);
                   _retryingLayers.remove(name);
                   await _restoreProjectionBefore(name, l, e.id);
@@ -512,6 +523,7 @@ class JournalLayer extends ChangeNotifier {
     if (_healthLoaded) return;
     final failures = await repository.unresolvedProjectionFailures();
     for (final failure in failures) {
+      if (failure.disputed) continue;
       _projectionFailures.putIfAbsent(failure.projection, () => failure);
     }
     for (final entry in _layers.entries) {

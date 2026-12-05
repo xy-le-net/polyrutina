@@ -18,6 +18,7 @@ class JournalProjectionFailure {
   final String error;
   final int failedAt;
   final int attempts;
+  final bool disputed;
 
   const JournalProjectionFailure({
     required this.sourceJournalId,
@@ -27,6 +28,7 @@ class JournalProjectionFailure {
     required this.error,
     required this.failedAt,
     required this.attempts,
+    this.disputed = false,
   });
 }
 
@@ -764,9 +766,11 @@ class DriftJournalRepository implements JournalRepository {
         .customSelect(
           'SELECT d.source_journal_id, d.origin_id, d.seq, d.projection, '
           'd.stage, d.error, d.failed_at, d.attempts, '
-          'o.origin_key, o.is_local '
+          'o.origin_key, o.is_local, '
+          'COALESCE(j.flags, 0) AS source_flags '
           'FROM journal_dead_letters d '
           'JOIN journal_origins o ON o.id = d.origin_id '
+          'LEFT JOIN journal j ON j.id = d.source_journal_id '
           'WHERE d.resolved_at IS NULL '
           'ORDER BY d.source_journal_id, d.id',
         )
@@ -780,6 +784,7 @@ class DriftJournalRepository implements JournalRepository {
         throw StateError('A dead-letter source has no origin key.');
       }
       final seq = row.read<int>('seq');
+      final flags = row.read<int>('source_flags');
       return JournalProjectionFailure(
         sourceJournalId: row.read<int>('source_journal_id'),
         sourceKey: '$originKey.${seq.toString().padLeft(20, '0')}',
@@ -788,6 +793,7 @@ class DriftJournalRepository implements JournalRepository {
         error: row.read<String>('error'),
         failedAt: row.read<int>('failed_at'),
         attempts: row.read<int>('attempts'),
+        disputed: (flags & JournalFlag.disputable) != 0,
       );
     }).toList();
   }
