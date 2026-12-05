@@ -1,3 +1,6 @@
+$env:ARGEN_SEED="1"; $env:ARGEN_K="1"; $env:ARGEN_COMPACTIONS="1"
+>> flutter test tools/argen_smoker.dart -r expanded 2>&1 | Tee-Object -FilePath build/argen_smoke_quick.log
+
 flutter clean
 flutter pub get
 
@@ -9,5 +12,3 @@ flutter test
 
 flutter build apk --release 2>&1 | Tee-Object -FilePath buildlog_apk.txt
 flutter build windows --release 2>&1 | Tee-Object -FilePath buildlog_win.txt
-
-dart run tools\argen_smoker.dart --seed 7 --out build\argen
