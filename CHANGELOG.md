@@ -25,10 +25,12 @@ release was published.
 - Added `ImportConflictDialog` and `ImportConflictChoice`
   (`lib/features/export_import/presentation/import_conflict_dialog.dart`),
   completing the import-conflict review flow that was referenced but missing.
-- Added `tool/generate_test_journal.dart`, a deterministic generator of test
-  journals with configurable fields, routines in every state, traces of every
-  kind, media stubs, injected failures, dead letters, and import conflicts,
-  plus partial archive exports and a `report.md` summary.
+- Added `tools/argen.dart` and `tools/argen_smoker.dart`, the argen test-data
+  generator and its smoke harness: deterministic session-based journals with
+  configurable fields, routines in every state, traces of every kind, media
+  stubs, injected failures, dead letters, and import conflicts, plus partial
+  archive exports and a `report.md` summary. They replace the earlier
+  `tool/generate_test_journal.dart`, which no longer exists.
 - Added filtering of the routines list to show currently running routines,
   with their field ancestry and ordering by recent action.
 - Added left-handed layout support and expanded controls for appearance,

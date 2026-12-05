@@ -155,6 +155,17 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       return;
     }
 
+    // Mirror FieldLayer and RoutineLayer: reject unknown actions
+    // explicitly so that malformed journal entries surface as
+    // projection failures instead of silently creating empty traces.
+    final action = data['action'] as String?;
+    if (action != null &&
+        action != 'create' &&
+        action != 'attach_file' &&
+        action != 'update_items') {
+      throw FormatException('Unknown trace journal action: $action');
+    }
+
     if (traces.containsKey(e.id)) return;
     final t = Trace.fromJson(e.id, data);
     traces[e.id] = t;

@@ -1,6 +1,6 @@
 # `lib/` source map
 
-Inventory reviewed: 2026-12-03. This guide describes the purpose of the
+Inventory reviewed: 2026-12-05. This guide describes the purpose of the
 current files under `lib/`; it is a navigation aid, not a substitute for
 reading implementation and tests. When adding, removing, or moving source
 files, update the relevant section.
@@ -13,7 +13,7 @@ files, update the relevant section.
 | [`lib/core/`](lib/core) | Infrastructure used across features: journal/database, shared providers, ticker, localization, and notifications. |
 | [`lib/features/`](lib/features) | Product capabilities organized by feature and layer. |
 | [`lib/shared/`](lib/shared) | Reusable application helpers and UI components that are not owned by one feature. |
-| [`tool/`](tool) | Developer-only Dart entry points; not shipped with the app. |
+| [`tools/`](tools) | Developer-only Dart entry points; not shipped with the app. |
 | [`lib/.gitignore`](lib/.gitignore) | Ignore rules for files created under `lib/`. |
 
 Most feature directories use `domain/` for models and rules, `application/`
@@ -314,11 +314,12 @@ separate calendar data repository.
 | [`lib/shared/presentation/widgets/screen_header.dart`](lib/shared/presentation/widgets/screen_header.dart) | Reusable screen header widget. |
 | [`lib/shared/presentation/widgets/wheel_picker.dart`](lib/shared/presentation/widgets/wheel_picker.dart) | Reusable wheel-based picker, including duration/date-time selection columns. |
 
-## `tool/`
+## `tools/`
 
 | File | Purpose |
 | --- | --- |
-| [`tool/generate_test_journal.dart`](tool/generate_test_journal.dart) | Deterministic generator of test journals: fields, routines in every state, traces of every kind, media stubs, injected failures, dead letters, import conflicts, partial archive exports, and a `report.md` summary. Run with `dart run tool/generate_test_journal.dart --output=polyx_test --seed=48879`. |
+| [`tools/argen.dart`](tools/argen.dart) | Pipeline runner for the argen regression fixture: captures defects, exports a DLO document or a full ZIP, isolates defects, and runs compaction repeatedly with idempotency checks. |
+| [`tools/argen_smoker.dart`](tools/argen_smoker.dart) | Argen smoke harness: session-based deterministic test-journal generation plus a two-pass (clean/dirty) pipeline check. Run with `flutter test tools/argen_smoker.dart` and `ARGEN_SEED`/`ARGEN_K`/`ARGEN_COMPACTIONS` parameters. |
 
 ## Where to start
 
@@ -333,5 +334,5 @@ separate calendar data repository.
 - For overall boundaries and journal/data flow, use
   [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - To generate a test journal for manual validation, run
-  [`tool/generate_test_journal.dart`](tool/generate_test_journal.dart); see its
-  header for parameters.
+  [`tools/argen_smoker.dart`](tools/argen_smoker.dart); see its header for
+  parameters.

@@ -35,8 +35,18 @@ Project status and active work plan. Status reviewed: 2026-12-04.
 - Recent interface work: left-handed layout, routine expansion controls,
   active-routine filtering, Rubka/media presentation, and haptic/input
   refinements.
+- Deterministic test-data generator replaced: `tools/argen.dart` (pipeline
+  runner) and `tools/argen_smoker.dart` (session-based generator and two-pass
+  smoke harness) supersede the removed `tool/generate_test_journal.dart`. The
+  dirty pass currently fails: with mid-run compactions no injection survives
+  to produce a DLO, so the `dirty pass should produce DLO` check does not hold.
 
 ## In progress
+
+- Stabilize the argen smoke harness: reconcile mid-run compaction annihilation
+  with the dirty-pass expectation that the DLO is non-empty (either defer one
+  injection past the last compaction or relax the check against
+  `plan.golden.failuresByProjection`).
 
 - Android: open a ZIP export from a file provider/share target and route it to
   the existing import flow. Incoming paths are consumed by an app-root
