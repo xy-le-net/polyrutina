@@ -85,6 +85,8 @@ dev_dependencies:
   # Native splash screen generator.
   flutter_native_splash: ^2.4.4
 
+  path_provider_platform_interface: ^2.1.2
+
 flutter:
   uses-material-design: true
   assets:
