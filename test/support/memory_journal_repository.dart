@@ -24,6 +24,7 @@ class MemoryJournalRepository implements JournalRepository {
     required int type,
     required String body,
     int flags = 0,
+    int? time,
   }) async {
     final id = _entries.isEmpty ? 1 : _entries.last.id + 1;
     final seq = _nextSeq++;
@@ -32,7 +33,7 @@ class MemoryJournalRepository implements JournalRepository {
         id: id,
         originKey: _originKey,
         seq: seq,
-        time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        time: time ?? DateTime.now().millisecondsSinceEpoch ~/ 1000,
         flags: flags,
         type: type,
         body: body,

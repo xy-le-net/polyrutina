@@ -87,8 +87,7 @@ class RubkaAppearance extends ConsumerWidget {
               divisions: 12,
               label: '${bort.scale.toStringAsFixed(1)}×',
               activeColor: fgsignal,
-              onChanged: (value) =>
-                  bort.set('scale', value.toStringAsFixed(1)),
+              onChanged: (value) => bort.set('scale', value.toStringAsFixed(1)),
             ),
           ],
         ),

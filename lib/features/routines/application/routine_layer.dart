@@ -442,6 +442,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     JournalLayer journal,
     int sourceId, {
     String copyPrefix = 'копия',
+    int? createdAt,
   }) async {
     final src = findRoutine(sourceId);
     if (src == null) return null;
@@ -451,11 +452,15 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       final r = await createRoutine(journal, fieldParents: src.fieldParents);
       newId = r.id;
 
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      // The optional createdAt overrides the wall-clock timestamp. Replay
+      // harnesses pass their own cursor here; production callers omit it
+      // and get now(), which is the moment the copy was actually made.
+      final created =
+          createdAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final snapshot = Routine(
         id: r.id,
         name: "$copyPrefix '${src.name}'",
-        createdAt: now,
+        createdAt: created,
         blocks: RoutineBlock.kinds.map((k) => RoutineBlock(kind: k)).toList(),
         flags: src.flags,
         scheduledAt: src.scheduledAt,

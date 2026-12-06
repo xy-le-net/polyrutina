@@ -67,7 +67,16 @@ class JournalImportConflict {
 abstract interface class JournalRepository {
   Future<void> initialize();
   Future<T> transaction<T>(Future<T> Function() action);
-  Future<int> insert({required int type, required String body, int flags = 0});
+
+  // Appends a journal entry. The optional [time] overrides the wall-clock
+  // timestamp: callers that replay a historical sequence pass their own
+  // cursor, production callers leave it null and get DateTime.now().
+  Future<int> insert({
+    required int type,
+    required String body,
+    int flags = 0,
+    int? time,
+  });
   Future<JournalImportResult> insertImported(JournalEntry entry);
   Future<List<JournalImportConflict>> unresolvedImportConflicts();
   Future<void> resolveImportConflict(
@@ -227,6 +236,7 @@ class DriftJournalRepository implements JournalRepository {
     required int type,
     required String body,
     int flags = 0,
+    int? time,
   }) async {
     await initialize();
     final originId = _localOriginId!;
@@ -870,13 +880,19 @@ class DriftJournalRepository implements JournalRepository {
         'Cannot compact the journal while projection failures are unresolved.',
       );
     }
-    final conflictCount = await _db
-        .customSelect('SELECT COUNT(*) AS count FROM journal_import_conflicts')
+    // Only unresolved conflicts block compaction. Resolved rows are kept
+    // for audit purposes and must not prevent the journal from being
+    // rebuilt.
+    final unresolvedConflicts = await _db
+        .customSelect(
+          'SELECT COUNT(*) AS count FROM journal_import_conflicts '
+          'WHERE resolved_at IS NULL',
+        )
         .getSingle()
         .then((row) => row.read<int>('count'));
-    if (conflictCount > 0) {
+    if (unresolvedConflicts > 0) {
       throw StateError(
-        'Cannot compact the journal while import conflicts are retained.',
+        'Cannot compact the journal while import conflicts are unresolved.',
       );
     }
     await _db.delete(_db.journal).go();

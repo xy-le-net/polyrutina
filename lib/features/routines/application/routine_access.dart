@@ -17,6 +17,7 @@ abstract interface class RoutineAccess implements Listenable {
     JournalLayer journal,
     int sourceId, {
     String copyPrefix = 'копия',
+    int? createdAt,
   });
   Future<Routine> createRoutine(
     JournalLayer journal, {
@@ -38,9 +39,9 @@ abstract interface class RoutineAccess implements Listenable {
     JournalLayer journal,
     int routineId,
     String kind,
-    int seconds,
-    {bool? timeEdited}
-  );
+    int seconds, {
+    bool? timeEdited,
+  });
   Future<void> toggleBlock(
     JournalLayer journal,
     int routineId,

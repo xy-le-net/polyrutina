@@ -24,7 +24,7 @@ InputDecoration bortInputDecoration(
   );
   final focusedBorder = OutlineInputBorder(
     borderSide: BorderSide(
-      color: focusedBorderColor ?? borderColor,
+      color: focusedBorderColor ?? metrics.bort.fgsignal,
       width: width,
     ),
     borderRadius: radius,
@@ -40,7 +40,7 @@ InputDecoration bortInputDecoration(
         hintStyle ??
         TextStyle(
           color: metrics.bort.mid,
-          fontSize: metrics.textSize(BortTextRole.caption),
+          fontSize: fontSize ?? metrics.textSize(BortTextRole.caption),
         ),
     border: inputBorder,
     enabledBorder: inputBorder,
@@ -79,6 +79,9 @@ class BortField extends StatefulWidget {
   final bool autofocus;
   final BortTextRole? idleTextRole;
   final double? fontSize;
+  final int minLines;
+  final int maxLines;
+  final bool previewWhenUnfocused;
 
   const BortField({
     super.key,
@@ -93,6 +96,9 @@ class BortField extends StatefulWidget {
     this.autofocus = false,
     this.idleTextRole,
     this.fontSize,
+    this.minLines = 1,
+    this.maxLines = 1,
+    this.previewWhenUnfocused = false,
   });
 
   @override
@@ -102,6 +108,7 @@ class BortField extends StatefulWidget {
 class _BortFieldState extends State<BortField> {
   late final TextEditingController _ctrl;
   final _focus = FocusNode();
+  final _scrollController = ScrollController();
   late String _lastCommitted;
   Future<void>? _commitFuture;
 
@@ -154,6 +161,7 @@ class _BortFieldState extends State<BortField> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _ctrl.dispose();
     _focus.dispose();
     super.dispose();
@@ -163,40 +171,122 @@ class _BortFieldState extends State<BortField> {
   Widget build(BuildContext context) {
     final metrics = BortMetrics.of(context);
     final bort = metrics.bort;
+    final isFocused = _focus.hasFocus;
+
     final fontSize =
         widget.fontSize ??
         metrics.textSize(
-          widget.readOnly || !_focus.hasFocus
+          widget.readOnly || !isFocused
               ? widget.idleTextRole ?? BortTextRole.base
               : BortTextRole.edit,
         );
-    return TextField(
-      controller: _ctrl,
-      focusNode: _focus,
-      textDirection: TextDirection.ltr,
-      readOnly: widget.readOnly,
-      autofocus: widget.autofocus,
-      onTapOutside: (_) => _focus.unfocus(),
-      cursorColor: bort.bgsignal,
-      style: bortInputTextStyle(context, color: widget.fg, fontSize: fontSize),
-      decoration: bortInputDecoration(
-        context,
-        borderColor: bort.mid,
-        focusedBorderColor: bort.mid,
-        hintText: widget.hint,
-        fontSize: fontSize,
-        borderless: !widget.showBorder,
-        contentPadding: EdgeInsets.symmetric(
-          horizontal: widget.showBorder ? metrics.fieldPadding : 0,
-          vertical: metrics.fieldPadding,
+    final textStyle = bortInputTextStyle(
+      context,
+      color: widget.fg,
+      fontSize: fontSize,
+    );
+
+    // View mode is active for read-only fields or when unfocused with text.
+    final viewMode =
+        widget.readOnly ||
+        (widget.previewWhenUnfocused &&
+            !isFocused &&
+            _ctrl.text.trim().isNotEmpty);
+
+    // Cursor and selection handles follow the signal color.
+    final selectionTheme = TextSelectionThemeData(
+      cursorColor: isFocused ? bort.fgsignal : bort.mid,
+      selectionColor: bort.bgsignal,
+      selectionHandleColor: bort.fgsignal,
+    );
+
+    // Scrollbar thumb follows the active mode's signal color.
+    final scrollbarTheme = ScrollbarThemeData(
+      thumbColor: WidgetStatePropertyAll(isFocused ? bort.fgsignal : bort.mid),
+      radius: Radius.circular(metrics.radius),
+    );
+
+    Widget content;
+    if (viewMode) {
+      // Calculate heights based on lines and text size to match TextField.
+      final lineH = fontSize * 1.4;
+      final minH = widget.minLines * lineH + (metrics.fieldPadding * 2);
+      final maxH =
+          widget.maxLines * lineH +
+          (metrics.fieldPadding * 2) +
+          (metrics.fieldBorderWidth * 2);
+
+      content = GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.readOnly ? null : _focus.requestFocus,
+        child: Container(
+          width: double.infinity,
+          constraints: BoxConstraints(minHeight: minH, maxHeight: maxH),
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.showBorder ? metrics.fieldPadding : 0,
+            vertical: metrics.fieldPadding,
+          ),
+          decoration: widget.showBorder
+              ? BoxDecoration(
+                  color: bort.bg,
+                  border: Border.all(
+                    color: bort.mid,
+                    width: metrics.fieldBorderWidth,
+                  ),
+                  borderRadius: BorderRadius.circular(metrics.radius),
+                )
+              : null,
+          child: Scrollbar(
+            controller: _scrollController,
+            thumbVisibility: true,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              child: SelectionArea(child: Text(_ctrl.text, style: textStyle)),
+            ),
+          ),
         ),
-      ),
-      onChanged: widget.onChanged,
-      onSubmitted: (_) async {
-        await _commit();
-        await widget.onSubmitted?.call();
-        if (mounted) _focus.unfocus();
-      },
+      );
+    } else {
+      content = Scrollbar(
+        controller: _scrollController,
+        thumbVisibility: true,
+        child: TextField(
+          controller: _ctrl,
+          focusNode: _focus,
+          scrollController: _scrollController,
+          textDirection: TextDirection.ltr,
+          readOnly: widget.readOnly,
+          autofocus: widget.autofocus,
+          minLines: widget.minLines,
+          maxLines: widget.maxLines,
+          onTapOutside: (_) => _focus.unfocus(),
+          style: textStyle,
+          decoration: bortInputDecoration(
+            context,
+            borderColor: isFocused ? bort.fgsignal : bort.mid,
+            focusedBorderColor: bort.fgsignal,
+            fillColor: isFocused ? bort.bgsignal : bort.bg,
+            hintText: widget.hint,
+            fontSize: fontSize,
+            borderless: !widget.showBorder,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: widget.showBorder ? metrics.fieldPadding : 0,
+              vertical: metrics.fieldPadding,
+            ),
+          ),
+          onChanged: widget.onChanged,
+          onSubmitted: (_) async {
+            await _commit();
+            await widget.onSubmitted?.call();
+            if (mounted) _focus.unfocus();
+          },
+        ),
+      );
+    }
+
+    return TextSelectionTheme(
+      data: selectionTheme,
+      child: ScrollbarTheme(data: scrollbarTheme, child: content),
     );
   }
 }

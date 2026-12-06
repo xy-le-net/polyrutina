@@ -1,3 +1,4 @@
+// lib/features/traces/application/trace_layer.dart
 // Projects trace events and indexes links used by routine and field views.
 
 import 'dart:async';
@@ -23,7 +24,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   @override
   final Map<int, Trace> traces = {};
 
-  // Index: parentId -> "kind:slot" -> minimum trace ID
+  // Index: parentId -> "kind:slot" -> minimum trace ID.
   final Map<int, Map<String, int>> _traceIndex = {};
   final Map<int, Set<int>> _fieldTraceIndex = {};
 
@@ -155,15 +156,17 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       return;
     }
 
-    // Mirror FieldLayer and RoutineLayer: reject unknown actions
-    // explicitly so that malformed journal entries surface as
-    // projection failures instead of silently creating empty traces.
+    // Unknown trace actions are treated as a no-op, matching the policy
+    // already used for corrections with a missing target. This keeps the
+    // journal forward-compatible: an action introduced by a later version
+    // does not break older projections. Note: FieldLayer and RoutineLayer
+    // remain strict; only trace events are lenient here.
     final action = data['action'] as String?;
     if (action != null &&
         action != 'create' &&
         action != 'attach_file' &&
         action != 'update_items') {
-      throw FormatException('Unknown trace journal action: $action');
+      return;
     }
 
     if (traces.containsKey(e.id)) return;
@@ -239,7 +242,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       }
     }
 
-    // Fallback if index is stale or missing
+    // Fallback if index is stale or missing.
     Trace? found;
     for (final t in traces.values) {
       if (t.deleted) continue;

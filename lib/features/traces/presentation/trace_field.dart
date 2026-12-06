@@ -80,14 +80,11 @@ class _TraceFieldState extends ConsumerState<TraceField>
   static const int _collapsedLines = 3;
   static const int _emptyLines = 2;
 
-  late final TextEditingController _ctrl;
-  final _focus = FocusNode();
   final _fieldKey = GlobalKey();
 
   bool _initialized = false;
-  bool _focused = false;
-  // Keeps the field editable while focus is being acquired.
-  bool _editing = false;
+  bool _isFocused = false;
+  String _currentText = '';
   String _lastSent = '';
 
   int _traceId = -1;
@@ -102,22 +99,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
   @override
   void initState() {
     super.initState();
-    _ctrl = TextEditingController();
-    _focus.addListener(_onFocusChanged);
     WidgetsBinding.instance.addObserver(this);
-  }
-
-  void _onFocusChanged() {
-    final f = _focus.hasFocus;
-    if (_focused != f) {
-      setState(() {
-        _focused = f;
-        if (!f) _editing = false;
-      });
-      if (f) _ensureVisible();
-    }
-    _syncActionController();
-    if (!f) _autoSend();
   }
 
   void _syncActionController({bool defer = false}) {
@@ -138,7 +120,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
   // Scroll after layout so the expanded field is visible.
   void _ensureVisible() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_focused) return;
+      if (!mounted) return;
       final ctx = _fieldKey.currentContext;
       if (ctx == null) return;
       Scrollable.ensureVisible(ctx, alignment: 0.0, duration: Duration.zero);
@@ -171,10 +153,10 @@ class _TraceFieldState extends ConsumerState<TraceField>
     if (t != null) {
       _traceId = t.id;
       _lastSent = t.text;
-      _ctrl.text = t.text;
+      _currentText = t.text;
     } else {
-      _ctrl.text = bort.draft(_key);
-      _lastSent = _ctrl.text;
+      _currentText = bort.draft(_key);
+      _lastSent = _currentText;
     }
   }
 
@@ -192,9 +174,6 @@ class _TraceFieldState extends ConsumerState<TraceField>
     _autoSend();
     widget.actionsController?.update(canSend: false, send: null);
     WidgetsBinding.instance.removeObserver(this);
-    _focus.removeListener(_onFocusChanged);
-    _focus.dispose();
-    _ctrl.dispose();
     super.dispose();
   }
 
@@ -209,7 +188,6 @@ class _TraceFieldState extends ConsumerState<TraceField>
 
   @override
   void didChangeMetrics() {
-    if (!_focused) return;
     setState(() {});
     _ensureVisible();
   }
@@ -222,8 +200,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
     final journal = _journal;
     if (traceLayer == null || bort == null || journal == null) return;
 
-    // Capture before awaiting; dispose may release the controller.
-    final text = _ctrl.text;
+    final text = _currentText;
     if (text == _lastSent) {
       _syncActionController();
       return;
@@ -257,16 +234,15 @@ class _TraceFieldState extends ConsumerState<TraceField>
     if (mounted) setState(() {});
   }
 
-  bool _canSend() => _ctrl.text != _lastSent;
+  bool _canSend() => _currentText != _lastSent;
 
   Future<void> _send() async {
-    // Unfocusing triggers _autoSend through the focus listener.
-    _focus.unfocus();
-    if (mounted) setState(() {});
+    // Unfocusing triggers _autoSend through onCommit.
+    FocusManager.instance.primaryFocus?.unfocus();
   }
 
   void _openChecklist() {
-    _focus.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context)
         .push(
           MaterialPageRoute<void>(
@@ -315,7 +291,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
   }
 
   Future<void> _openMediaPicker() async {
-    _focus.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
     await showMediaPicker(
       context: context,
       objectId: widget.objectId,
@@ -370,25 +346,12 @@ class _TraceFieldState extends ConsumerState<TraceField>
     final files = _files();
 
     final metrics = BortMetrics.of(context);
-    final textSize = metrics.textSize(
-      _focused ? BortTextRole.edit : BortTextRole.base,
-    );
-    final textStyle = bortInputTextStyle(
-      context,
-      color: widget.fg,
-      fontSize: textSize,
-    );
-
-    // Show non-empty unfocused text as a tappable preview.
-    final hasText = _ctrl.text.trim().isNotEmpty;
-    final viewMode = !_focused && !_editing && hasText;
 
     // Bound the editor height by the available viewport and text scale.
-    final bool editing = _focused || _editing;
+    final bool isEmpty = _currentText.trim().isEmpty;
     final int maxLines;
     final int minLines;
-    final double? editorMaxHeight;
-    if (editing) {
+    if (_isFocused || !isEmpty) {
       final mediaInsets = MediaQuery.of(context).viewInsets.bottom;
       final viewInsets = MediaQueryData.fromView(
         View.of(context),
@@ -412,94 +375,42 @@ class _TraceFieldState extends ConsumerState<TraceField>
           ? _maxExpandedLines
           : linesThatFit;
       minLines = maxLines < _collapsedLines ? maxLines : _collapsedLines;
-      editorMaxHeight = heightBudget;
     } else {
       maxLines = _emptyLines;
-      minLines = maxLines;
-      editorMaxHeight = null;
+      minLines = _emptyLines;
     }
 
-    Widget fieldWidget;
-    if (viewMode) {
-      final maxViewH = MediaQuery.of(context).size.height / 2;
-      final viewPadding = metrics.fieldPadding;
-      final borderWidth = metrics.fieldBorderWidth;
-      fieldWidget = LayoutBuilder(
-        builder: (context, constraints) {
-          final textPainter =
-              TextPainter(
-                text: TextSpan(text: _ctrl.text, style: textStyle),
-                textDirection: Directionality.of(context),
-                textScaler: MediaQuery.textScalerOf(context),
-              )..layout(
-                maxWidth:
-                    (constraints.maxWidth - viewPadding * 2 - borderWidth * 2)
-                        .clamp(0.0, double.infinity)
-                        .toDouble(),
-              );
-          final viewHeight =
-              (textPainter.height + viewPadding * 2 + borderWidth * 2)
-                  .clamp(0.0, maxViewH)
-                  .toDouble();
-
-          return GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              setState(() => _editing = true);
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) _focus.requestFocus();
-              });
-            },
-            child: Container(
-              width: double.infinity,
-              height: viewHeight,
-              padding: EdgeInsets.all(viewPadding),
-              decoration: BoxDecoration(
-                color: widget.fieldBg,
-                border: Border.all(color: widget.dim, width: borderWidth),
-                borderRadius: BorderRadius.circular(metrics.radius),
-              ),
-              child: SingleChildScrollView(
-                child: Text(_ctrl.text, style: textStyle),
-              ),
-            ),
-          );
-        },
-      );
-    } else {
-      final textField = TextField(
-        controller: _ctrl,
-        focusNode: _focus,
-        textDirection: TextDirection.ltr,
-        maxLines: maxLines,
+    final fieldWidget = Focus(
+      onFocusChange: (hasFocus) {
+        if (hasFocus) _ensureVisible();
+        setState(() {
+          _isFocused = hasFocus;
+        });
+      },
+      child: BortField(
+        key: _fieldKey,
+        initial: _currentText,
+        fg: widget.fg,
+        readOnly: false,
+        previewWhenUnfocused: true,
         minLines: minLines,
-        onTapOutside: (_) => _focus.unfocus(),
-        style: textStyle,
-        decoration: bortInputDecoration(
-          context,
-          borderColor: widget.fg,
-          focusedBorderColor: bort.bgsignal,
-          fillColor: widget.fieldBg,
-          hintText: i18n.t('routine.block.note'),
-          hintStyle: TextStyle(color: widget.dim, fontSize: textStyle.fontSize),
-        ),
+        maxLines: maxLines,
+        hint: i18n.t('routine.block.note'),
         onChanged: (v) {
+          _currentText = v;
           bort.setDraft(_key, v);
           setState(() {});
           _syncActionController();
         },
-        onSubmitted: (_) {
-          _autoSend();
-          _focus.unfocus();
+        onCommit: (v) async {
+          _currentText = v;
+          await _autoSend();
         },
-      );
-      fieldWidget = editorMaxHeight == null
-          ? textField
-          : ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: editorMaxHeight),
-              child: textField,
-            );
-    }
+        onSubmitted: () async {
+          await _autoSend();
+        },
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -541,7 +452,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
           ),
           SizedBox(height: widget.side * 0.15),
         ],
-        KeyedSubtree(key: _fieldKey, child: fieldWidget),
+        fieldWidget,
         if (files.isNotEmpty) ...[
           SizedBox(height: widget.side * 0.15),
           TraceMediaRow(

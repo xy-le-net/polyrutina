@@ -16,7 +16,7 @@ this file is the operating instruction for coding agents working in the Polyruti
 
 before changing code, the documents describing the touched area are to be read:
 
-- `ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO (dead-letter office: durable records of unresolved projection failures).
+- `ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO.
 - `LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
 - `UI_FLOWS.md` — supported user journeys and linked presentation code.
 - `ROADMAP.md` — project status, active work plan for journal identity and DLO, agreed contracts, completion criteria.
@@ -57,6 +57,8 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 **persistence and data flow.**
 
 - for journal-backed data the normal flow is: a user action calls an application-layer operation; the operation appends a typed JSON entry; `JournalLayer` pumps new entries to registered projections; the owning feature layer applies its registered types, updates its in-memory model, and notifies listeners; the UI rebuilds.
+- `JournalLayer.log()` accepts an optional `time` parameter; when provided, it overrides the wall-clock timestamp in the journal row. Production code omits it; test harnesses (like argen) pass their own historical cursor.
+- `RoutineLayer.duplicateRoutine()` accepts an optional `createdAt`; it defaults to the wall clock.
 - `JournalLayer` tracks a cursor per registered projection; transactions defer the journal pump until the outer transaction completes.
 - snapshots (`routine_layer.json`, `field_layer.json`, `trace_layer.json`, `journal_layer.json`, `operational_layer.json`) record the journal position they represent; missing, invalid, or replay-requiring snapshots are rebuilt from journal entries.
 - snapshot writes use atomic JSON file replacement.
@@ -65,7 +67,8 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 **projection failures and DLO.**
 
-- when applying a journal entry fails, the repository records a dead letter and marks that projection degraded in one SQLite transaction; the original journal entry is left unchanged.
+- when applying a journal entry fails, the repository records a dead letter and, for non-disputed failures, marks that projection degraded in one SQLite transaction; the original journal entry is left unchanged.
+- failures marked with `JournalFlag.disputable` are recorded in the DLO but do *not* block or degrade the projection; the cursor advances past the failed row.
 - only the affected projection pauses; independent projections continue.
 - failure state is cleared only after replay reaches the latest journal entry.
 - unresolved failures prevent compaction or deletion of their source entries.
@@ -77,6 +80,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
+- `tools/argen.dart` and `tools/argen_smoker.dart` form the `argen` test-data generator and its smoke harness. They use a single historical cursor, event-driven field operations, and data from `tools/argen_vox.json`. Environment variables include `ARGEN_SEED`, `ARGEN_K`, `ARGEN_DENSITY`, `ARGEN_TRACE_MULTIPLIER`, and `ARGEN_COMPACTIONS`.
 
 **checks before finishing.**
 
@@ -85,6 +89,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
 - for journal, identity, DLO, or compaction changes, the focused tests named in `ROADMAP.md` are run.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
+- `flutter test tools/argen_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
 
 **constraints.**
 

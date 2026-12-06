@@ -392,17 +392,23 @@ class JournalLayer extends ChangeNotifier {
                     attempts: 1,
                     disputed: (e.flags & JournalFlag.disputable) != 0,
                   );
-                  _projectionFailures[name] = failure;
                   if (failure.disputed) {
                     // Disputed entries do not block the projection: advance
-                    // past the failed row and continue. The DLO still
-                    // records the failure.
+                    // past the failed row and continue. The failure is
+                    // recorded in the database (so the DLO carries it) but
+                    // is deliberately not kept in _projectionFailures. If it
+                    // were, the pre-check at the top of the loop would block
+                    // the projection on the next entry whose id is greater
+                    // than or equal to the failed entry's id, and the
+                    // projection would never recover without an explicit
+                    // retryProjection.
                     _retryingLayers.remove(name);
                     l.lastId = e.id;
                     l.onProgress?.call(e.id);
                     _stateDirty = true;
                     continue;
                   }
+                  _projectionFailures[name] = failure;
                   _blockedLayers.add(name);
                   _retryingLayers.remove(name);
                   await _restoreProjectionBefore(name, l, e.id);
@@ -442,12 +448,21 @@ class JournalLayer extends ChangeNotifier {
     await pump();
   }
 
+  // Appends a journal entry. The optional [time] overrides the wall-clock
+  // timestamp for the new row; it is used by replay harnesses that walk a
+  // historical cursor. Production callers leave it null and get now().
   Future<int> log({
     required int type,
     String body = '{}',
     int flags = 0,
+    int? time,
   }) async {
-    final id = await repository.insert(type: type, body: body, flags: flags);
+    final id = await repository.insert(
+      type: type,
+      body: body,
+      flags: flags,
+      time: time,
+    );
     if (_txDepth == 0) await pump();
     return id;
   }
