@@ -25,12 +25,15 @@ release was published.
 - Added `ImportConflictDialog` and `ImportConflictChoice`
   (`lib/features/export_import/presentation/import_conflict_dialog.dart`),
   completing the import-conflict review flow that was referenced but missing.
-- Added `tools/argen.dart` and `tools/argen_smoker.dart`, the argen test-data
-  generator and its smoke harness: deterministic session-based journals with
-  configurable fields, routines in every state, traces of every kind, media
-  stubs, injected failures, dead letters, and import conflicts, plus partial
-  archive exports and a `report.md` summary. They replace the earlier
-  `tool/generate_test_journal.dart`, which no longer exists.
+- Added an optional `time` parameter to `JournalLayer.log()` and
+  `JournalRepository.insert()`, and an optional `createdAt` parameter to
+  `RoutineLayer.duplicateRoutine()`. These allow test harnesses to simulate
+  historical event flows without altering production behavior.
+- Added `tools/argen.dart`, `tools/argen_smoker.dart`, and
+  `tools/argen_vox.json` (the argen test-data generator, its smoke harness, and
+  a Roadside Picnic themed vocabulary). The generator uses a single historical
+  cursor, event-driven field operations, and configurable density and trace
+  multipliers. They replace the earlier `tool/generate_test_journal.dart`.
 - Added filtering of the routines list to show currently running routines,
   with their field ancestry and ordering by recent action.
 - Added left-handed layout support and expanded controls for appearance,
@@ -48,6 +51,11 @@ release was published.
 - Clarified media sizing and cleanup controls in Rubka.
 - Compression (`RubkaData._compress`) now surfaces the compaction error
   instead of silently reporting the journal as already optimal.
+- `JournalRepository.clearEntries()` now correctly evaluates only *unresolved*
+  import conflicts (`resolved_at IS NULL`) as blocking, allowing compaction
+  after conflicts are resolved.
+- `TraceLayer` now treats unrecognized trace actions as a no-op (forward
+  compatibility) rather than throwing a projection failure.
 
 ### Fixed
 
@@ -57,6 +65,10 @@ release was published.
   a concrete timestamp otherwise; `buildDloCopy`, `ImportConflictChoice`, and
   `ImportConflictDialog` are now defined; the ambiguous `buildDloCopy` import
   in `rubka_data.dart` is resolved with explicit `show` clauses.
+- Fixed the projection blocking behavior for disputed failures: when
+  `journal_layer.pump` encounters a `disputable` failure, it records it in the
+  DLO but no longer prevents the projection from processing subsequent
+  entries.
 - Removed `use_build_context_synchronously` warnings in the import-conflict
   review and merge dialogs by guarding every post-`await` context use with
   `mounted`.

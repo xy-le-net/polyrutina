@@ -1,954 +1,976 @@
-[версия на английском](LIBRARY_MAP.md)
+# `lib/` source map
 
-опись рассмотрена: 2026-12-06. сей путеводитель описывает каждый нынешний файл под `lib/` и папку `tools/`: его назначение, затем роль, главные типы и основные члены. он есть пособие для навигации, а не замена чтению осуществления и испытаний. при добавлении, удалении либо перемещении исходных файлов соответственный раздел подлежит обновлению.
+[русская версия](LIBRARY_MAP_ru.md)
 
-всякая статья несёт базу `последнее изменение`,— время файла в рабочем дереве, записанное при описи. прогон изменений сверяет сии базы с нынешними временами файла; выгрузка либо клон сбрасывают времена, посему база значима лишь в пределах одного рабочего дерева.
+Inventory reviewed: 2026-12-06. This guide describes each current file
+under `lib/`: its purpose, then its role, main types, and key members.
+It is a navigation aid, not a substitute for reading implementation and
+tests. When adding, removing, or moving source files, update the relevant
+section.
 
-**общий обзор.**
+Every entry carries a `last modified` baseline — the file's working-tree
+mtime recorded at review. A change-tracking run compares these baselines
+against current mtimes; a checkout or clone resets mtimes, so a baseline
+is meaningful only within one working tree.
 
-- `lib/main.dart` — устроение приложения, начальное устроение, корневая навигация и обращённые к платформе действия приложения.
-- `lib/core/` — инфраструктура, общая для функций: журнал и база данных, общие провайдеры, тикер, локализация и оповещения.
-- `lib/features/` — возможности изделия, устроенные по функциям и слоям.
-- `lib/shared/` — многократно используемые пособия и средства интерфейса, не принадлежащие одной функции.
-- `tools/` — точки входа на Dart, назначенные единственно разработчику; с приложением не поставляются.
-- `lib/.gitignore` — правила исключения для файлов, созидаемых под `lib/`.
+## At a glance
 
-большинство каталогов функций пользуются `domain/` для моделей и правил, `application/` для операций, состояния и портов функции, `data/` для осуществлений сохранения либо сопряжения, `presentation/` для экранов и виджетов. функция может опускать слои, коих не требует; например, `days` ныне имеет код представления, читающий прикладное состояние иных функций.
+| Path | Role |
+| --- | --- |
+| [`lib/main.dart`](lib/main.dart) | Application composition, startup, root navigation, and platform-facing app actions. |
+| [`lib/core/`](lib/core) | Infrastructure used across features: journal/database, shared providers, ticker, localization, and notifications. |
+| [`lib/features/`](lib/features) | Product capabilities organized by feature and layer. |
+| [`lib/shared/`](lib/shared) | Reusable application helpers and UI components that are not owned by one feature. |
+| [`tools/`](tools) | Developer-only Dart entry points and test harnesses; not shipped with the app. |
+| [`lib/.gitignore`](lib/.gitignore) | Ignore rules for files created under `lib/`. |
 
-**точка входа приложения.**
+Most feature directories use `domain/` for models and rules, `application/`
+for feature operations/state/ports, `data/` for persistence or integration
+adapters, and `presentation/` for screens and widgets. A feature may omit
+layers it does not need; for example, `days` currently has presentation code
+that reads other features' application state.
 
-**`lib/main.dart`** — запускает Flutter и Riverpod, совершает начальное устроение ядра и слоёв функций, ведёт три корневые закладки, направляет в карточки рутин и согласует оповещения и поступающие архивы.
+## App entry point
 
-последнее изменение: 2026-12-03 20:42.
+**[`lib/main.dart`](lib/main.dart)** — Starts Flutter and Riverpod, initializes core and feature layers, handles the three root tabs, routes into routine cards, and coordinates notifications and incoming archives.
 
-Устроение приложения и корневая оболочка.
+last modified: 2026-12-03 20:42.
 
-- `PolyRutinaApp` — корневой виджет. `_init()` запускает слои в порядке зависимостей: журнал → слой борта → следы → поля (создаёт корневое поле) → рутина (выполняет `migrateFieldParents`) → привязывает слой борта к журналу, запускает насос журнала. При ошибке показывает экран ошибки.
-- Ведёт жизненный цикл: при приостановке сохраняет все слои и ставит тикер на паузу; при возобновлении восстанавливает тикер, системную яркость и отложенные действия оповещений.
-- Маршрутизирует корневые вкладки (рутины / дни / рубка), раскрывает `RoutineCard` поверх вложенного навигатора, привязывает Back/Escape/ПКМ к одному обработчику возврата.
-- Применяет тему из слоя борта через сигнатуру палитры (`_computeBortSignature`), перезагружает `I18n` при смене языка, поддерживает левостороннюю раскладку через глобальный переворот `Directionality`.
-- Слушает EventChannel `polyrutina/incoming_archives` (точка приёма Android) и передаёт пути в `incomingArchivePathsProvider`.
-- `RootPult` + `showPultSheet` рисуют корневой переключатель вкладок; `_waitingScreen` показывает значок и случайную локализованную лозунг во время старта.
-- `_OverdueSchedulerImpl` — реализация `OverdueScheduler` поверх `NotificationService`; сериализует обновления оповещений через хвост будущего, дабы старые сигналы не накладывались.
+Application composition and root shell.
 
-**`core/`.**
+- `PolyRutinaApp` — root widget. `_init()` boots layers in dependency order:
+  journal → operational layer → trace → field (creates the root field) →
+  routine (runs `migrateFieldParents`) → attaches the operational layer to the
+  journal, starts the journal pump. On failure shows a visible error screen.
+- Owns lifecycle: on pause saves all layers and pauses the ticker; on resume
+  restores the ticker, system brightness, and pending notification actions.
+- Routes root tabs (routines / days / rubka), pushes `RoutineCard` onto a nested
+  navigator, and wires back/Escape/right-click to the same back handler.
+- Applies theme from the operational layer via a palette signature
+  (`_computeBortSignature`), reloads `I18n` on language change, and supports
+  left-handed layout through a global `Directionality` flip.
+- Listens to the `polyrutina/incoming_archives` EventChannel (Android share
+  target) and routes paths to `incomingArchivePathsProvider`.
+- `RootPult` + `showPultSheet` render the root tab switcher; `_waitingScreen`
+  shows icon and a random localized slogan during startup.
+- `_OverdueSchedulerImpl` — implements `OverdueScheduler` over
+  `NotificationService`; serializes notification updates through a future tail
+  so stale alarms cannot interleave.
 
-**`core/application/`.**
+## `core/`
 
-**`lib/core/application/notification_service.dart`** — начальное устроение платформенных оповещений, расписание и доступ к действиям и полезной нагрузке оповещений.
+### `core/application/`
 
-последнее изменение: 2026-12-02 21:16.
+**[`lib/core/application/notification_service.dart`](lib/core/application/notification_service.dart)** — Platform notification initialization, scheduling, and notification action/payload access.
 
-Статический мост к платформенным оповещениям (`flutter_local_notifications` на Android, `win_toast` на Windows). Два канала: беззвучный `ongoing` (текущая рутина/смена) и звуковой `overdue`. Главные члены: `init()`, `showOverdue`/`scheduleOverdueNotice`/`cancelOverdueNotice` (по рутине, диапазон ID `200000+`), постоянные уведомления рутины/смены, `payloadNotifier` (полезная нагрузка нажатия), `consumePendingAction()` (кнопки действий оповещений, напр. `stop_shift`/`stop_routine`), `cancelShift`/`cancelRoutine`. На Windows используются таймеры и вычитание по сигнатуре, так как тосты не постоянны.
+last modified: 2026-12-02 21:16.
 
-**`lib/core/application/providers.dart`** — общеприкладные провайдеры базы данных, хранилища и слоя журнала, а также тикера.
+Static bridge to platform notifications (`flutter_local_notifications` on
+Android, `win_toast` on Windows). Two channels: silent `ongoing` (running
+routine/shift) and audible `overdue`. Key members: `init()`,
+`showOverdue`/`scheduleOverdueNotice`/`cancelOverdueNotice` (per-routine, ID
+range `200000+`), ongoing routine/shift notifications, `payloadNotifier` (tap
+payload for the app to consume), `consumePendingAction()` (notification action
+buttons, e.g. `stop_shift`/`stop_routine`), `cancelShift`/`cancelRoutine`.
+Windows uses timers and signature dedup because toasts are not persistent.
 
-последнее изменение: 2026-12-03 20:42.
+**[`lib/core/application/providers.dart`](lib/core/application/providers.dart)** — App-wide providers for the database, journal repository/layer, and ticker.
 
-Ядровые Riverpod-провайдеры: `appDbProvider` (Drift `AppDb`),
+last modified: 2026-12-03 20:42.
+
+Core Riverpod providers: `appDbProvider` (Drift `AppDb`),
 `journalRepositoryProvider` (`DriftJournalRepository`),
 `journalLayerProvider` (`JournalLayer`), `tickerProvider` (`AppTicker`).
 
-**`lib/core/application/ticker.dart`** — общий периодический источник такта для зависимого от времени интерфейса и операционного состояния.
+**[`lib/core/application/ticker.dart`](lib/core/application/ticker.dart)** — Shared periodic tick source for time-dependent UI and operational state.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`AppTicker extends ChangeNotifier` — единственный периодический таймер, тики которого уведомляют слушателей; `pause()`/`resume()` следуют за жизненным циклом приложения. Движет учёт смены/таймера в слое борта.
+`AppTicker extends ChangeNotifier` — a single periodic timer whose ticks notify
+listeners; `pause()`/`resume()` follow app lifecycle. Drives shift/timer
+accounting in the operational layer.
 
-**`core/data/`.**
+### `core/data/`
 
-**`lib/core/data/atomic_json.dart`** — пишет JSON посредством атомарной замены, дабы снимки не оставались написанными вполовину.
+**[`lib/core/data/atomic_json.dart`](lib/core/data/atomic_json.dart)** — Writes JSON through an atomic replacement so snapshots are not left half-written.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-`atomicWriteJson(File, Map)` — пишет JSON через временный файл и переименование, дабы сбой не оставил наполовину записанный снимок. Сериализует конкурентных писателей через хвост будущего на путь.
+`atomicWriteJson(File, Map)` — writes JSON via a temp file plus rename, so a
+crash never leaves a half-written snapshot. Serializes concurrent writers per
+target file through a per-path future tail.
 
-**`lib/core/data/database.dart`** — схема Drift и устроение базы для журнала SQLite.
+**[`lib/core/data/database.dart`](lib/core/data/database.dart)** — Drift schema and database setup for the SQLite journal.
 
-последнее изменение: 2026-12-03 09:15.
+last modified: 2026-12-03 09:15.
 
-Схема Drift (`schemaVersion` 6): таблицы `Journal` (прилагаемые записи с неизменным `originKey` + нуль-заполненным `seq`, `type`, `body`, `flags`, опциональным `sourceId`), `JournalOrigins` (реестр локальных происхождений), `JournalDeadLetters` (устойчивые записи об отказах проекций), `JournalProjectionHealth` (повреждённые проекции), `JournalImportConflicts` (конфликты импорта с опциональным `resolvedAt`), `JournalMediaMappings` (путь медиа к локальному пути по происхождению). `AppDb` открывает SQLite лениво, создаёт индексы типов и идентичностей, производит миграции на месте. `database.g.dart` — сгенерированный компаньон, не правится вручную.
+Drift schema (`schemaVersion` 6): tables `Journal` (append-only entries with
+immutable `originKey` + zero-padded `seq` identity, `type`, `body`, `flags`,
+optional `sourceId`), `JournalOrigins` (local origin registry),
+`JournalDeadLetters` (durable projection-failure records),
+`JournalProjectionHealth` (degraded projections), `JournalImportConflicts`
+(import conflicts with optional `resolvedAt`), `JournalMediaMappings` (source
+media path → local path per origin). `AppDb` opens SQLite lazily, creates type
+and identity indexes, and runs in-place migrations. `database.g.dart` is the
+generated companion, not edited by hand.
 
-**`lib/core/data/database.g.dart`** — порождённый код базы Drift; порождается из `database.dart`, рукою не правится.
+**[`lib/core/data/database.g.dart`](lib/core/data/database.g.dart)** — Generated Drift database code; regenerate from `database.dart`, do not edit by hand.
 
-последнее изменение: 2026-12-03 09:17.
+last modified: 2026-12-03 09:17.
 
-порождается Drift из `database.dart` (`schemaVersion` 6): базовый класс `_$AppDb`, классы таблиц (`Journal`, `JournalOrigins`, `JournalDeadLetters`, `JournalProjectionHealth`, `JournalImportConflicts`, `JournalMediaMappings`), их классы строк и компаньонов и запросы, коими пользуется хранилище. его порождают заново чрез `build_runner`; рукою его не правят.
+Generated by Drift from `database.dart` (`schemaVersion` 6): the `_$AppDb`
+base class, the table classes (`Journal`, `JournalOrigins`,
+`JournalDeadLetters`, `JournalProjectionHealth`, `JournalImportConflicts`,
+`JournalMediaMappings`), their row and companion classes, and the queries
+used by the repository. Regenerate it with `build_runner`; never edit it by
+hand.
 
-**`lib/core/data/installation_identity_store.dart`** — платформенный канал-порт для защищённого хранения UUID происхождения журнала на Android и Windows.
+**[`lib/core/data/installation_identity_store.dart`](lib/core/data/installation_identity_store.dart)** — Platform channel port for protected journal-origin UUID storage on Android and Windows.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-Интерфейс `InstallationIdentityStore` — `getOrCreateOriginKey()`,
-`replaceOriginKey()` для прочного локального происхождения.
-`MethodChannelInstallationIdentityStore` — мост к платформенному хранению: Android Keystore, Windows Credential Manager.
+`InstallationIdentityStore` interface — `getOrCreateOriginKey()`,
+`replaceOriginKey()` for the durable local origin.
+`MethodChannelInstallationIdentityStore` bridges to platform storage: Android
+Keystore, Windows Credential Manager.
 
-**`lib/core/data/journal_layer.dart`** — дописывает записи журнала, рассылает их зарегистрированным проекциям и согласует курсоры и перекачку во время транзакций.
+**[`lib/core/data/journal_layer.dart`](lib/core/data/journal_layer.dart)** — Appends journal entries, dispatches them to registered projections, and coordinates cursors and transaction-time pumping.
 
-последнее изменение: 2026-12-05 21:25.
+last modified: 2026-12-05 21:25.
 
-`JournalLayer extends ChangeNotifier` — насос журнала и реестр проекций. `log()` выделяет `seq` в одной транзакции и прикладает запись; `pump()` передаёт новые записи зарегистрированным проекциям (`register()` привязывает имя проекции к набору типов и коллбеку применения) и ведёт курсор по проекциям; внутри транзакций насос откладывается до завершения внешней транзакции. Отказ проекции: записывает мёртвое письмо и помечает проекцию повреждённой в одной транзакции; `retryProjection()` воссоздаёт проекцию из пустого воспроизведением в порядке источников и очищает отказ лишь после достижения последней записи. Поддержка импорта: `importEntry()` (вставлено/дубликат/конфликт), переназначение source-id и путей медиа, `resolveImportConflict()`. Также `reread()`, `clearAll()`, `reclaimSpace()`, сохранение состояния снимка (`journal_layer.json`) с отложенным планированием.
+`JournalLayer extends ChangeNotifier` — the journal pump and projection
+registry. `log({..., int? time})` allocates `seq` in one transaction and
+appends; the optional `time` overrides the wall-clock timestamp (used by test
+harnesses to simulate historical events). `pump()` delivers new entries to
+registered projections and tracks a per-projection cursor; inside transactions
+the pump defers until the outer transaction completes. Projection failure:
+records a dead letter. If the entry is marked `disputable`, it does *not*
+degrade or block the projection (the cursor advances); otherwise, it marks the
+projection degraded in one transaction. `retryProjection()` rebuilds blocked
+projections from empty. Import support: `importEntry()` (inserted/duplicate/
+conflict), source-id and media-path remapping, `resolveImportConflict()`. Also
+`reread()`, `clearAll()`, `reclaimSpace()`, snapshot state save
+(`journal_layer.json`) with deferred scheduling.
 
-**`lib/core/data/journal_repository.dart`** — интерфейс сохранения журнала и адаптер Drift; совершает начальное устроение идентичности происхождения и назначает значения последовательности атомарно со вставками.
+**[`lib/core/data/journal_repository.dart`](lib/core/data/journal_repository.dart)** — Journal persistence interface and Drift adapter; initializes origin identity and allocates sequence values atomically with inserts.
 
-последнее изменение: 2026-12-05 20:51.
+last modified: 2026-12-05 20:51.
 
-Порт `JournalRepository` + `DriftJournalRepository`. Транзакционное выделение последовательности (счётчик возобновляется на `max(seq)+1`), `insert()` с флагами, `insertImported()` с вычитанием идентичностей, производящий `JournalImportResult`
-(`inserted`/`duplicate`/`conflict`) и записи `JournalImportConflict`, фиксация/запрос отказа проекции (`recordProjectionFailure`,
-`unresolvedProjectionFailures`, `markProjectionHealthy`), обслуживание (`clearEntries` отказывает, пока существуют неразрешённые отказы, `deleteSynced`, `reclaimSpace` = checkpoint + VACUUM + optimize), поток `watchLastEntryId()`.
+`JournalRepository` port + `DriftJournalRepository`. Transactional sequence
+allocation (counter resumes at `max(seq)+1`), `insert({..., int? time})` with
+flags and optional historical timestamp, `insertImported()` with identity dedup
+producing `JournalImportResult` (`inserted`/`duplicate`/`conflict`) and
+`JournalImportConflict` records, projection-failure recording/query
+(`recordProjectionFailure`, `unresolvedProjectionFailures`,
+`markProjectionHealthy`), maintenance (`clearEntries` refuses only while
+*unresolved* conflicts or failures exist, `deleteSynced`, `reclaimSpace` =
+checkpoint + VACUUM + optimize), `watchLastEntryId()` stream.
 
-**`lib/core/data/json_io.dart`** — общие пособия чтения и записи файлов JSON, употребляемые местным сохранением.
+**[`lib/core/data/json_io.dart`](lib/core/data/json_io.dart)** — Shared JSON file read/write helpers used by local persistence.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Совместимый реэкспорт `atomicWriteJson` для репозиториев функций.
+Compatibility re-export of `atomicWriteJson` for feature repositories.
 
-**`core/domain/`.**
+### `core/domain/`
 
-**`lib/core/domain/journal_entry.dart`** — типизированное представление строки журнала в памяти и её идентичности `origin_key.seq`.
+**[`lib/core/domain/journal_entry.dart`](lib/core/domain/journal_entry.dart)** — Typed in-memory representation of a journal row and its `origin_key.seq` identity.
 
-последнее изменение: 2026-12-03 09:08.
+last modified: 2026-12-03 09:08.
 
-`JournalEntry` — неизменная строка журнала: `id` (rowid SQLite, локальный порядок и связь объекта), `originKey` + `seq` (переносимая идентичность), `type`, `body` (JSON-строка), `flags`, `createdAt`. `copyWith` меняет лишь тело.
+`JournalEntry` — immutable journal row: `id` (SQLite rowid, local order and
+object link), `originKey` + `seq` (portable identity), `type`, `body` (JSON
+string), `flags`, `createdAt`. `copyWith` changes the body only.
 
-**`lib/core/domain/journal_types.dart`** — устойчивые определители типов событий журнала и флаги записей.
+**[`lib/core/domain/journal_types.dart`](lib/core/domain/journal_types.dart)** — Stable journal event type identifiers and entry flags.
 
-последнее изменение: 2026-12-03 09:58.
+last modified: 2026-12-03 09:58.
 
-`JournalType` — стабильные числовые идентификаторы событий (след 0, рутина 1, таймер 2, актёр 3, борт 4, узел поля 5, шаблон 6, разрешение импорта 7) с списками `active`/`all`. `JournalFlag` — битовые флаги (`urgent`, `disputable`, `busted`, `synced`, `correction`, `fromServer`, …) и `serviceMask`. Константа `kJournalOverhead`.
+`JournalType` — stable numeric event IDs (trace 0, routine 1, timer 2, actor 3,
+bort 4, fieldNode 5, template 6, importResolution 7) with `active`/`all` lists.
+`JournalFlag` — bit flags (`urgent`, `disputable`, `busted`, `synced`,
+`correction`, `fromServer`, …) and `serviceMask`. `kJournalOverhead` constant.
 
-**`core/localization/`.**
+### `core/localization/`
 
-**`lib/core/localization/i18n.dart`** — загружает словари и разрешает локализованные строки.
+**[`lib/core/localization/i18n.dart`](lib/core/localization/i18n.dart)** — Loads dictionaries and resolves localized strings.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`I18n` — загружает встроенный словарь (assets) для кода языка; `t(key)` — поиск перевода с возвратом к ключу.
+`I18n` — loads the bundled dictionary (assets) for a language code; `t(key)`
+translation lookup with key fallback.
 
-**`lib/core/localization/providers.dart`** — состояние Riverpod для ныне загруженного словаря локализации.
+**[`lib/core/localization/providers.dart`](lib/core/localization/providers.dart)** — Riverpod state for the currently loaded localization dictionary.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`i18nProvider` — `NotifierProvider<I18nController, I18n?>` хранит живой словарь; `update()` заменяет его при смене языка.
+`i18nProvider` — `NotifierProvider<I18nController, I18n?>` holding the live
+dictionary; `update()` swaps it on language change.
 
-**`features/`.**
+## `features/`
 
-**`features/days/`.**
+### `features/days/`
 
-**`lib/features/days/presentation/days_tab.dart`** — закладка календаря: переход по месяцам, отметки дат и состояний рутин и отверзание рутин, сопряжённых с днём.
+**[`lib/features/days/presentation/days_tab.dart`](lib/features/days/presentation/days_tab.dart)** — Calendar tab: month navigation, routine date/status marks, and opening routines associated with a day.
 
-последнее изменение: 2026-12-02 17:17.
+last modified: 2026-12-02 17:17.
 
-`DaysTab` — календарная вкладка над рутинами через провайдеры иных функций (без собственного слоя): горизонтально прокручиваемые месяцы (`_monthOf`, `_onScroll`), ячейки дней
-со статусом `_Mark` (запланировано/незавершено/завершено по `scheduledAt`, `completedAt`, текущим блокам), лист легенды, `_openDay` — экран дня,
-`_createOnDay` создаёт рутину, запланированную на ячейку.
+`DaysTab` — calendar tab over routines read through other features' providers
+(no own layer): horizontally paged months (`_monthOf`, `_onScroll`), day cells
+with `_Mark` status (scheduled/unfinished/completed from `scheduledAt`,
+`completedAt`, running blocks), legend sheet, `_openDay` detail sheet,
+`_createOnDay` creates a routine scheduled on the cell.
 
-календарь потребляет состояние рутин и операционное состояние; отдельного хранилища календарных данных он не определяет.
+The calendar consumes routine and operational state; it does not define a
+separate calendar data repository.
 
-**`features/export_import/`.**
+### `features/export_import/`
 
-**`application/`.**
+#### `application/`
 
-**`lib/features/export_import/application/dlo_archive.dart`** — сериализует неразрешённые отказы проекций и конфликты импорта в один документ JSON.
+**[`lib/features/export_import/application/dlo_archive.dart`](lib/features/export_import/application/dlo_archive.dart)** — Serializes unresolved projection failures and import conflicts into one JSON document.
 
-последнее изменение: 2026-12-03 14:56.
+last modified: 2026-12-03 14:56.
 
-`DloArchive.encode(...)` — сводит неразрешённые отказы проекций и конфликты импорта в один диагностический документ JSON (переходящий артефакт, а не формат сопряжения).
+`DloArchive.encode(...)` — serializes unresolved projection failures and import
+conflicts into one JSON diagnostic document (hand-off artifact, not a sync
+format).
 
-**`lib/features/export_import/application/export_context.dart`** — связывает порты доступа к функциям, потребные выгрузке и ввозу архивов.
+**[`lib/features/export_import/application/export_context.dart`](lib/features/export_import/application/export_context.dart)** — Bundles feature access ports needed by archive export/import.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-`ExportContext` — связка всех слоёв, потребных выгрузу (журнал, рутины, поля, следы, борт); `exportContextProvider` слагает её.
+`ExportContext` — bundle of all layers an export needs (journal, routines,
+fields, traces, operational); `exportContextProvider` composes it.
 
-**`lib/features/export_import/application/import_archive_reader.dart`** — порт и модель записи для чтения файлов из ввозимого архива.
+**[`lib/features/export_import/application/import_archive_reader.dart`](lib/features/export_import/application/import_archive_reader.dart)** — Port and entry model for reading files from an import archive.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Порт `ImportArchiveReader` + `ImportArchiveEntry(name, bytes)` — чтение записей файла архива.
+`ImportArchiveReader` port + `ImportArchiveEntry(name, bytes)` — read entries of
+an archive file.
 
-**`lib/features/export_import/application/import_media_repository.dart`** — порт для сохранения медиа, извлечённого при ввозе.
+**[`lib/features/export_import/application/import_media_repository.dart`](lib/features/export_import/application/import_media_repository.dart)** — Port for storing media extracted during import.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Порт `ImportMediaRepository` — `save(fileName, bytes)` → локальный путь, `delete`.
+`ImportMediaRepository` port — `save(fileName, bytes)` → local path, `delete`.
 
-**`lib/features/export_import/application/import_service.dart`** — разбирает данные архива, отображает ввозимые объекты, применяет изменения журнала и ведёт ввозимое медиа и откат.
+**[`lib/features/export_import/application/import_service.dart`](lib/features/export_import/application/import_service.dart)** — Parses archive data, maps imported objects, applies journal changes, and handles imported media/rollback.
 
-последнее изменение: 2026-12-04 13:53.
+last modified: 2026-12-04 13:53.
 
-`ArchiveImportService` — движок ввоза. `importArchives()` распределяет по файлам: `_importZip` (ZIP состояния: манифест → рутины, поля, следы и ряды применяются в одной транзакции журнала с извлечением медиа и откатом `_rollback`) и `_importJournalCopy` (архив journal.ndjson: копия с сохранением идентичностей через
-`JournalLayer.importEntry`, конфликты заносятся на разбор). Счётчики `ImportResult`
-с `merge`. `_applyParsed` пишет разобраные сущности записями журнала.
+`ArchiveImportService` — the import engine. `importArchives()` dispatches per
+file: `_importZip` (state ZIP: manifest → routines/fields/traces/series applied
+in one journal transaction with media extraction and rollback `_rollback`) and
+`_importJournalCopy` (journal.ndjson archive: identity-preserving copy through
+`JournalLayer.importEntry`, conflicts recorded for review). `ImportResult`
+counters with `merge`. `_applyParsed` writes parsed entities as journal entries.
 
-**`lib/features/export_import/application/journal_archive_format.dart`** — определяет версионированный манифест ZIP полной истории и неизменные записи событий.
+**[`lib/features/export_import/application/journal_archive_format.dart`](lib/features/export_import/application/journal_archive_format.dart)** — Defines the versioned full-history ZIP manifest and immutable event records.
 
-последнее изменение: 2026-12-03 09:33.
+last modified: 2026-12-03 09:33.
 
-`JournalArchiveFormat` — договор архива копии журнала: `encodeManifest`,
-`encodeEvents` (по JSON на строку с позицией, происхождением и seq),
-`encodeMediaIndex`; строгий `decode` со структурной проверкой.
+`JournalArchiveFormat` — the journal-copy archive contract: `encodeManifest`,
+`encodeEvents` (one JSON per line with position/origin/seq),
+`encodeMediaIndex`; strict `decode` with structural validation.
 `JournalArchiveData`/`JournalArchiveMedia`.
 
-**`lib/features/export_import/application/journal_compactor.dart`** — воссоздаёт уплотнённое состояние журнала по нынешним проекциям функций.
+**[`lib/features/export_import/application/journal_compactor.dart`](lib/features/export_import/application/journal_compactor.dart)** — Rebuilds compact journal state from current feature projections.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-`JournalCompactor.compact(...)` — уплотнение по воле пользователя: снимает нынешнее состояние, воссоздаёт журнал из слоёв функций, отказывает, пока неразрешённые DLO охраняют исходные записи; `CompactResult` с размерами и сведениями об идемпотентности.
+`JournalCompactor.compact(...)` — user-invoked compaction: snapshots current
+state, rebuilds the journal from feature layers, refuses while unresolved DLO
+protects source entries; `CompactResult` with sizes and idempotency info.
 
-**`lib/features/export_import/application/providers.dart`** — провайдеры портов и службы ввоза архивов и очереди поступающих путей архивов.
+**[`lib/features/export_import/application/providers.dart`](lib/features/export_import/application/providers.dart)** — Providers for archive import ports/service and the queue of incoming archive paths.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
 `importArchiveReaderProvider` (`ZipImportArchiveReader`),
 `importMediaRepositoryProvider` (`LocalImportMediaRepository`),
-`archiveImportServiceProvider`, `incomingArchivePathsProvider` (очередь из точки приёма Android).
+`archiveImportServiceProvider`, `incomingArchivePathsProvider` (queue fed by the
+Android share target).
 
-**`lib/features/export_import/application/report_json.dart`** — преобразует поля, рутины, следы и временные ряды в версионированный манифест выгрузки.
+**[`lib/features/export_import/application/report_json.dart`](lib/features/export_import/application/report_json.dart)** — Converts fields, routines, traces, and time series into the versioned export manifest.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`ReportJson` — строит тело манифеста выгруза: `buildFields`, `buildSeries`,
-`buildRoutine` (блоки, следы с файлами, связи полей) из живых слоёв.
+`ReportJson` — builds the export manifest body: `buildFields`, `buildSeries`,
+`buildRoutine` (blocks, traces with files, field links) from live layers.
 
-**`data/`.**
+#### `data/`
 
-**`lib/features/export_import/data/local_import_media_repository.dart`** — сохраняет извлечённое при ввозе медиа в местное хранилище, управляемое приложением.
+**[`lib/features/export_import/data/local_import_media_repository.dart`](lib/features/export_import/data/local_import_media_repository.dart)** — Saves extracted import media to app-managed local storage.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`LocalImportMediaRepository` — пишет ввозимые медиа под каталог медиа с безопасным от столкновений именованием; `delete` для отката.
+`LocalImportMediaRepository` — writes imported media under the media directory,
+collision-safe naming; `delete` for rollback.
 
-**`lib/features/export_import/data/zip_import_archive_reader.dart`** — читает записи ZIP и являет их чрез порт чтения архива.
+**[`lib/features/export_import/data/zip_import_archive_reader.dart`](lib/features/export_import/data/zip_import_archive_reader.dart)** — Reads ZIP entries and exposes them through the archive-reader port.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`ZipImportArchiveReader` — разворачивает ZIP и возвращает все записи в памяти.
+`ZipImportArchiveReader` — unzips and returns all entries in memory.
 
-**`domain/`.**
+#### `domain/`
 
-**`lib/features/export_import/domain/import_manifest.dart`** — разбирает и проверяет версионированные данные манифеста рутин и временных рядов.
+**[`lib/features/export_import/domain/import_manifest.dart`](lib/features/export_import/domain/import_manifest.dart)** — Parses and validates versioned routine and time-series manifest data.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Разбор выгружаемого манифеста состояния в простые записи: `ImportManifest` —
+Parsing of the exported state manifest into plain records: `ImportManifest` —
 `parseRoutine`, `parseSeries`; `ParsedRoutine`/`ParsedBlock`,
-`ParsedTrace`/`ParsedItem`/`ParsedFile`, `ParsedMonth`. Проверка живёт здесь, дабы служба занималась переносом.
+`ParsedTrace`/`ParsedItem`/`ParsedFile`, `ParsedMonth`. Validation lives here so
+the service stays transport-focused.
 
-**`presentation/`.**
+#### `presentation/`
 
-**`lib/features/export_import/presentation/dlo_report.dart`** — созидает и передаёт выгрузку JSON DLO и конфликтов; вызывается из панели данных Rubka.
+**[`lib/features/export_import/presentation/dlo_report.dart`](lib/features/export_import/presentation/dlo_report.dart)** — Builds and shares the DLO/conflict JSON export; called from Rubka's data panel.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-`buildDloCopy(journal)` — собирает неразрешённые отказы и конфликты, кодирует через
-`DloArchive`, сохраняет в Загрузки для передачи.
+`buildDloCopy(journal)` — collects unresolved failures/conflicts, encodes via
+`DloArchive`, saves to Downloads for hand-off.
 
-**`lib/features/export_import/presentation/import_conflict_dialog.dart`** — являет один конфликт импорта и возвращает избранное разрешение.
+**[`lib/features/export_import/presentation/import_conflict_dialog.dart`](lib/features/export_import/presentation/import_conflict_dialog.dart)** — Shows a single import conflict and returns the chosen resolution.
 
-последнее изменение: 2026-12-03 14:59.
+last modified: 2026-12-03 14:59.
 
-`ImportConflictDialog` — показывает существующее и входящее тела записей;
-`ImportConflictChoice(resolution)` возвращает `keep_existing` / `choose_new` /
+`ImportConflictDialog` — shows existing vs incoming entry bodies;
+`ImportConflictChoice(resolution)` returns `keep_existing` / `choose_new` /
 `merge` / `dead_letter`.
 
-**`lib/features/export_import/presentation/report.dart`** — созидает вывод архива и отчёта и являет результаты и действия выгрузки.
+**[`lib/features/export_import/presentation/report.dart`](lib/features/export_import/presentation/report.dart)** — Builds archive/report output and presents export results/actions.
 
-последнее изменение: 2026-12-03 09:33.
+last modified: 2026-12-03 09:33.
 
-`ReportBuilder` — точки входа выгруза: `build` (ZIP состояния), `buildFullCopy`
-(ZIP копии журнала), `buildSingle`/`buildSelected` (одна рутина либо выбор)
-→ `_buildAndShare` (лист передачи и Загрузки). Тяжёлую работу ведут изоляторы
+`ReportBuilder` — export entry points: `build` (state ZIP), `buildFullCopy`
+(journal-copy ZIP), `buildSingle`/`buildSelected` (single routine or selection)
+→ `_buildAndShare` (share sheet / Downloads). Heavy work runs in isolates
 (`_buildArchiveIsolate`, `_buildJournalCopyIsolate`).
 
-**`lib/features/export_import/presentation/incoming_archive_handler.dart`** — потребляет поступающие пути архивов в корне приложения, подтверждает принятие и ведёт общий поток ввоза независимо от сворачиваемого раздела данных Rubka.
+**[`lib/features/export_import/presentation/incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart)** — Consumes incoming archive paths at the app root, confirms acceptance, and runs the shared import flow independently of Rubka's collapsible data section.
 
-последнее изменение: 2026-12-03 09:32.
+last modified: 2026-12-03 09:32.
 
-`IncomingArchiveHandler` — корневой виджет приложения, разбирающий
-`incomingArchivePathsProvider` (файлы, открытые извне) и запускающий
-`runArchiveImport()` с ходом работы и диалогами конфликтов.
+`IncomingArchiveHandler` — app-root widget that drains
+`incomingArchivePathsProvider` (files opened from outside) and runs
+`runArchiveImport()` with progress and conflict dialogs.
 
-**`lib/features/export_import/presentation/rubka_data.dart`** — средства данных Rubka: ручной ввоз и выгруз, уплотнение, выгрузка DLO и виды местного хранилища и медиа.
+**[`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart)** — Rubka data controls: manual import/export, compaction, DLO export, and local storage/media views.
 
-последнее изменение: 2026-12-03 15:00.
+last modified: 2026-12-03 15:00.
 
-`RubkaData` — панель данных Рубки: размер базы и медиа, список медиа, действия выгруза и ввоза,
-уплотнение журнала (`_compress` являет ошибки), осмотр отказов проекций и повтор, разбор конфликтов импорта. Крупнейший файл функции.
+`RubkaData` — Rubka's data panel: DB/media size, media list, export/import
+actions, journal compaction (`_compress` surfaces errors), projection-failure
+inspection and retry, import-conflict review. Largest file of the feature.
 
-**`lib/features/export_import/presentation/rubka_tab.dart`** — слагает разделы настроек и данных Rubka в корневую закладку.
+**[`lib/features/export_import/presentation/rubka_tab.dart`](lib/features/export_import/presentation/rubka_tab.dart)** — Composes the Rubka settings and data sections into the root tab.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`RubkaTab` — корневая вкладка, собирающая панели Рубки (управление, данные, внешний вид, столбцы, разрешения) за `ScreenHeader`.
+`RubkaTab` — root tab assembling Rubka panels (control, data, appearance,
+columns, permissions) behind `ScreenHeader`.
 
-**`features/fields/`.**
+### `features/fields/`
 
-**`application/`.**
+#### `application/`
 
-**`lib/features/fields/application/field_access.dart`** — обращённый к потребителю интерфейс состояния и операций полей.
+**[`lib/features/fields/application/field_access.dart`](lib/features/fields/application/field_access.dart)** — Consumer-facing interface for field state and operations.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Интерфейс `FieldAccess` — поверхность чтения, через коей взывают иные функции (карта узлов, id деятельного поля, корень).
+`FieldAccess` interface — read surface other features use (nodes map, active
+field id, root id).
 
-**`lib/features/fields/application/field_layer.dart`** — загружает граф полей, применяет события журнала, ведёт действующее поле и изменения графа.
+**[`lib/features/fields/application/field_layer.dart`](lib/features/fields/application/field_layer.dart)** — Loads the field graph, applies journal events, manages active field and graph mutations.
 
-последнее изменение: 2026-12-05 06:58.
+last modified: 2026-12-05 06:58.
 
-`FieldLayer extends ChangeNotifier implements FieldAccess` — проекция журнала узлов полей (тип `fieldNode`). `init()` регистрируется в журнале;
-`_applyEntry` воспроизводит создание, переименование, привязку, отцепку и удаление. `setActiveField`
-ведёт текущее обозреваемое поле; `createRootIfNeeded` создаёт корень дерева;
+`FieldLayer extends ChangeNotifier implements FieldAccess` — journal projection
+for field nodes (type `fieldNode`). `init()` registers with the journal;
+`_applyEntry` replays create/rename/attach/detach/delete. `setActiveField`
+tracks the currently browsed field; `createRootIfNeeded` seeds the tree root;
 `createField`/`createNode`, `renameNode`, `attachNode`/`detachNode`,
-`deleteNode` (правило переназначения родителей), `isDescendant`. Снимок в
-`field_layer.json` с отложенным сохранением.
+`deleteNode` (reparenting policy), `isDescendant`. Snapshot to
+`field_layer.json` with deferred save.
 
-**`lib/features/fields/application/field_repository.dart`** — модель снимка и кэша полей и интерфейс сохранения.
+**[`lib/features/fields/application/field_repository.dart`](lib/features/fields/application/field_repository.dart)** — Field snapshot/cache model and persistence interface.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Порт `FieldRepository` + `FieldCache` (узлы и позиция журнала).
+`FieldRepository` port + `FieldCache` (nodes + journal position).
 
-**`lib/features/fields/application/providers.dart`** — провайдеры сохранения полей и слоя полей.
+**[`lib/features/fields/application/providers.dart`](lib/features/fields/application/providers.dart)** — Providers for field persistence and the field layer.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
 `fieldRepositoryProvider` (`JsonFieldRepository`), `fieldLayerProvider`.
 
-**`data/`.**
+#### `data/`
 
-**`lib/features/fields/data/json_field_repository.dart`** — читает и пишет местный снимок полей JSON.
+**[`lib/features/fields/data/json_field_repository.dart`](lib/features/fields/data/json_field_repository.dart)** — Reads and writes the local JSON field snapshot.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`JsonFieldRepository` — атомарное чтение/запись `field_layer.json` с позицией
-журнала; искажённый файл → пустой кэш и журнал отладки.
+`JsonFieldRepository` — atomic `field_layer.json` load/save with journal
+position; malformed → empty cache + debug log.
 
-**`domain/`.**
+#### `domain/`
 
-**`lib/features/fields/domain/field_node.dart`** — модель узла поля, включая идентификаторы его родителей и детей.
+**[`lib/features/fields/domain/field_node.dart`](lib/features/fields/domain/field_node.dart)** — Field node model, including its parent and child IDs.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`FieldNode` — один узел дерева полей: id, имя, идентификаторы родительских узлов (множественное родительство),
-`createdAt`, `sourceKey`; преобразование JSON.
+`FieldNode` — one field-tree node: id, name, parent ids (multi-parent),
+`createdAt`, `sourceKey`; JSON round-trip.
 
-**`lib/features/fields/domain/field_tree.dart`** — операции связей в DAG и проверки циклов и согласованности.
+**[`lib/features/fields/domain/field_tree.dart`](lib/features/fields/domain/field_tree.dart)** — DAG link operations and cycle/consistency checks.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`FieldTree` — чистые статические правила дерева над `Map<int, FieldNode>`: `canAttach`
-(проверка цикла), `attach`, `detach`, `remove`, `isDescendant`.
+`FieldTree` — pure static tree rules over a `Map<int, FieldNode>`: `canAttach`
+(cycle check), `attach`, `detach`, `remove`, `isDescendant`.
 
-**`features/routines/`.**
+### `features/routines/`
 
-**`application/`.**
+#### `application/`
 
-**`lib/features/routines/application/notification_manager.dart`** — согласует и назначает напоминания и оповещения о просрочке рутин.
+**[`lib/features/routines/application/notification_manager.dart`](lib/features/routines/application/notification_manager.dart)** — Reconciles and schedules routine reminders/overdue notifications.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-Согласует постоянные оповещения с живым состоянием: на каждом тике обновляет оповещение смены (`_updateShift`) и оповещение текущей рутины
-(`_updateRoutine`) с истёкшим временем и кнопкой остановки; вычитает по сигнатуре;
-`dispose()` отменяет оба.
+Keeps ongoing notifications in sync with live state: on each ticker tick updates
+the shift notification (`_updateShift`) and the running-routine notification
+(`_updateRoutine`) with elapsed time and a Stop action; dedupes by signature;
+`dispose()` cancels both.
 
-**`lib/features/routines/application/providers.dart`** — провайдеры сохранения рутин и слоя рутин.
+**[`lib/features/routines/application/providers.dart`](lib/features/routines/application/providers.dart)** — Providers for routine persistence and the routine layer.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
 `routineRepositoryProvider` (`JsonRoutineRepository`), `routineLayerProvider` —
-создают `RoutineLayer` с обратными вызовами зависимостей поля и следов, разрешаемыми из провайдеров иных функций.
+builds `RoutineLayer` with the field/trace dependency callbacks resolved from
+other feature providers.
 
-**`lib/features/routines/application/routine_access.dart`** — обращённый к потребителю интерфейс состояния и операций рутин.
+**[`lib/features/routines/application/routine_access.dart`](lib/features/routines/application/routine_access.dart)** — Consumer-facing routine state and operation interface.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-Интерфейс `RoutineAccess` (расширяет `Listenable`) — договор чтения и записи, через коей взывают иные функции: `findRoutine`, `findRoutineBySourceKey`, `createRoutine`,
-`duplicateRoutine`, `writeSnapshot`, `renameRoutine`, `deleteRoutine`,
-`setFlags`, `setSchedule`, `setNotice`/`clearNotice`, `attachToField` /
-`detachFromField`, `setCompleted`, `setBlockTime`, `toggleBlock`, `pauseBlock`.
-Всякий изменитель принимает `JournalLayer` и прикладает свою запись журнала.
+`RoutineAccess` interface (extends `Listenable`) — the read/write contract other
+features call: `findRoutine`, `findRoutineBySourceKey`, `createRoutine`,
+`duplicateRoutine({..., int? createdAt})`, `writeSnapshot`, `renameRoutine`,
+`deleteRoutine`, `setFlags`, `setSchedule`, `setNotice`/`clearNotice`,
+`attachToField` / `detachFromField`, `setCompleted`, `setBlockTime`,
+`toggleBlock`, `pauseBlock`. Every mutator takes the `JournalLayer` and appends
+its journal entry.
 
-**`lib/features/routines/application/routine_commands.dart`** — согласует команды таймера и их побочные действия в журнале и операционном состоянии.
+**[`lib/features/routines/application/routine_commands.dart`](lib/features/routines/application/routine_commands.dart)** — Coordinates timer commands and their journal/operational side effects.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`RoutineCommands` (`routineCommandsProvider`) — сквозные пользовательские команды:
-`toggleBlockWithShift` (взаимная блокировка смены и таймеров рутины по настройкам),
+`RoutineCommands` (`routineCommandsProvider`) — cross-cutting user commands:
+`toggleBlockWithShift` (mutex between shift and routine timers per settings),
 `toggleShift`.
 
-**`lib/features/routines/application/routine_dependencies.dart`** — типизированные обратные вызовы и порты для контекста полей, меток полей и копирования следов.
+**[`lib/features/routines/application/routine_dependencies.dart`](lib/features/routines/application/routine_dependencies.dart)** — Typed callbacks/ports for field context, field labels, and trace copying.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-Типизированные обратные вызовы, сопрягающие RoutineLayer с иными функциями без импорта функция→функция: `RoutineFieldContext(Reader)` (деятельное поле/корень), `RoutineFieldNameReader`,
-`RoutineTraceCopier` (перенос слотов следов при удвоении рутины).
+Typed callbacks wiring RoutineLayer to other features without a feature→feature
+import: `RoutineFieldContext(Reader)` (active field/root), `RoutineFieldNameReader`,
+`RoutineTraceCopier` (copy trace slots when duplicating a routine).
 
-**`lib/features/routines/application/routine_layer.dart`** — проекция рутин, применение событий журнала, операции рутин и индексы списков.
+**[`lib/features/routines/application/routine_layer.dart`](lib/features/routines/application/routine_layer.dart)** — Routine projection, journal event application, routine operations, and list indexes.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-`RoutineLayer extends ChangeNotifier implements RoutineAccess` — проекция журнала рутин (тип `routine`). Регистрируется при `JournalLayer.init`;
-`_applyEntry` воспроизводит тела создания, переименования, флагов, расписания, блока и привязки поля.
-Ведёт индексы (`_rebuildIndices`, индекс родительских полей) и `migrateFieldParents`.
-Сохранение снимка в `routine_layer.json` (отложенные `_scheduleSave` /
-`saveNow`). Абстракция `OverdueScheduler` (`refresh`/`cancel`) взывается при изменении расписания; `duplicateRoutine` переносит следы через внедрённый переносчик.
-Искажённая применённая запись бросает исключение → мёртвое письмо слоя журнала.
+`RoutineLayer extends ChangeNotifier implements RoutineAccess` — the journal
+projection for routines (type `routine`). Registers with `JournalLayer.init`;
+`_applyEntry` replays create/rename/flags/schedule/block/field-attach bodies.
+Maintains indexes (`_rebuildIndices`, field-parent index) and `migrateFieldParents`.
+Snapshot persistence to `routine_layer.json` (deferred `_scheduleSave` /
+`saveNow`). `OverdueScheduler` abstract (`refresh`/`cancel`) is invoked on
+schedule changes; `duplicateRoutine` copies traces through the injected copier
+and accepts an optional `createdAt`. Malformed applied entries throw →
+journal-layer dead letter.
 
-**`lib/features/routines/application/routine_repository.dart`** — модель снимка и кэша рутин и интерфейс сохранения.
+**[`lib/features/routines/application/routine_repository.dart`](lib/features/routines/application/routine_repository.dart)** — Routine snapshot/cache model and persistence interface.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Порт `RoutineRepository` + `RoutineCache` (рутины и позиция журнала).
+`RoutineRepository` port + `RoutineCache` (routines + journal position).
 
-**`data/`.**
+#### `data/`
 
-**`lib/features/routines/data/json_routine_repository.dart`** — читает и пишет местный снимок рутин JSON.
+**[`lib/features/routines/data/json_routine_repository.dart`](lib/features/routines/data/json_routine_repository.dart)** — Reads and writes the local JSON routine snapshot.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`JsonRoutineRepository` — читает и пишет `routine_layer.json` атомично;
-записывает позицию журнала, коей снимок представляет; искажённый файл → пустой кэш с журналом отладки (`_invalidCache`, `_logMalformedRoutine`).
+`JsonRoutineRepository` — loads/saves `routine_layer.json` via atomic write;
+records the journal position the snapshot represents; malformed file → empty
+cache with a debug log (`_invalidCache`, `_logMalformedRoutine`).
 
-**`domain/`.**
+#### `domain/`
 
-**`lib/features/routines/domain/routine.dart`** — модели рутины и блоков таймера, переходы таймера, расписание и правила завершения.
+**[`lib/features/routines/domain/routine.dart`](lib/features/routines/domain/routine.dart)** — Routine and timer-block models, timer transitions, scheduling, and completion rules.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-Чистая доменная модель (без импорта Flutter). `RoutineBlock` — одна фаза таймера
-(`prep`/`transit`/`work`/`idle`/`closeout`, список `kinds`): накопленные секунды,
-необязательный `startedAt`, метка `timeEdited`; `secondsNowAt`, `start`, `pause`,
-`setEditedTime` (ноль очищает метку). `Routine` — id, имя, `createdAt`,
-блоки, срок `scheduledAt`, настройки напоминания (`noticeBeforeSec`+`noticeSet`),
-`flags`, `completed`, `sourceKey` (переносимая идентичность для выгруза),
-`fieldParents`, `lastBlockKind`; правила: `blockOf`, `startBlockAt`,
+Pure domain model (no Flutter import). `RoutineBlock` — one timer phase
+(`prep`/`transit`/`work`/`idle`/`closeout`, `kinds` list): accumulator seconds,
+optional `startedAt`, `timeEdited` mark; `secondsNowAt`, `start`, `pause`,
+`setEditedTime` (zero clears the mark). `Routine` — id, name, `createdAt`,
+blocks, `scheduledAt` due date, notice settings (`noticeBeforeSec`+`noticeSet`),
+`flags`, `completed`, `sourceKey` (portable identity for export),
+`fieldParents`, `lastBlockKind`; rules: `blockOf`, `startBlockAt`,
 `pauseBlockAt`, `pauseRunningBlocksAt`, `completeAt`, `reopenAt`,
-`isOverdueAt`, `noticeMoment()`. Оба класса имеют JSON-преобразование.
+`isOverdueAt`, `noticeMoment()`. JSON round-trip both classes.
 
-**`presentation/`.**
+#### `presentation/`
 
-**`lib/features/routines/presentation/routines_tab.dart`** — список рутин, ориентированный на поля, средства дерева, режим только текущих и действия создания и отверзания.
+**[`lib/features/routines/presentation/routines_tab.dart`](lib/features/routines/presentation/routines_tab.dart)** — Field-oriented routine list, tree controls, running-only mode, and create/open actions.
 
-последнее изменение: 2026-12-02 17:20.
+last modified: 2026-12-02 17:20.
 
-`RoutinesTab` — главная вкладка: строит `_RoutineListModel`/`_RoutineListSection`,
-группируя рутины по происхождению полей, отфильтровывает текущие, упорядочивает по недавнему действию;
-`_FieldPlate` рисует пульт навигации по полям. Крупнейший файл представления функции.
+`RoutinesTab` — the main tab: builds `_RoutineListModel`/`_RoutineListSection`
+grouping routines by field ancestry, filters running routines, orders by recent
+action; `_FieldPlate` renders the field navigation pult. Largest presentation
+file of the feature.
 
-**`lib/features/routines/presentation/routine_block_view.dart`** — представление одного блока рутины, его таймера, вводов следов и средств управления.
+**[`lib/features/routines/presentation/routine_block_view.dart`](lib/features/routines/presentation/routine_block_view.dart)** — Presentation of one routine block, its timer, trace inputs, and controls.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`RoutineBlockView` — рядовая лента одного блока таймера: живая текстовка таймера, пуск и остановка,
-правимое время, метка правки.
+`RoutineBlockView` — one timer block row: live timer text, start/pause control,
+editable time, edited-mark.
 
-**`lib/features/routines/presentation/routine_card.dart`** — экран подробностей рутины: имя, связи с полями, блоки, расписание, сводка и действия.
+**[`lib/features/routines/presentation/routine_card.dart`](lib/features/routines/presentation/routine_card.dart)** — Routine detail screen: name, field links, blocks, schedule, summary, and actions.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`RoutineCard` — экран подробностей рутины: правка имени, пульт флагов, избиратели расписания и
-напоминания, блоки следов, раздел следов, удаление и удвоение. Раскрывается через `AppActions.openRoutine`.
+`RoutineCard` — routine detail screen: name edit, flags pult, schedule and
+notice pickers, block views, traces section, delete/duplicate actions. Pushed
+by `AppActions.openRoutine`.
 
-**`lib/features/routines/presentation/routine_flags.dart`** — интерфейс показа и изменения флагов рутины.
+**[`lib/features/routines/presentation/routine_flags.dart`](lib/features/routines/presentation/routine_flags.dart)** — UI for displaying and changing routine flags.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`buildFlagSubs()` — создаёт подвиджеты пульта флагов рутины
-(срочно, аварийно, важно…).
+`buildFlagSubs()` — builds the pult sub-controls for routine flags
+(urgent/emergency/important…).
 
-**`lib/features/routines/presentation/routine_plate.dart`** — компактная строка либо плита рутины, употребляемая в списках и видах выбора.
+**[`lib/features/routines/presentation/routine_plate.dart`](lib/features/routines/presentation/routine_plate.dart)** — Compact routine row/plate used in lists and selection views.
 
-последнее изменение: 2026-12-02 21:35.
+last modified: 2026-12-02 21:35.
 
-`RoutinePlate` — сжатая плитка рутины для списка (имя, текущий блок, пульт быстрого пуска и остановки).
+`RoutinePlate` — compact routine tile for the routines list (name, running
+block, quick start/stop pult).
 
-**`lib/features/routines/presentation/timer_text.dart`** — форматирует и изображает значение таймера в интерфейсе рутин.
+**[`lib/features/routines/presentation/timer_text.dart`](lib/features/routines/presentation/timer_text.dart)** — Formats and renders the timer value in routine UI.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`TimerText` — самостоятельно тикающая текстовка таймера (hmmss) на AppTicker.
+`TimerText` — self-ticking timer label (hmmss) driven by AppTicker.
 
-**`features/settings/`.**
+### `features/settings/`
 
-**`application/`.**
+#### `application/`
 
-**`lib/features/settings/application/operational_access.dart`** — интерфейс настроек, состояния смены и операционных предпочтений.
+**[`lib/features/settings/application/operational_access.dart`](lib/features/settings/application/operational_access.dart)** — Interface for settings, shift state, and operational preferences.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Интерфейс `OperationalAccess` — потребное иным функциям: `nextMediaIndex`,
+`OperationalAccess` interface — what other features need: `nextMediaIndex`,
 `nextExportIndex`, `applySeriesMonth`, `setLastExportId`, `setLastRereadId`.
 
-**`lib/features/settings/application/operational_layer.dart`** — операционные настройки и состояние, включая предпочтения темы и интерфейса и поведение таймера смены.
+**[`lib/features/settings/application/operational_layer.dart`](lib/features/settings/application/operational_layer.dart)** — Operational settings/state, including theme/UI preferences and shift timer behavior.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-`OperationalLayer extends ChangeNotifier implements OperationalAccess` — средоточие настроек и операционного состояния (`operational_layer.json`). Слагает
-`BortTime`, `FieldShiftState` по полям, `TimeSeries`, `DraftsStore`,
-`InstallStore`, `ThemeStore`. Являет средства палитры (`bg`, `fg`, `mid`,
-сигнальные), язык, масштаб, левосторонность, ночную и автоматическую тему, настройки меток кнопок и
-смены. Журналиемые части: `attachJournal` + `_applySeriesEntry` воспроизводят записи месяцев рядов (`JournalType.actor/bort`); `tickBort()` на каждом тике;
-пуск и остановка смены (`stopShift`, запись границы дня
-`_recordShiftDay`/`_recordBortDay`); `pulseBort`. Не вполне проекция — большинство настроек сохраняется вне журнала.
+`OperationalLayer extends ChangeNotifier implements OperationalAccess` — the
+central settings/operational store (`operational_layer.json`). Composes
+`BortTime`, `FieldShiftState` per field, `TimeSeries`, `DraftsStore`,
+`InstallStore`, `ThemeStore`. Exposes palette getters (`bg`, `fg`, `mid`,
+signals), language, scale, left-handed flag, night/auto theme, button-label and
+shift settings. Journal-backed parts: `attachJournal` + `_applySeriesEntry`
+replay series-month entries (`JournalType.actor/bort`); `tickBort()` per ticker
+tick; shift start/stop (`stopShift`, day-boundary recording
+`_recordShiftDay`/`_recordBortDay`); `pulseBort`. Not a full projection — most
+settings persist outside the journal.
 
-**`lib/features/settings/application/providers.dart`** — провайдер операционного слоя.
+**[`lib/features/settings/application/providers.dart`](lib/features/settings/application/providers.dart)** — Provider for the operational layer.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
 `operationalLayerProvider`.
 
-**`data/`.**
+#### `data/`
 
-**`lib/features/settings/data/bort_file.dart`** — сохраняет операционные настройки и сопряжённое состояние Bort в JSON.
+**[`lib/features/settings/data/bort_file.dart`](lib/features/settings/data/bort_file.dart)** — Persists operational settings and associated Bort state to JSON.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`BortFile` — атомарное чтение и сохранение JSON настроек борта с отложенным таймером записи.
+`BortFile` — atomic load/save of the operational settings JSON with a deferred
+save timer.
 
-**`lib/features/settings/data/drafts_store.dart`** — сохраняет незавершённые текстовые черновики отдельно от записей журнала.
+**[`lib/features/settings/data/drafts_store.dart`](lib/features/settings/data/drafts_store.dart)** — Persists in-progress text drafts separately from journal records.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`DraftsStore` — незавершённые текстовые черновики по ключу объекта и слота и отметки об отправке;
-хранятся отдельно от журналиемых следов.
+`DraftsStore` — unfinished text drafts keyed by object/slot, plus sent marks;
+persisted separately from journal-backed traces.
 
-**`lib/features/settings/data/install_store.dart`** — хранит идентичность установки и метаданные первого запуска, употребляемые исходными ключами архивов.
+**[`lib/features/settings/data/install_store.dart`](lib/features/settings/data/install_store.dart)** — Stores installation identity and first-run metadata used by archive source keys.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`InstallStore` — идентичность устройства (`deviceId` через device_info_plus, `firstRunUnixSec`)
-и монотонные счётчики (`nextMediaIndex`, `nextExportIndex`) для именовании выгрузов и вложений.
+`InstallStore` — device identity (`deviceId` via device_info_plus, `firstRunUnixSec`)
+and monotonic counters (`nextMediaIndex`, `nextExportIndex`) used by export and
+attachment naming.
 
-**`lib/features/settings/data/json_time_series_repository.dart`** — адаптер сохранения JSON для итогов временных рядов.
+**[`lib/features/settings/data/json_time_series_repository.dart`](lib/features/settings/data/json_time_series_repository.dart)** — JSON persistence adapter for time-series totals.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`JsonTimeSeriesRepository` — атомарное JSON-сохранение документа рядов.
+`JsonTimeSeriesRepository` — atomic JSON persistence for the series document.
 
-**`lib/features/settings/data/theme_store.dart`** — загружает и хранит предпочтения, относящиеся к теме.
+**[`lib/features/settings/data/theme_store.dart`](lib/features/settings/data/theme_store.dart)** — Loads and stores theme-related preferences.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`ThemeStore` — разрешает палитры (обычную и самобытную, дневную и ночную), переселяет старые ключи цветов, `colorToHex`. Питает средства палитры `OperationalLayer`.
+`ThemeStore` — resolves palettes (default/custom, day/night), migrates legacy
+color keys, `colorToHex`. Feeds `OperationalLayer` palette getters.
 
-**`domain/`.**
+#### `domain/`
 
-**`lib/features/settings/domain/bort_time.dart`** — операционные границы времени и исчисления дня.
+**[`lib/features/settings/domain/bort_time.dart`](lib/features/settings/domain/bort_time.dart)** — Operational time-boundary and day calculations.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`BortTime` — непрерывные часы борта (дежурства): `pulse()` отмечает деятельность,
-`tick()` накапливает активную секунду, `stopNow()`, `checkDayBoundary()` закрывает день, `dayStartBefore(now)` — пособие полуночи; состояние JSON, `reset()`.
+`BortTime` — continuous "bort" (on-duty) clock: `pulse()` marks activity,
+`tick()` accumulates an active second, `stopNow()`, `checkDayBoundary()` closes
+a day, `dayStartBefore(now)` midnight helper; JSON state, `reset()`.
 
-**`lib/features/settings/domain/field_shift_state.dart`** — состояние смены, сопряжённое с полем.
+**[`lib/features/settings/domain/field_shift_state.dart`](lib/features/settings/domain/field_shift_state.dart)** — Shift state associated with a field.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`FieldShiftState` — состояние смены одного поля: вкл и выкл, время начала,
-накопленные секунды, метка правки; преобразование JSON.
+`FieldShiftState` — shift state for one field: on/off, started-at, accumulated
+seconds, edited mark; JSON round-trip.
 
-**`lib/features/settings/domain/shift_accounting.dart`** — чистые исчисления истекших секунд смены и дневных итогов.
+**[`lib/features/settings/domain/shift_accounting.dart`](lib/features/settings/domain/shift_accounting.dart)** — Pure calculations for elapsed shift seconds and daily totals.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Чистая арифметика смены: `ShiftDailyTotal(dayStart, seconds)`; `ShiftAccounting` —
-живое значение `secondsAt()`, `closeDay()` рассекает текущую смену на границе дня с
-ограничением правдоподобия `_capDay`.
+Pure shift math: `ShiftDailyTotal(dayStart, seconds)`; `ShiftAccounting` —
+`secondsAt()` live value, `closeDay()` splits running shift at a day boundary
+with `_capDay` sanity cap.
 
-**`lib/features/settings/domain/time_series.dart`** — модель временных рядов и месячных итогов и операции свёртки.
+**[`lib/features/settings/domain/time_series.dart`](lib/features/settings/domain/time_series.dart)** — Time-series/monthly totals model and aggregation operations.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`TimeSeries` — история месячных итогов по полям (секунды борта и смены по дням):
-`addDay`, `daysFor`, `lastMonth`, `pruneBefore`, отложенное сохранение; `MonthTotals`.
+`TimeSeries` — per-field monthly totals history (bort/shift seconds per day):
+`addDay`, `daysFor`, `lastMonth`, `pruneBefore`, deferred save; `MonthTotals`.
 
-**`lib/features/settings/domain/time_series_repository.dart`** — интерфейс сохранения данных временных рядов.
+**[`lib/features/settings/domain/time_series_repository.dart`](lib/features/settings/domain/time_series_repository.dart)** — Persistence interface for time-series data.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Порт `TimeSeriesRepository` — чтение и сохранение документа рядов.
+`TimeSeriesRepository` port — load/save the series document.
 
-**`presentation/`.**
+#### `presentation/`
 
-**`lib/features/settings/presentation/action_dialog.dart`** — являет и правит действия операционной истории и временных рядов.
+**[`lib/features/settings/presentation/action_dialog.dart`](lib/features/settings/presentation/action_dialog.dart)** — Displays and edits operational time-history/series actions.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`showTimeHistory()` — диалог истории учёта времени: помесячные сетки дней из `TimeSeries` (`_SeriesUi`), живые значения смены и борта.
+`showTimeHistory()` — dialog of time-accounting history: per-month day grids
+from `TimeSeries` (`_SeriesUi`), live shift/bort values.
 
-**`lib/features/settings/presentation/rubka_appearance.dart`** — средства темы и масштаба.
+**[`lib/features/settings/presentation/rubka_appearance.dart`](lib/features/settings/presentation/rubka_appearance.dart)** — Theme and scale controls.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`RubkaAppearance` — панель внешнего вида: избрание темы, самобытные цвета, ползунок масштаба,
-ночная и автоматическая темы, избрание языка.
+`RubkaAppearance` — appearance panel: theme choice, custom colors, scale slider,
+night/auto switches, language selection.
 
-**`lib/features/settings/presentation/rubka_columns.dart`** — общие пособия раскладки для разделов и столбцов настроек Rubka.
+**[`lib/features/settings/presentation/rubka_columns.dart`](lib/features/settings/presentation/rubka_columns.dart)** — Shared layout helpers for Rubka settings sections and columns.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`RubkaColumns` / `RubkaSectionDivider` — двухстолбцовая подпорка панелей Рубки.
+`RubkaColumns` / `RubkaSectionDivider` — two-column layout scaffold for Rubka
+panels.
 
-**`lib/features/settings/presentation/rubka_control.dart`** — средства управления таймером, сменой и иным операционным поведением.
+**[`lib/features/settings/presentation/rubka_control.dart`](lib/features/settings/presentation/rubka_control.dart)** — Timer, shift, and other operational behavior controls.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`RubkaControl` — главная панель управления: ряд смены, действия журнала, ссылки на иные панели Рубки.
+`RubkaControl` — main control panel: shift row, journal actions, links to other
+Rubka panels.
 
-**`lib/features/settings/presentation/rubka_interface.dart`** — язык и предпочтения интерфейса и раскладки.
+**[`lib/features/settings/presentation/rubka_interface.dart`](lib/features/settings/presentation/rubka_interface.dart)** — Language and interface/layout preferences.
 
-последнее изменение: 2026-12-02 20:49.
+last modified: 2026-12-02 20:49.
 
-`RubkaInterface`,— `ConsumerWidget`, изображающий раздел интерфейса Rubka; всякий выбор возвращается чрез ответный вызов `onSet(key, value)`. содержит избрание языка (`ru`, `en`), тики слотов по умолчанию (`prep`, `transit`, `work`, `idle`, `closeout`), выбор силы тактильной отдачи и по одной строке на всякую настройку интерфейса, объявленную в `OperationalLayer.settingTypes` (поле текста для значений `string`, средство выбора для прочих). строки пользуются `RubkaColumns`, `HelpLabel`, `Pult` и `PultTick` и следуют левосторонней раскладке.
+`RubkaInterface` — a `ConsumerWidget` rendering the interface section of
+Rubka; every choice is written back through the `onSet(key, value)`
+callback. It contains the language selector (`ru`, `en`), the default-slot
+ticks (`prep`, `transit`, `work`, `idle`, `closeout`), the haptic intensity
+picker, and one row per interface setting declared by
+`OperationalLayer.settingTypes` (a text field for `string` values, a picker
+for the rest). Rows use `RubkaColumns`, `HelpLabel`, `Pult`, and `PultTick`
+and follow the left-handed layout.
 
-**`lib/features/settings/presentation/rubka_permissions.dart`** — состояние разрешений и средства управления разрешениями.
+**[`lib/features/settings/presentation/rubka_permissions.dart`](lib/features/settings/presentation/rubka_permissions.dart)** — Permission status and permission-management controls.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`RubkaPermissions` — состояние и запрос платформенных разрешений (оповещения, местоположение), строки `_PermEntry`.
+`RubkaPermissions` — platform permission status and request UI (notifications,
+location), `_PermEntry` rows.
 
-**`lib/features/settings/presentation/shift_row.dart`** — строка таймера смены и средства её пуска, остановки и установки времени.
+**[`lib/features/settings/presentation/shift_row.dart`](lib/features/settings/presentation/shift_row.dart)** — Shift timer row and its start/stop/time controls.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`ShiftRow` — рядовая лента живого таймера смены с пуском и остановкой и ручной правкой.
+`ShiftRow` — live shift timer row with start/stop control and manual edit.
 
-**`features/traces/`.**
+### `features/traces/`
 
-**`application/`.**
+#### `application/`
 
-**`lib/features/traces/application/providers.dart`** — провайдеры состояния и сохранения следов и доступа к геолокации.
+**[`lib/features/traces/application/providers.dart`](lib/features/traces/application/providers.dart)** — Providers for trace state/persistence and geolocation access.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
 `traceLayerProvider`, `traceRepositoryProvider` (`JsonTraceRepository`),
 `geoRepositoryProvider` (`GeolocatorGeoRepository`).
 
-**`lib/features/traces/application/trace_access.dart`** — обращённый к потребителю интерфейс состояния и операций следов.
+**[`lib/features/traces/application/trace_access.dart`](lib/features/traces/application/trace_access.dart)** — Consumer-facing trace state and operation interface.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-Интерфейс `TraceAccess` — договор создания и правки: `createText`,
-`createChecklist`, `updateItems`, `attachFile` (каждый прикладает запись журнала).
+`TraceAccess` interface — create/update contract: `createText`,
+`createChecklist`, `updateItems`, `attachFile` (each appends a journal entry).
 
-**`lib/features/traces/application/trace_layer.dart`** — проекция следов, обновления журнала, правки следов и их пунктов и связи объектов и полей.
+**[`lib/features/traces/application/trace_layer.dart`](lib/features/traces/application/trace_layer.dart)** — Trace projection, journal updates, trace/item edits, and object/field links.
 
-последнее изменение: 2026-12-05 21:00.
+last modified: 2026-12-05 21:00.
 
-`TraceLayer extends ChangeNotifier implements TraceAccess` — проекция журнала следов (тип `trace`). `_applyEntry` воспроизводит create/attach_file/update_items
-и явно отвергает неизвестные действия (мёртвое письмо вместо безмолвной пустой записи). Индексы: по объекту (`attachedTo`), по полю (`attachedToField`,
-`traceCountForField`), по слоту (`findFirstBySlot`, `findFirstByKindSlot`), имена медиа (`attachedMediaNames`). Изменители: `createText`, `createChecklist`,
-`updateText`, `updateItems`, `attachFile` (медиа сохраняется через репозиторий,
-отображение записывается в журнал), `removeFile`, `copyForParent` (употребляется удвоением рутины). Снимок `trace_layer.json`; само содержимое медиа живёт файлами,
-никогда не в теле записей журнала.
+`TraceLayer extends ChangeNotifier implements TraceAccess` — journal projection
+for traces (type `trace`). `_applyEntry` replays create/attach_file/update_items
+and treats unknown actions as a no-op (forward compatibility) instead of
+throwing a dead letter. Indexes: by object (`attachedTo`), by field
+(`attachedToField`, `traceCountForField`), by slot (`findFirstBySlot`,
+`findFirstByKindSlot`), media names (`attachedMediaNames`). Mutators:
+`createText`, `createChecklist`, `updateText`, `updateItems`, `attachFile`
+(media file saved through repository, mapping registered in journal),
+`removeFile`, `copyForParent` (used by routine duplicate). Snapshot
+`trace_layer.json`; media content itself lives as files, never in journal
+payloads.
 
-**`lib/features/traces/application/trace_repository.dart`** — модель снимка и кэша следов и интерфейс сохранения.
+**[`lib/features/traces/application/trace_repository.dart`](lib/features/traces/application/trace_repository.dart)** — Trace snapshot/cache model and persistence interface.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Порт `TraceRepository` + `TraceCache` (следы и позиция журнала).
+`TraceRepository` port + `TraceCache` (traces + journal position).
 
-**`data/`.**
+#### `data/`
 
-**`lib/features/traces/data/geo_repository.dart`** — интерфейс доступа к геолокации и осуществление на платформе.
+**[`lib/features/traces/data/geo_repository.dart`](lib/features/traces/data/geo_repository.dart)** — Geolocation access interface and platform-backed implementation.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Порт `GeoRepository` — `watchPosition()`, `currentPosition()`,
-`searchAddress()`. `GeolocatorGeoRepository` — на geolocator, запрашивает разрешение лениво,
-разбирает результаты меток в `GeoAddress`.
+`GeoRepository` port — `watchPosition()`, `currentPosition()`,
+`searchAddress()`. `GeolocatorGeoRepository` — geolocator-backed, requests
+permission lazily, parses placemark results into `GeoAddress`.
 
-**`lib/features/traces/data/json_trace_repository.dart`** — читает и пишет местный снимок следов JSON.
+**[`lib/features/traces/data/json_trace_repository.dart`](lib/features/traces/data/json_trace_repository.dart)** — Reads and writes the local JSON trace snapshot.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`JsonTraceRepository` — атомарные чтение/запись `trace_layer.json` с позицией
-журнала; искажённый файл → пустой кэш и журнал отладки.
+`JsonTraceRepository` — atomic `trace_layer.json` load/save with journal
+position; malformed → empty cache + log.
 
-**`domain/`.**
+#### `domain/`
 
-**`lib/features/traces/domain/geo_location.dart`** — модели значений координат и адреса.
+**[`lib/features/traces/domain/geo_location.dart`](lib/features/traces/domain/geo_location.dart)** — Coordinates/address value models.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`GeoCoordinates` (широта/долгота), `GeoAddress` (отображаемое имя + координаты).
+`GeoCoordinates` (lat/lon), `GeoAddress` (display name + coordinates).
 
-**`lib/features/traces/domain/trace.dart`** — модели следа, пункта чек-листа и метаданных медиа и определители видов.
+**[`lib/features/traces/domain/trace.dart`](lib/features/traces/domain/trace.dart)** — Trace, checklist item, and media metadata models and kind identifiers.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-Модели следов. `TraceKind` — `text`/`checklist`. `MediaKind` — `audio`, `photo`,
-`video`, `geo`, `file` (`all`). `Trace` — id, род, `slot` (именованная точка прикрепления на объекте, напр. блоке рутины), текст, `items` (строки списка),
-`parents`/`children` (связи объектов), `files` (записи медиа), `fieldParents`,
-надгробие `deleted`. `TraceItem` — строка списка с отметкой завершения и собственными связями родителей и детей. `TraceFile` — одно хранимое медиа (путь, род медиа, необязательные гео-координаты и адрес). Для всех — преобразование JSON.
+Trace models. `TraceKind` — `text`/`checklist`. `MediaKind` — `audio`, `photo`,
+`video`, `geo`, `file` (`all`). `Trace` — id, kind, `slot` (named attachment
+point on an object, e.g. a routine block), text, `items` (checklist rows),
+`parents`/`children` (object links), `files` (media records), `fieldParents`,
+`deleted` tombstone. `TraceItem` — checklist line with done mark and its own
+parent/child links. `TraceFile` — one stored media file (path, media kind,
+optional geo coordinates/address). JSON round-trip for all.
 
-**`presentation/`.**
+#### `presentation/`
 
-**`lib/features/traces/presentation/trace_field.dart`** — область ввода текста, чек-листа и медиа и действия, встроенные в виды рутин.
+**[`lib/features/traces/presentation/trace_field.dart`](lib/features/traces/presentation/trace_field.dart)** — Text/checklist/media input area and actions embedded in routine views.
 
-последнее изменение: 2026-12-03 20:42.
+last modified: 2026-12-03 20:42.
 
-`TraceField` — раздел следов, прикрепляемый к рутине и карте: перечисляет следы по слотам,
-открывает редакторы списка, медиа и текста. `TraceFieldActionsController` +
-`TraceFieldActions` — гнездо пульта добавления следов (фото, видео, аудио, гео, файл, текст, список).
+`TraceField` — the trace section attached to a routine/card: lists traces by
+slot, opens checklist/media/text editors. `TraceFieldActionsController` +
+`TraceFieldActions` — the pult cluster for adding traces (photo, video, audio,
+geo, file, text, checklist).
 
-**`lib/features/traces/presentation/trace_media_row.dart`** — встроенный показ и отверзание вложений следа.
+**[`lib/features/traces/presentation/trace_media_row.dart`](lib/features/traces/presentation/trace_media_row.dart)** — Inline display and opening of trace attachments.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`TraceMediaRow` — ленточная полоса значков медиа следа.
+`TraceMediaRow` — horizontal strip of a trace's media thumbnails.
 
-**`presentation/screens/`.**
+##### `presentation/screens/`
 
-**`lib/features/traces/presentation/screens/checklist_screen.dart`** — экран правки чек-листа.
+**[`lib/features/traces/presentation/screens/checklist_screen.dart`](lib/features/traces/presentation/screens/checklist_screen.dart)** — Checklist editing screen.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`ChecklistScreen` — полноэкранный редактор списка: добавление, правка, переключение и удаление строк,
-вложенные связи строк, сохранение через `updateItems`.
+`ChecklistScreen` — full-screen checklist editor: add/edit/toggle/delete items,
+nested item relations, saves through `updateItems`.
 
-**`lib/features/traces/presentation/screens/geo_picker.dart`** — выбор места на карте и созидание геоприложения.
+**[`lib/features/traces/presentation/screens/geo_picker.dart`](lib/features/traces/presentation/screens/geo_picker.dart)** — Map-based location selection and geo attachment creation.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`showGeoPicker()` — экран карты для гео-следов: живое местоположение через
-`GeoRepository`, источники плиток (`_TileSource`, переключаемые), карта с движением и масштабом (`GeoMapPreview`), поиск адреса, сохраняет медиа `geo`.
+`showGeoPicker()` — map screen for geo traces: live position via
+`GeoRepository`, tile sources (`_TileSource`, switchable), pan/zoom map
+(`GeoMapPreview`), address search, saves a `geo` media file.
 
-**`lib/features/traces/presentation/screens/media_viewer.dart`** — просмотр либо проигрывание медиа следа.
+**[`lib/features/traces/presentation/screens/media_viewer.dart`](lib/features/traces/presentation/screens/media_viewer.dart)** — Viewing or playing trace media.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`MediaViewer` — полноэкранный просмотрщик медиа следов (фото/видео/аудио/гео) с переходом по файлам следа.
+`MediaViewer` — full-screen viewer for trace media (photo/video/audio/geo) with
+navigation across a trace's files.
 
-**`lib/features/traces/presentation/screens/windows_camera_capture.dart`** — интерфейс и адаптер съёмки камерою, свойственные Windows.
+**[`lib/features/traces/presentation/screens/windows_camera_capture.dart`](lib/features/traces/presentation/screens/windows_camera_capture.dart)** — Windows-specific camera capture UI/adapter.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`captureWindowsCamera()` — экран съёмки камеры лишь для Windows (кадровый источник win32), возвращающий `XFile`; запасный путь съёмки фото и видео, где мобильные избиратели отсутствуют.
+`captureWindowsCamera()` — Windows-only camera capture dialog (win32 camera
+frame source) returning an `XFile`; fallback path for photo/video capture where
+mobile pickers are absent.
 
-**`presentation/services/`.**
+##### `presentation/services/`
 
-**`lib/features/traces/presentation/services/audio_dialog.dart`** — средства звукозаписи, употребляемые средством выбора медиа.
+**[`lib/features/traces/presentation/services/audio_dialog.dart`](lib/features/traces/presentation/services/audio_dialog.dart)** — Audio recording controls used by the media picker.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`showAudioDialog()` — запись звука (плагин record) с измерителем уровня, затем прикрепление как медиа `audio`.
+`showAudioDialog()` — record audio (record plugin) with level meter, then attach
+as an `audio` trace file.
 
-**`lib/features/traces/presentation/services/media_picker.dart`** — являет выбор медиа и прикрепляет избранное либо снятое содержимое к следу.
+**[`lib/features/traces/presentation/services/media_picker.dart`](lib/features/traces/presentation/services/media_picker.dart)** — Presents media choices and attaches selected/captured content to a trace.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`showMediaPicker()` — единая точка выбора и прикрепления: циклы фото и видео (множественный выбор), выбор файла, маршрутизация камеры; всякий выбранный файл проходит через
+`showMediaPicker()` — unified pick-and-attach entry: photo/video loops
+(multi-pick), file pick, camera routing; each picked file goes through
 `TraceAccess.attachFile`.
 
-**`shared/`.**
+## `shared/`
 
-**`shared/application/`.**
+### `shared/application/`
 
-**`lib/shared/application/app_actions.dart`** — межфункциональные действия приложения, являемые экранам, как то отверзание и выгруз рутин и обновление состояния.
+**[`lib/shared/application/app_actions.dart`](lib/shared/application/app_actions.dart)** — Cross-feature app actions exposed to screens, such as opening/exporting routines and refreshing state.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`AppActions` — связка общеприкладных обратных вызовов, явленные `main.dart`:
+`AppActions` — bundle of app-level callbacks published by `main.dart`:
 `refresh`, `reloadI18n`, `openRoutine`, `exportRoutine`, `afterJournalReset`.
-`appActionsProvider` — необязательный `StateProvider`, через коей взывают виджеты.
+`appActionsProvider` — nullable `StateProvider` widgets call through to.
 
-**`lib/shared/application/downloads.dart`** — сохраняет порождённые файлы и текст в платформенное место загрузок.
+**[`lib/shared/application/downloads.dart`](lib/shared/application/downloads.dart)** — Saves generated files/text to the platform's downloads location.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-Сохраняет плоды выгруза в каталог `Downloads/polyrutina`:
-`saveFileToDownloads(File)`, `saveTextToDownloads(name, text)`, оба возвращают
-`SavedDownload(name, location)`; `_availableTarget` подбирает не сталкивающееся имя.
+Saves export artifacts to a `Downloads/polyrutina` directory:
+`saveFileToDownloads(File)`, `saveTextToDownloads(name, text)`, both returning
+`SavedDownload(name, location)`; `_availableTarget` picks a non-colliding name.
 
-**`lib/shared/application/format.dart`** — общие типы и пособия форматирования, употребляемые кодом представления.
+**[`lib/shared/application/format.dart`](lib/shared/application/format.dart)** — Shared formatting types/helpers used by presentation code.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-Учетные форматеры, принимающие `Translate`: `fmtDate`,
-`fmtDateFull`, `fmtTime`, `fmtEditable`/`parseEditable` (правимый текст даты и времени),
-`fmtNoticeTime`/`parseNoticeTime` (упреждение напоминания), `weekdayKey`.
+Locale-aware formatters taking a `Translate` function: `fmtDate`,
+`fmtDateFull`, `fmtTime`, `fmtEditable`/`parseEditable` (editable date-time
+text), `fmtNoticeTime`/`parseNoticeTime` (reminder lead time), `weekdayKey`.
 
-**`lib/shared/application/haptics.dart`** — вызывает настроенную силу тактильной отдачи посредством платформенных средств Flutter.
+**[`lib/shared/application/haptics.dart`](lib/shared/application/haptics.dart)** — Triggers the configured haptic feedback intensity through Flutter platform APIs.
 
-последнее изменение: 2026-12-02 19:24.
+last modified: 2026-12-02 19:24.
 
-`triggerHapticFeedback(intensity)` — отображает уровень отдаче приложения на платформенную тактильную отдачу.
+`triggerHapticFeedback(intensity)` — maps an app intensity level to a platform
+haptic.
 
-**`lib/shared/application/navigation_provider.dart`** — держит избранную корневую закладку.
+**[`lib/shared/application/navigation_provider.dart`](lib/shared/application/navigation_provider.dart)** — Holds the selected root tab.
 
-последнее изменение: 2026-12-02 17:18.
+last modified: 2026-12-02 17:18.
 
-`selectedTabProvider` / `SelectedTabController` — нынешний индекс корневой вкладки.
+`selectedTabProvider` / `SelectedTabController` — the current root tab index.
 
-**`lib/shared/application/provider_read.dart`** — малое пособие для чтения провайдеров из контекста построения.
+**[`lib/shared/application/provider_read.dart`](lib/shared/application/provider_read.dart)** — Small helper for reading providers from a build context.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`readProvider(context, provider)` — единократное чтение Riverpod из `BuildContext` для простых обратных вызовов.
+`readProvider(context, provider)` — one-shot Riverpod read from a `BuildContext`
+for plain callbacks.
 
-**`shared/presentation/`.**
+### `shared/presentation/`
 
-**`lib/shared/presentation/app_layout.dart`** — общие ограничения раскладки и размеры экрана прикладного уровня.
+**[`lib/shared/presentation/app_layout.dart`](lib/shared/presentation/app_layout.dart)** — Shared layout constraints and app-level screen sizing.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`appScreenMaxWidth(side)` — ограничивает ширину корневого содержимого на широких экранах.
+`appScreenMaxWidth(side)` — caps the root content width on wide screens.
 
-**`lib/shared/presentation/bort_metrics.dart`** — масштабированные метрики интерфейса, роли текста и размеры стилей, выводимые из настроек Bort.
+**[`lib/shared/presentation/bort_metrics.dart`](lib/shared/presentation/bort_metrics.dart)** — Scaled UI metrics, text roles, and style sizing derived from Bort settings.
 
-последнее изменение: 2026-12-02 18:11.
+last modified: 2026-12-02 18:11.
 
-Система масштаба. Перечисление `BortTextRole` (множитель шрифта по роли) и `BortMetrics`:
-`calculateSide()` выводит сторону базового квадрата из платформенного и прикладного масштаба;
+Scale system. `BortTextRole` enum (per-role font factor) and `BortMetrics`:
+`calculateSide()` derives the base square side from platform and app scale;
 `fontSizeForSide()`, `textScaleForSide()`, `unit(factor)`;
-`normalizeTextTheme()` приводит текстовую тему Material к одному размеру шрифта.
+`normalizeTextTheme()` rewrites a Material text theme to one font size.
 
-**`lib/shared/presentation/control_row.dart`** — обёртка раскладки для рядов средств управления пульта.
+**[`lib/shared/presentation/control_row.dart`](lib/shared/presentation/control_row.dart)** — Layout wrapper for rows of pult controls.
 
-последнее изменение: 2026-12-02 17:15.
+last modified: 2026-12-02 17:15.
 
-`ControlRow` — рядовая лента круглых пультовых виджетов с увеличением;
-`ControlRow.reserve()` вычисляет место, какое виджет занимает у края экрана (употребляется для отступа заголовков).
+`ControlRow` — horizontal row of round pult controls with enlargement;
+`PultScope` carries the side size down the tree; `_enlarge` scales a control
+temporarily for feedback.
 
-**`lib/shared/presentation/frame.dart`** — общие определения рамы и стиля.
+## `tools/`
 
-последнее изменение: 2026-12-02 17:15.
+**[`tools/argen.dart`](tools/argen.dart)** — Pipeline runner for the argen regression fixture.
 
-`FrameStyle(color, width)` — общая стиля рамки, выводимая из нынешней палитры.
+last modified: 2026-12-06 00:00.
 
-**`lib/shared/presentation/help_label.dart`** — представление метки помощи и сведения.
+`runArgen` — captures current defects, exports either a DLO document or a full ZIP (never both), isolates defects (resolves conflicts, marks projections healthy), runs multiple compaction cycles with idempotency checks, and returns an `ArgenReport`.
 
-последнее изменение: 2026-12-02 17:18.
+**[`tools/argen_smoker.dart`](tools/argen_smoker.dart)** — Argen smoke harness: session-based generation + two-pass pipeline check.
 
-`HelpLabel` — встроенная метка, открывающая диалог сведения о справке.
+last modified: 2026-12-06 00:00.
 
-**`lib/shared/presentation/stub_tab.dart`** — заменитель закладки для недовершённых либо неупотребляемых поверхностей.
+Generates a synthetic historical journal (using a unified cursor), runs a clean pass (ZIP roundtrip) and a dirty pass (injects errors, validates DLO). Uses `_FastRandom` for deterministic probability slicing, event-driven field operations, and configurable density/multipliers. Validates facts against `golden.json` at segment boundaries.
 
-последнее изменение: 2026-12-02 17:18.
+**[`tools/argen_vox.json`](tools/argen_vox.json)** — Vocabulary for the argen smoke harness.
 
-`StubTab` — заглушка экрана для неосуществлённой вкладки.
+last modified: 2026-12-06 00:00.
 
-**`shared/presentation/pults/`.**
-
-**`lib/shared/presentation/pults/pulse.dart`** — зрительный эффект пульса и отдачи для взаимодействий с пультом.
-
-последнее изменение: 2026-12-02 17:18.
-
-`Pulse` — анимированное пульсирующее кольцо, отмечающее недавне затронутый виджет.
-
-**`lib/shared/presentation/pults/pult_core.dart`** — модель пульта, состояние и область действия и основа средства управления и поведения.
-
-последнее изменение: 2026-12-02 19:20.
-
-Модель пульта (кругового радиального виджета): `PultSpec` — описатель одного виджета
-(значок, метка, нажатие, необязательные `subs`/`subsBuilder`/`longSubs` порождения, состояние выбранности);
-`PultState extends ChangeNotifier` — общее состояние раскладки (базовая сторона, подтверждаемый виджет через `setConfirming`);
-`PultScope` InheritedNotifier для его явления; `PultSheetScope` для состояния листа.
-
-**`lib/shared/presentation/pults/pult_sheet.dart`** — представление листа для групп действий пульта.
-
-последнее изменение: 2026-12-02 17:18.
-
-`showPultSheet()` — представляет набор виджетов `PultSpec` плавающим листом
-с собственной радиальной раскладкой; сторожит от двойного раскрытия.
-
-**`lib/shared/presentation/pults/pult_tick.dart`** — компактное средство управления пульта для действий такта и таймера.
-
-последнее изменение: 2026-12-02 17:18.
-
-`PultTick` — сжатый пультовый виджет действий пуска и остановки смены и таймера.
-
-**`lib/shared/presentation/pults/root_pult.dart`** — корневой навигационный пульт и модель пункта закладки.
-
-последнее изменение: 2026-12-02 17:18.
-
-`RootTabItem` (значок + ключ метки) и `RootPult` — угловая радиальная кнопка, открывающая лист корневых вкладок.
-
-**`shared/presentation/widgets/`.**
-
-**`lib/shared/presentation/widgets/block.dart`** — сворачиваемый раздел либо блок, употребляемый экранами функций.
-
-последнее изменение: 2026-12-02 17:18.
-
-`Block` — рамочный озаглавленный блок содержимого, многократно употребляемый по экранам (заголовок, отступы, учет палитры).
-
-**`lib/shared/presentation/widgets/bort_field.dart`** — стилизованное правимое либо доступное только для чтения текстовое поле по метрикам Bort.
-
-последнее изменение: 2026-12-02 17:15.
-
-`BortField` — формованное текстовое поле с отложенным завершением: `onChanged` — живой обратный вызов,
-`onCommit` сохраняет при потере фокуса и отправке, `onSubmitted` для явной отправки;
-воспринимает внешние изменения значения через `didUpdateWidget`.
-
-**`lib/shared/presentation/widgets/confirm_dialog.dart`** — общее пособие диалога подтверждения.
-
-последнее изменение: 2026-12-02 17:18.
-
-`showConfirm()` — диалог да и нет, возвращающий `Future<bool>`.
-
-**`lib/shared/presentation/widgets/dialog_frame.dart`** — общая рама диалога, заглавие и область списка с закреплённым размером.
-
-последнее изменение: 2026-12-02 17:18.
-
-`DialogFrame` — общая оболочка диалога (заголовок, рамочное тело, палитра);
-`DialogTitle` — заголовок; `FixedListViewport` — sizing не прокручиваемого списка в диалоге.
-
-**`lib/shared/presentation/widgets/link_text.dart`** — стилизованный составной элемент текста-ссылки.
-
-последнее изменение: 2026-12-02 17:18.
-
-`LinkText` — нажимаемый формованный текст-ссылка.
-
-**`lib/shared/presentation/widgets/notice_dialog.dart`** — общее пособие диалога сведения.
-
-последнее изменение: 2026-12-02 18:11.
-
-`showNotice()` — информационный диалог.
-
-**`lib/shared/presentation/widgets/progress_dialog.dart`** — диалог хода работы и знак и состояние хода.
-
-последнее изменение: 2026-12-02 17:18.
-
-`ProgressToken extends ChangeNotifier` — работник доносит `report(0..1)` и
-`cancel()`; `ProgressDialog` сие являет. Употребляется выгрузом, ввозом и уплотнением.
-
-**`lib/shared/presentation/widgets/screen_header.dart`** — многократно используемый заголовок экрана.
-
-последнее изменение: 2026-12-02 17:18.
-
-`ScreenHeader` — рядовая лента заголовка экрана с пультовым гнездом (включая необязательные
-`exitLongSubs`), выделяющая место под корневой пульт.
-
-**`lib/shared/presentation/widgets/wheel_picker.dart`** — многократно используемый выбор колесом, включая столбцы выбора длительности и даты и времени.
-
-последнее изменение: 2026-12-02 17:18.
-
-Колесные избиратели: `WheelValuePicker` (общий), `WheelColumn` (значения с необязательным форматером), статические диалоги `WheelValuePicker.showDurationWheelPicker` и
-`showDateWheelPicker`, а также построение диалога.
-
-**`tools/`.**
-
-точки входа на Dart, назначенные единственно разработчику; с приложением не поставляются. папка не предаётся закреплению, посему времена изменения суть её единственная история.
-
-**`tools/argen.dart`** — прогонщик конвейера для регрессионной оснастки argen: снимает пороки, выгружает документ DLO либо полный ZIP (никогда и то и другое), изолирует пороки и повторно прогоняет уплотнение с проверками идемпотентности.
-
-последнее изменение: 2026-12-05 21:04.
-
-`runArgen({app, outputDir/outDir, compactionCount, customStatement, deathCertificates, orphans, mortuaryKeys, anomalies, onProgress})` — конвейер: снимает неразрешённые отказы проекций и конфликты импорта в один документ DLO прежде, нежели оные можно погубить (черзватый прогон), либо пишет полный ZIP копии журнала с обезличенным индексом медиа (чистый прогон); изолирует пороки чрез `markProjectionHealthy` и `resolveImportConflict`, удаляя разрешённые строки конфликтов чрез доставляемый вызывающим `customStatement` (обход считания удержанных строк в `clearEntries`); гонит `JournalCompactor.compact` `compactionCount` раз, записывая `CompactionStat` на проход; выводит `compaction_idempotent` из устойчивости счёта записей между проходами, обращаясь к объёмам байт лишь коли обе меры ведомы; переносит данные морга, доставленные оснасткою, в `argen_report.json`. `writeAnomaly({app, outputDir, reason, extra})` — выгружает максимальный снимок JSON журнала и состояния отказов в `ANOMALY_<stamp>_<reason>.json`; ныне ни единым вызывающим не сопряжён. `argenStubName`, `argenGeoStubPng` — заготовленные пособия медиа-заглушек; ныне неупотребляемы. `_databaseBytes` — суммарный объём трёх файлов SQLite, либо `-1`, коли неведомо.
-
-**`tools/argen_smoker.dart`** — испытательная оснастка argen: детерминированное порождение испытательных журналов по сессиям и двукратная проверка конвейера (чистый и с пороками). запускается так: `flutter test tools/argen_smoker.dart` с параметрами среды `ARGEN_SEED`/`ARGEN_K`/`ARGEN_COMPACTIONS`/`ARGEN_OUT`.
-
-последнее изменение: 2026-12-06 10:32.
-
-`_boot` — фабрика фикстуры: свежий `AppDb.forTesting` над отдельным файлом SQLite, `DriftJournalRepository` со заглушкою `InstallationIdentityStore` и та же проводка слоёв, что у боевых провайдеров; `_SmokePathProvider` направляет `path_provider` в каталог фикстуры. `_Cfg.fromK` — масштабирует синтетическую историю (длительность, сессии, цель рутин, размер поля, предел глубины) лог-линейно по `k`. `_Plan` — детерминированный повтор сессий: касания рутин с весом свежести, созидания по архетипам (`normal`/`abandoned`/`scheduled`/`deleted`/`running`), следы по степенному закону, рост полей; испускает запланированные внедрения (виды отказов считаются в `golden.failuresByProjection`, no-op виды — в `golden.noops`); совершает серединные уплотнения с вероятностию `kMidRunCompactProbability`, всякое коих аннулирует уже отработавшие внедрения в `mortuaryKeys` и `deathCertificates`, умаляя `_Golden`. `_runArgenSmoke` — первый проход порождает чистый журнал, выгружает ZIP, ввозит его в свежую фикстуру и сверяет `journalRows` со счётом строк `journal.ndjson` в ZIP; второй проход порождает черзватый журнал и сверяет DLO с дожившим `golden.failuresByProjection`; оба прохода пишут `golden.json` и требуют идемпотентного уплотнения. `runCli` — двойник `main` для CLI с `--seed/--k/--out/--compactions`; нигде не вызывается.
-
-**с чего начать.**
-
-- для начального устроения приложения и навигации верхнего уровня — с `lib/main.dart`.
-- для доменного правила — с `domain/` соответственной функции, затем с её слоя и испытаний.
-- для сохранения — по порту хранилища функции из `application/` к его осуществлению в `data/`.
-- для пути пользователя — по `UI_FLOWS.md`, затем открыть связанный экран представления.
-- для общих границ и потока журнала и данных — по `ARCHITECTURE.md`.
-- для порождения испытательного журнала ради ручной проверки — запустить `tools/argen_smoker.dart`; параметры описаны в его заголовке.
+A JSON file with thematic data (Roadside Picnic theme) for generating realistic journal entries. Contains lists of roots, branch types, branch names, routine chains, template names, trace texts, checklist items, media files, and flag combinations.

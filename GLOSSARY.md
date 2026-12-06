@@ -11,14 +11,17 @@
 | **Слот / slot** | A named position or category used to associate a trace with a routine block or description area. It is not itself a timer block. |
 | **Шифт / shift** | Operational work-time accounting, separate from the elapsed time of individual routine blocks. |
 | **Флаг / flag** | A bit in a journal entry or routine state that marks circumstances such as urgency, importance, complexity, or emergency. |
-| **Журнал / journal** | The local SQLite stream of typed, timestamped JSON entries. It is the replay source for routine, field, and trace projections. |
+| **Журнал / journal** | The local SQLite stream of typed, timestamped JSON entries. It is the replay source for routine, field, and trace projections. The timestamp is the wall clock by default but can be explicitly provided (e.g., by test harnesses) to simulate historical events. |
 | **Мёртвое письмо / dead letter (DLO)** | A durable diagnostic for a journal entry that failed in one projection; it preserves the source entry and marks the projection degraded until an ordered rebuild succeeds. |
+| **Спорный отказ / disputed failure** | A journal entry marked with `JournalFlag.disputable` that throws during projection. It is recorded in the DLO but does *not* block the projection; the cursor advances past it. |
 | **Ключ origin / origin key** | An opaque installation UUID protected by the platform and owned by one database lineage; distinct from a routine source key. |
 | **Последовательность / sequence (`seq`)** | A monotonically increasing integer within one origin. Its external representation is 20 decimal digits; with the origin key it forms the immutable event key. |
 | **Ключ события / event key** | The immutable journal identity `origin_key.seq`, separate from the local SQLite row ID. |
 | **Проекция / projection** | In-memory feature state built by applying the journal entries registered to that feature. |
 | **Снимок / snapshot** | A JSON cache of a projection and its last processed journal ID; it accelerates startup but can be rebuilt from the journal. |
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
+| **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `argen`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
+| **Арген / argen** | The test harness (`tools/argen_smoker.dart`) that generates synthetic journals, simulates user actions, injects errors, and validates the system's behavior. |
 | **Рубка / Rubka** | The settings and data interface, including appearance/interface controls and export/import functions. |
 | **Борт / Bort** | The operational-settings layer and its persisted preferences/state. This is an implementation term, not a separate user account or server. |
 
@@ -45,6 +48,7 @@
 | `lib/features/<feature>/data/` | Repository implementations and integrations. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Cross-feature UI and helpers. |
+| `tools/` | Developer-only entry points and test harnesses (e.g., `argen`). |
 | `test/` | Tests following the source feature/module structure. |
 | `_polyx/` | Private product notes, drafts, and work plans; consult as context, but verify claims against code before treating them as current behavior. |
 
@@ -56,6 +60,10 @@
   conflict-resolution key.
 - A journal origin key identifies a database lineage; it is not a routine
   source key or a mutable device/user display name.
+- A *disputed* failure goes to the DLO but does not block the projection. An
+  *unresolved* failure (non-disputed) blocks the projection until it is rebuilt.
+- The *wall clock* is the real current time used in production. The
+  *historical cursor* is a synthetic time used by test harnesses to simulate
+  long-term flows.
 - The role/competency/server collaboration ideas in product notes are not
   implemented merely because they are described there.
-

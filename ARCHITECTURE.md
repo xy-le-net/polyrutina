@@ -27,7 +27,7 @@ implemented.
 | `lib/features/<feature>/data/` | Implementations of feature-owned persistence and external-service ports. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Reusable UI, layout, formatting, navigation, and presentation helpers. |
-| `tools/` | Developer-only Dart entry points; not shipped with the app. |
+| `tools/` | Developer-only Dart entry points (e.g., the `argen` test harness); not shipped with the app. |
 | `test/` | Unit and widget tests, organized around the source modules. |
 
 For a file-by-file inventory of the current `lib/` tree, see
@@ -48,7 +48,9 @@ implementation.
 For journal-backed data, the normal flow is:
 
 1. A user action calls an application-layer operation.
-2. The operation appends a typed JSON entry to the journal.
+2. The operation appends a typed JSON entry to the journal. The `log()` method
+   accepts an optional `time` parameter, allowing test harnesses to inject
+   historical timestamps; production UI omits it and defaults to the wall clock.
 3. `JournalLayer` pumps new entries to registered projections.
 4. The owning feature layer applies entries of its registered types, updates
    its in-memory model and notifies listeners.
@@ -102,13 +104,18 @@ entries where appropriate.
 
 ## Projection failures and recovery
 
-When applying a journal entry fails, the repository records a dead letter and
-marks that projection degraded in one SQLite transaction. The original journal
-entry is left unchanged. Only the affected projection pauses; independent
-projections continue. Rubka's data panel displays the event key and failure
-reason and offers an ordered rebuild of that projection from the journal.
-Failure state is cleared only after replay reaches the latest journal entry.
-Unresolved failures prevent compaction or deletion of their source entries.
+When applying a journal entry fails, the repository records a dead letter.
+If the failing entry is **not** marked as `JournalFlag.disputable`, the
+projection is marked degraded and pauses in one SQLite transaction. If it
+**is** disputed, the dead letter is recorded for the DLO, but the projection
+neither degrades nor pauses; its cursor advances past the failed row.
+
+For blocked (non-disputed) projections, the original journal entry is left
+unchanged. Only the affected projection pauses; independent projections
+continue. Rubka's data panel displays the event key and failure reason and
+offers an ordered rebuild of that projection from the journal. Failure state
+is cleared only after replay reaches the latest journal entry. Unresolved
+failures prevent compaction or deletion of their source entries.
 
 ## DLO and conflict export
 
@@ -138,12 +145,15 @@ visible. The `merge` resolution requires a caller-supplied merged body.
 - **Routines** contain named work blocks, timer state, scheduling/completion
   data, flags, and links to field nodes. `RoutineLayer` maintains lookup
   indexes, applies routine journal entries, and coordinates notifications.
+  `duplicateRoutine()` accepts an optional `createdAt` to facilitate
+  historical test data generation.
 - **Fields** are nodes in a directed acyclic graph. A node may have multiple
   parents; `FieldTree` owns attach/detach and cycle checks. The layer maintains
   the graph and the currently selected field.
 - **Traces** represent text, checklist, or media-related observations. Traces
   can link to routines and fields. Media files are referenced by trace metadata
-  and stored separately on disk.
+  and stored separately on disk. `TraceLayer` treats unrecognized trace actions
+  as no-ops (forward compatibility) rather than throwing projection failures.
 - **Operational settings** manage appearance, interface options, shift
   accounting, operational time boundaries, and settings persistence.
 
