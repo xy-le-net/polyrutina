@@ -1,0 +1,18 @@
+{
+  "routines_created": 16,
+  "routines_deleted": 1,
+  "fields_created": 4,
+  "traces_created": 42,
+  "noops": 1,
+  "failures_by_projection": {
+    "trace": 1,
+    "field": 4,
+    "routine": 1
+  },
+  "archetypes": {
+    "normal": 11,
+    "scheduled": 1,
+    "abandoned": 3,
+    "deleted": 1
+  }
+}

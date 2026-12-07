@@ -1,0 +1,54 @@
+{
+  "run_id": "argen_1796481824",
+  "started_at": 1796481824,
+  "finished_at": 1796481824,
+  "has_defects": true,
+  "dlo_path": "build/argen_probe_quick\\dirty\\dlo.json",
+  "failures_by_projection": {
+    "trace": 1
+  },
+  "disputed_failures": 1,
+  "conflicts": 0,
+  "compactions": [
+    {
+      "iteration": 0,
+      "entries_before": 135,
+      "entries_after": 36,
+      "bytes_before": 102400,
+      "bytes_after": 90112
+    }
+  ],
+  "compaction_idempotent": false,
+  "errors": [],
+  "mortuary_size": 3,
+  "orphan_count": 0,
+  "death_certificates": [
+    {
+      "key": "18",
+      "projection": "field",
+      "reason": "mid_run_compaction",
+      "at": 1796481813
+    },
+    {
+      "key": "27",
+      "projection": "routine",
+      "reason": "mid_run_compaction",
+      "at": 1796481813
+    },
+    {
+      "key": "10",
+      "projection": "routine",
+      "reason": "mid_run_compaction",
+      "at": 1796481813
+    }
+  ],
+  "necropolis": {
+    "deceased": 3,
+    "orphans": 0,
+    "by_projection": {
+      "field": 1,
+      "routine": 2
+    }
+  },
+  "anomalies": []
+}

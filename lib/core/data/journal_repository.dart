@@ -868,10 +868,16 @@ class DriftJournalRepository implements JournalRepository {
 
   @override
   Future<void> clearEntries() async {
+    // Disputed failures are investigative: they live in DLO but do not
+    // guard source rows. Only non-disputed unresolved failures block the
+    // clear. Orphaned dead letters (whose source entry is already gone)
+    // likewise do not block: there is nothing left to protect.
     final unresolved = await _db
         .customSelect(
-          'SELECT COUNT(*) AS count FROM journal_dead_letters '
-          'WHERE resolved_at IS NULL',
+          'SELECT COUNT(*) AS count FROM journal_dead_letters d '
+          'JOIN journal j ON j.id = d.source_journal_id '
+          'WHERE d.resolved_at IS NULL AND (j.flags & ?) = 0',
+          variables: [const Variable<int>(JournalFlag.disputable)],
         )
         .getSingle()
         .then((row) => row.read<int>('count'));
@@ -880,9 +886,11 @@ class DriftJournalRepository implements JournalRepository {
         'Cannot compact the journal while projection failures are unresolved.',
       );
     }
-    // Only unresolved conflicts block compaction. Resolved rows are kept
-    // for audit purposes and must not prevent the journal from being
-    // rebuilt.
+
+    // Only unresolved import conflicts guard source rows. Resolved
+    // conflicts (choose_new, keep_existing, merge) have already been
+    // adjudicated; leaving them countable blocked compaction forever
+    // after the first resolution.
     final unresolvedConflicts = await _db
         .customSelect(
           'SELECT COUNT(*) AS count FROM journal_import_conflicts '

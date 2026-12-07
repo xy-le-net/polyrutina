@@ -1,0 +1,72 @@
+{
+  "actions": {
+    "routine.create": 83,
+    "routine.rename": 83,
+    "routine.delete": 5,
+    "routine.complete": 48,
+    "routine.reopen": 0,
+    "routine.duplicate": 1,
+    "routine.snapshot": 0,
+    "routine.attach_field": 3,
+    "routine.detach_field": 2,
+    "routine.reattach_orphan": 0,
+    "routine.delete_orphan": 0,
+    "routine.flags": 60,
+    "routine.set_block_time": 0,
+    "routine.set_schedule": 16,
+    "routine.clear_schedule": 1,
+    "routine.set_notice": 6,
+    "routine.clear_notice": 5,
+    "field.create": 49,
+    "field.rename": 208,
+    "field.rename_root": 2,
+    "field.attach_multi_parent": 6,
+    "field.detach": 36,
+    "field.detach_orphan": 32,
+    "field.delete": 3,
+    "field.delete_op": 3,
+    "field.delete_burn_op": 0,
+    "field.delete_descendant": 0,
+    "field.attach_from_delete": 4,
+    "field.delete_event": 3,
+    "trace.create": 21,
+    "trace.update_text": 3,
+    "trace.update_items": 0,
+    "trace.remove": 4,
+    "trace.attach_file": 2,
+    "trace.remove_file": 1,
+    "trace.attach_field": 5,
+    "trace.detach_field": 0,
+    "trace.attach_parent": 2,
+    "trace.detach_parent": 0,
+    "trace.noop": 2,
+    "actor.shift_start": 3,
+    "actor.shift_stop": 2
+  },
+  "objects": {
+    "fields_total": 46,
+    "routines_total": 79,
+    "traces_total": 17,
+    "trace_files_total": 8,
+    "trace_items_total": 11,
+    "entries_total": 372
+  },
+  "traces_by_media_kind": {
+    "audio": 1,
+    "photo": 2,
+    "video": 0,
+    "geo": 2,
+    "file": 3
+  },
+  "archetypes": {
+    "normal": 36,
+    "abandoned": 27,
+    "scheduled": 13,
+    "deleted": 5,
+    "running": 2
+  },
+  "failures_by_projection": {
+    "routine": 3,
+    "field": 1
+  }
+}

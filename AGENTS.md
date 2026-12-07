@@ -21,6 +21,9 @@ before changing code, the documents describing the touched area are to be read:
 - `UI_FLOWS.md` — supported user journeys and linked presentation code.
 - `ROADMAP.md` — project status, active work plan for journal identity and DLO, agreed contracts, completion criteria.
 - `CHANGELOG.md` — notable changes; the `[Unreleased]` section lists current work.
+- `ADR.md` — architecture decision records: retrospective rationale for decisions visible in the current implementation.
+- `EXAMPLES.md` — illustrative inputs and expected results reflecting current serialized contracts.
+- `GLOSSARY.md` — project glossary; the domain terms listed there are used with the meanings recorded there.
 - feature-specific documentation when present.
 
 documents that have a Russian counterpart (`*_ru.md`) are updated together: a change to the primary file requires the matching `_ru.md` update in the same change.
@@ -102,4 +105,9 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 - functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
 - `README.md` is bilingual (the English half links to the Russian half from under the heading); every other English file carries a link to its Russian version under the heading and is duplicated into the matching `*_ru.md` file.
-- the Russian text is primary and follows the genprox.md protocol; the English text strives to keep stylistic similarity.
+- the Russian text is primary and follows the genprox protocol (`genprox-text-protocol.md`); the English text strives to keep stylistic similarity.
+
+**agent working protocols.**
+
+- `agent-code-protocol.md` — the code-delivery protocol: code is given only on explicit request or confirmed readiness; one message carries code for exactly one file, with the path and name stated at the beginning and the end; whole files versus find/replace pairs are chosen by the three-edit rule; comment discipline matches the conventions above. These rules govern code; documentation and other non-code files are edited directly in the working tree.
+- `genprox-text-protocol.md` — the text-generation protocol applied to all non-code generation (chat prose, explanations); it also defines the house style of the Russian documentation.

@@ -1,0 +1,30 @@
+{
+  "run_id": "argen_1796481818",
+  "started_at": 1796481818,
+  "finished_at": 1796481819,
+  "has_defects": false,
+  "zip_path": "build/argen_probe_quick\\clean\\argen_1796481818_journal_copy.zip",
+  "failures_by_projection": {},
+  "disputed_failures": 0,
+  "conflicts": 0,
+  "compactions": [
+    {
+      "iteration": 0,
+      "entries_before": 151,
+      "entries_after": 87,
+      "bytes_before": 98304,
+      "bytes_after": 114688
+    }
+  ],
+  "compaction_idempotent": true,
+  "errors": [],
+  "mortuary_size": 0,
+  "orphan_count": 0,
+  "death_certificates": [],
+  "necropolis": {
+    "deceased": 0,
+    "orphans": 0,
+    "by_projection": {}
+  },
+  "anomalies": []
+}

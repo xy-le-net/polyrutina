@@ -1,0 +1,1 @@
+{"active_field_id":1,"nodes":[{"id":1,"name":"argen-root","parents":[],"children":[2,4],"is_root":true},{"id":2,"name":"node_1","parents":[1],"children":[3],"is_root":false},{"id":3,"name":"node_2","parents":[2],"children":[],"is_root":false},{"id":4,"name":"node_3","parents":[1],"children":[],"is_root":false}],"last_journal_id":72}

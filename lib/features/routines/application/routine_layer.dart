@@ -321,10 +321,14 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       case 'complete':
         final id = (data['routine'] as num).toInt();
         final v = data['value'] as bool? ?? true;
+        // Historical completion time when supplied in the body; wall clock
+        // otherwise. Replay harnesses pass 'at' so completedAt lands where
+        // the plan intended, not at the moment of the harness run.
+        final at = (data['at'] as num?)?.toInt() ?? e.time;
         final r = findRoutine(id);
         if (r != null) {
           if (v) {
-            r.completeAt(e.time);
+            r.completeAt(at);
           } else {
             r.reopenAt();
           }

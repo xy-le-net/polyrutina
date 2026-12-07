@@ -1,0 +1,17 @@
+{
+  "format": "polyrutina-dlo",
+  "version": 1,
+  "exported_at": 1796481824,
+  "failures": [
+    {
+      "source_journal_id": 156,
+      "source_key": "argen-811824590.00000000000000000156",
+      "projection": "trace",
+      "stage": "apply",
+      "error": "FormatException: Unknown trace journal action: unknown_x",
+      "failed_at": 1796481823784,
+      "attempts": 1
+    }
+  ],
+  "conflicts": []
+}

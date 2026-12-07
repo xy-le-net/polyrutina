@@ -1,0 +1,62 @@
+{
+  "format": "polyrutina-dlo",
+  "version": 1,
+  "exported_at": 1796657415,
+  "failures": [
+    {
+      "source_journal_id": 55,
+      "source_key": "9e1683d5-210c-44de-bf0f-b285c88558af.00000000000000001341",
+      "projection": "trace",
+      "stage": "apply",
+      "error": "FormatException: Unexpected character (at character 2)\n{not-json\n ^\n",
+      "failed_at": 1796657414697,
+      "attempts": 1
+    },
+    {
+      "source_journal_id": 61,
+      "source_key": "9e1683d5-210c-44de-bf0f-b285c88558af.00000000000000001347",
+      "projection": "field",
+      "stage": "apply",
+      "error": "FormatException: Unknown field journal action: unknown_x",
+      "failed_at": 1796657414805,
+      "attempts": 1
+    },
+    {
+      "source_journal_id": 82,
+      "source_key": "9e1683d5-210c-44de-bf0f-b285c88558af.00000000000000001368",
+      "projection": "field",
+      "stage": "apply",
+      "error": "FormatException: Unknown field journal action: unknown_x",
+      "failed_at": 1796657415103,
+      "attempts": 1
+    },
+    {
+      "source_journal_id": 91,
+      "source_key": "9e1683d5-210c-44de-bf0f-b285c88558af.00000000000000001377",
+      "projection": "field",
+      "stage": "apply",
+      "error": "FormatException: Unknown field journal action: unknown_x",
+      "failed_at": 1796657415243,
+      "attempts": 1
+    },
+    {
+      "source_journal_id": 132,
+      "source_key": "9e1683d5-210c-44de-bf0f-b285c88558af.00000000000000001418",
+      "projection": "field",
+      "stage": "apply",
+      "error": "FormatException: Unknown field journal action: unknown_x",
+      "failed_at": 1796657415816,
+      "attempts": 1
+    },
+    {
+      "source_journal_id": 133,
+      "source_key": "9e1683d5-210c-44de-bf0f-b285c88558af.00000000000000001419",
+      "projection": "routine",
+      "stage": "apply",
+      "error": "type 'String' is not a subtype of type 'num' in type cast",
+      "failed_at": 1796657415845,
+      "attempts": 1
+    }
+  ],
+  "conflicts": []
+}
