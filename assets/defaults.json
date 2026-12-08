@@ -36,13 +36,14 @@
   "haptics": true,
   "haptic_intensity": 1,
   "left_handed": false,
-  "serial_photo": true,
+  "serial_photo": false,
   "serial_video": false,
   "block_appearance": true,
   "block_interface": true,
   "block_control": false,
   "block_data": false,
   "block_permissions": true,
+  "first_run_done": false,
 
   "shift_enabled": true,
 

@@ -17,38 +17,39 @@ class ControlRow extends StatelessWidget {
   const ControlRow({
     super.key,
     required this.rootSide,
-    this.rootPad = 6.0,
+    this.rootPad = defaultRootPad,
     this.gap = 4.0,
     this.child,
     this.alignment = Alignment.center,
   });
 
-  // Include both border decorations in the visible pult width.
-  static const double pultVisualScale = 1.25;
-  static const double enlargementScale = 1.2;
+  // The root pult is 25% smaller than the standard pult side.
+  static const double rootSizeFactor = 0.6;
+  // Default offset shared by the root pult placement.
+  static const double defaultRootPad = 6.0;
 
   // Width reserved for the root pult and its gap.
   static double reserve(
     double rootSide, {
-    double rootPad = 6.0,
+    double rootPad = defaultRootPad,
     double gap = 4.0,
-  }) => rootPad + rootSide * enlargementScale * pultVisualScale + gap;
+  }) => rootPad + rootSide + gap;
+
+  // Top padding that clears the root pult for a given standard pult side.
+  static double topReserveFor(double standardSide, {double gap = 4.0}) =>
+      defaultRootPad + standardSide * rootSizeFactor + gap;
 
   @override
   Widget build(BuildContext context) {
-    final controlSide = rootSide * enlargementScale;
     return Container(
       // Align with the root pult; callers should not add top padding.
       margin: EdgeInsetsDirectional.only(start: rootPad, top: rootPad),
-      constraints: BoxConstraints.tightFor(
-        height: controlSide * pultVisualScale,
-      ),
+      // Constrain the row to the root pult's height.
+      constraints: BoxConstraints.tightFor(height: rootSide),
       child: Row(
-        // Center content within the root pult's vertical zone.
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          SizedBox(width: controlSide * pultVisualScale + gap),
-          // Constrain the child to prevent overlap with the pult.
+          SizedBox(width: rootSide + gap),
           Expanded(
             child: Align(
               alignment: alignment,

@@ -1,27 +1,22 @@
-// Renders TraceLayer attachments and opens them through MediaViewer.
+// Renders TraceLayer attachments as LinkText chips and opens them
+// through MediaViewer.
 
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
-import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 class TraceMediaRow extends StatelessWidget {
   final List<TraceFile> files;
-  final Color fg;
-  final Color bg;
-  final Color signal;
   final double side;
-  final double pultSide;
+  final double fontSize;
   final void Function(List<TraceFile> files, int index) onOpen;
 
   const TraceMediaRow({
     super.key,
     required this.files,
-    required this.fg,
-    required this.bg,
-    required this.signal,
     required this.side,
-    required this.pultSide,
+    required this.fontSize,
     required this.onOpen,
   });
 
@@ -43,6 +38,7 @@ class TraceMediaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Group by media kind and show one chip per non-empty kind.
     final counts = <String, int>{};
     for (final f in files) {
       counts[f.kind] = (counts[f.kind] ?? 0) + 1;
@@ -57,21 +53,14 @@ class TraceMediaRow extends StatelessWidget {
       children: [
         for (final kind in MediaKind.all)
           if ((counts[kind] ?? 0) > 0)
-            Pult(
-              spec: PultSpec(
-                id: 'media_$kind',
-                icon: _icon(kind),
-                label: '${counts[kind]}',
-                compactLabel: true,
-                onTap: () {
-                  final idx = files.lastIndexWhere((f) => f.kind == kind);
-                  if (idx >= 0) onOpen(files, idx);
-                },
-              ),
-              fg: fg,
-              bg: bg,
-              signal: signal,
-              overrideSize: pultSide,
+            LinkText(
+              text: '${counts[kind]}',
+              icon: _icon(kind),
+              fontSize: fontSize,
+              onTap: () {
+                final idx = files.lastIndexWhere((f) => f.kind == kind);
+                if (idx >= 0) onOpen(files, idx);
+              },
             ),
       ],
     );

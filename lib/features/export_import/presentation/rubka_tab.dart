@@ -84,8 +84,11 @@ class RubkaTab extends ConsumerWidget {
     const controlBlock = RubkaControl(parity: 2);
     const permissionsBlock = RubkaPermissions();
 
+    // Reserve the top edge for the actual root pult size.
+    final topPad = ControlRow.topReserveFor(PultScope.of(context).side);
+
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, ControlRow.reserve(side) + 8, 16, 16),
+      padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 16),
       children: [
         appearanceBlock,
         interface,

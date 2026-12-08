@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/application/import_service.dart';
@@ -130,16 +131,20 @@ Future<void> runArchiveImport(
           app: ref.read(exportContextProvider),
           paths: paths,
           onProgress: token.report,
+          onIndeterminate: token.setIndeterminate,
         );
     if (context.mounted) {
       await actions.afterJournalReset();
       await actions.refresh();
+      // Signal the data panel to refresh even when it is not mounted.
+      bumpDataRefresh(ref);
       await onImported?.call();
     }
   } catch (error, stackTrace) {
     debugPrint('Archive import failed: $error\n$stackTrace');
     if (!context.mounted) return;
     Navigator.of(context, rootNavigator: true).pop();
+    bumpDataRefresh(ref);
     await showNotice(context, title: '$error');
     return;
   }

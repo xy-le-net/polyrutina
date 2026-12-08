@@ -18,29 +18,57 @@ abstract interface class RoutineAccess implements Listenable {
     int sourceId, {
     String copyPrefix = 'копия',
     int? createdAt,
+    int? at,
   });
   Future<Routine> createRoutine(
     JournalLayer journal, {
     String sourceKey,
     int? createdAt,
     List<int>? fieldParents,
+    int? at,
   });
-  Future<void> writeSnapshot(JournalLayer journal, Routine routine);
-  Future<void> renameRoutine(JournalLayer journal, int id, String name);
-  Future<void> deleteRoutine(JournalLayer journal, int id);
-  Future<void> setFlags(JournalLayer journal, int id, int flags);
-  Future<void> setSchedule(JournalLayer journal, int id, int? at);
-  Future<void> setNotice(JournalLayer journal, int id, int seconds);
-  Future<void> clearNotice(JournalLayer journal, int id);
-  Future<void> attachToField(JournalLayer journal, int routineId, int nodeId);
-  Future<void> detachFromField(JournalLayer journal, int routineId, int nodeId);
-  Future<void> setCompleted(JournalLayer journal, int id, bool value);
+  Future<void> writeSnapshot(JournalLayer journal, Routine routine, {int? at});
+  Future<void> renameRoutine(
+    JournalLayer journal,
+    int id,
+    String name, {
+    int? at,
+  });
+  Future<void> deleteRoutine(JournalLayer journal, int id, {int? at});
+  Future<void> setFlags(JournalLayer journal, int id, int flags, {int? at});
+  Future<void> setSchedule(
+    JournalLayer journal,
+    int id,
+    int? at, {
+    int? journalAt,
+  });
+  Future<void> setNotice(JournalLayer journal, int id, int seconds, {int? at});
+  Future<void> clearNotice(JournalLayer journal, int id, {int? at});
+  Future<void> attachToField(
+    JournalLayer journal,
+    int routineId,
+    int nodeId, {
+    int? at,
+  });
+  Future<void> detachFromField(
+    JournalLayer journal,
+    int routineId,
+    int nodeId, {
+    int? at,
+  });
+  Future<void> setCompleted(
+    JournalLayer journal,
+    int id,
+    bool value, {
+    int? at,
+  });
   Future<void> setBlockTime(
     JournalLayer journal,
     int routineId,
     String kind,
     int seconds, {
     bool? timeEdited,
+    int? at,
   });
   Future<void> toggleBlock(
     JournalLayer journal,
@@ -48,6 +76,12 @@ abstract interface class RoutineAccess implements Listenable {
     String kind, {
     bool mutex,
     bool mutexSlots,
+    int? at,
   });
-  Future<void> pauseBlock(JournalLayer journal, int routineId, String kind);
+  Future<void> pauseBlock(
+    JournalLayer journal,
+    int routineId,
+    String kind, {
+    int? at,
+  });
 }

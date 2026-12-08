@@ -12,6 +12,7 @@ abstract interface class TraceAccess {
     String text,
     List<int> parents,
     List<int> fieldParents,
+    int? at,
   });
 
   Future<int> createChecklist(
@@ -20,18 +21,21 @@ abstract interface class TraceAccess {
     List<String> items,
     List<int> parents,
     List<int> fieldParents,
+    int? at,
   });
 
   Future<void> updateItems(
     JournalLayer journal,
     int traceId,
-    List<TraceItem> items,
-  );
+    List<TraceItem> items, {
+    int? at,
+  });
 
   Future<void> attachFile(
     JournalLayer journal, {
     required int objectId,
     required String slot,
     required TraceFile file,
+    int? at,
   });
 }

@@ -122,8 +122,9 @@ class _MemoryOperationalAccess implements OperationalAccess {
     int fieldId,
     int year,
     int month,
-    Map<int, int> days,
-  ) {}
+    Map<int, int> days, {
+    int? at,
+  }) {}
 
   @override
   void setLastExportId(int id) {}

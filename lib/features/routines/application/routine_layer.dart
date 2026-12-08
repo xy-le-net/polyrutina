@@ -447,20 +447,25 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int sourceId, {
     String copyPrefix = 'копия',
     int? createdAt,
+    int? at,
   }) async {
     final src = findRoutine(sourceId);
     if (src == null) return null;
 
     int? newId;
     await journal.transaction(() async {
-      final r = await createRoutine(journal, fieldParents: src.fieldParents);
+      final r = await createRoutine(
+        journal,
+        fieldParents: src.fieldParents,
+        at: at,
+      );
       newId = r.id;
 
       // The optional createdAt overrides the wall-clock timestamp. Replay
       // harnesses pass their own cursor here; production callers omit it
       // and get now(), which is the moment the copy was actually made.
       final created =
-          createdAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+          createdAt ?? at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final snapshot = Routine(
         id: r.id,
         name: "$copyPrefix '${src.name}'",
@@ -476,6 +481,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       await journal.log(
         type: JournalType.routine,
         body: jsonEncode({'action': 'snapshot', 'routine': snapshot.toJson()}),
+        time: at,
       );
 
       await _copyTraces(journal, src.id, r.id, const [
@@ -496,6 +502,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     String sourceKey = '',
     int? createdAt,
     List<int>? fieldParents,
+    int? at,
   }) async {
     List<int> parentList = fieldParents ?? [];
     if (parentList.isEmpty) {
@@ -506,6 +513,9 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       if (target != null) parentList = [target];
     }
 
+    // The journal row receives `at` when supplied, so a historical cursor
+    // survives; `createdAt` still lands in the body as the semantic mark.
+    final journalAt = at ?? createdAt;
     final bodyMap = <String, dynamic>{
       'action': 'create',
       'field_parents': parentList,
@@ -515,10 +525,14 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     final id = await journal.log(
       type: JournalType.routine,
       body: jsonEncode(bodyMap),
+      time: journalAt,
     );
     if (findRoutine(id) == null) {
+      // Inside a transaction the pump has not run yet; mirror what the
+      // projection would have built, using the same journal time.
       final r = Routine.create(
         id,
+        at: journalAt,
         sourceKey: sourceKey,
         createdAt: createdAt,
         fieldParents: parentList,
@@ -532,30 +546,37 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   @override
-  Future<void> writeSnapshot(JournalLayer journal, Routine r) async {
+  Future<void> writeSnapshot(JournalLayer journal, Routine r, {int? at}) async {
     await journal.log(
       type: JournalType.routine,
       body: jsonEncode({'action': 'snapshot', 'routine': r.toJson()}),
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
   }
 
   @override
-  Future<void> renameRoutine(JournalLayer journal, int id, String name) async {
+  Future<void> renameRoutine(
+    JournalLayer journal,
+    int id,
+    String name, {
+    int? at,
+  }) async {
     final r = findRoutine(id);
     if (r == null) return;
     r.name = name;
     await journal.log(
       type: JournalType.routine,
       body: '{"action":"rename","routine":$id,"name":${jsonEncode(name)}}',
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
   }
 
   @override
-  Future<void> deleteRoutine(JournalLayer journal, int id) async {
+  Future<void> deleteRoutine(JournalLayer journal, int id, {int? at}) async {
     final r = findRoutine(id);
     if (r != null) _indexRemove(r);
     routines.removeWhere((r) => r.id == id);
@@ -563,6 +584,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     await journal.log(
       type: JournalType.routine,
       body: '{"action":"delete","routine":$id}',
+      time: at,
     );
     _cancelSchedule(id);
     _scheduleSave();
@@ -570,20 +592,31 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   @override
-  Future<void> setFlags(JournalLayer journal, int id, int flags) async {
+  Future<void> setFlags(
+    JournalLayer journal,
+    int id,
+    int flags, {
+    int? at,
+  }) async {
     final r = findRoutine(id);
     if (r == null) return;
     r.flags = flags;
     await journal.log(
       type: JournalType.routine,
       body: '{"action":"flags","routine":$id,"value":$flags}',
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
   }
 
   @override
-  Future<void> setSchedule(JournalLayer journal, int id, int? at) async {
+  Future<void> setSchedule(
+    JournalLayer journal,
+    int id,
+    int? at, {
+    int? journalAt,
+  }) async {
     final r = findRoutine(id);
     if (r == null) return;
     if (r.scheduledAt == at) {
@@ -596,6 +629,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       await journal.log(
         type: JournalType.routine,
         body: '{"action":"set_schedule","routine":$id,"at":${at ?? 'null'}}',
+        time: journalAt,
       );
       if (at == null) {
         r.noticeBeforeSec = 0;
@@ -603,6 +637,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         await journal.log(
           type: JournalType.routine,
           body: '{"action":"clear_notice","routine":$id}',
+          time: journalAt,
         );
       }
     });
@@ -612,13 +647,18 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   @override
-  Future<void> setNotice(JournalLayer journal, int id, int seconds) async {
+  Future<void> setNotice(
+    JournalLayer journal,
+    int id,
+    int seconds, {
+    int? at,
+  }) async {
     final r = findRoutine(id);
     if (r == null) return;
     if (r.scheduledAt == null) return;
     // Clear zero-valued notices so the journal and pult stay in sync.
     if (seconds <= 0) {
-      await clearNotice(journal, id);
+      await clearNotice(journal, id, at: at);
       return;
     }
     if (r.noticeSet && r.noticeBeforeSec == seconds) {
@@ -630,6 +670,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     await journal.log(
       type: JournalType.routine,
       body: '{"action":"set_notice","routine":$id,"seconds":$seconds}',
+      time: at,
     );
     _refreshSchedule(r);
     _scheduleSave();
@@ -637,7 +678,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   @override
-  Future<void> clearNotice(JournalLayer journal, int id) async {
+  Future<void> clearNotice(JournalLayer journal, int id, {int? at}) async {
     final r = findRoutine(id);
     if (r == null) return;
     if (!r.noticeSet) return;
@@ -646,6 +687,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     await journal.log(
       type: JournalType.routine,
       body: '{"action":"clear_notice","routine":$id}',
+      time: at,
     );
     _refreshSchedule(r);
     _scheduleSave();
@@ -656,8 +698,9 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   Future<void> attachToField(
     JournalLayer journal,
     int routineId,
-    int nodeId,
-  ) async {
+    int nodeId, {
+    int? at,
+  }) async {
     final r = findRoutine(routineId);
     if (r == null) return;
     if (r.fieldParents.contains(nodeId)) return;
@@ -666,6 +709,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     await journal.log(
       type: JournalType.routine,
       body: '{"action":"attach_field","routine":$routineId,"node":$nodeId}',
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
@@ -675,8 +719,9 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   Future<void> detachFromField(
     JournalLayer journal,
     int routineId,
-    int nodeId,
-  ) async {
+    int nodeId, {
+    int? at,
+  }) async {
     final r = findRoutine(routineId);
     if (r == null) return;
     if (!r.fieldParents.contains(nodeId)) return;
@@ -689,35 +734,46 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     await journal.log(
       type: JournalType.routine,
       body: '{"action":"detach_field","routine":$routineId,"node":$nodeId}',
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
   }
 
   @override
-  Future<void> setCompleted(JournalLayer journal, int id, bool value) async {
+  Future<void> setCompleted(
+    JournalLayer journal,
+    int id,
+    bool value, {
+    int? at,
+  }) async {
     final r = findRoutine(id);
     if (r == null) return;
     if (r.completed == value) return;
 
+    final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
     if (value) {
       await journal.transaction(() async {
-        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-        final pausedBlocks = r.pauseRunningBlocksAt(now);
+        final pausedBlocks = r.pauseRunningBlocksAt(timestamp);
         for (final kind in pausedBlocks) {
           await journal.log(
             type: JournalType.routine,
             body:
                 '{"action":"pause_block","routine":$id,'
-                '"block":"$kind","at":$now}',
+                '"block":"$kind","at":$timestamp}',
+            time: timestamp,
           );
         }
         if (currentRoutineId == id) currentRoutineId = null;
         _runningRoutineIds.remove(id);
-        r.completeAt(now);
+        r.completeAt(timestamp);
         await journal.log(
           type: JournalType.routine,
-          body: '{"action":"complete","routine":$id,"value":true}',
+          body:
+              '{"action":"complete","routine":$id,"value":true,'
+              '"at":$timestamp}',
+          time: timestamp,
         );
       });
     } else {
@@ -725,6 +781,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       await journal.log(
         type: JournalType.routine,
         body: '{"action":"complete","routine":$id,"value":false}',
+        time: at,
       );
     }
     _refreshSchedule(r);
@@ -739,23 +796,28 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     String kind,
     int seconds, {
     bool? timeEdited,
+    int? at,
   }) async {
     final r = findRoutine(routineId);
     if (r == null) return;
     final b = r.blockOf(kind);
     if (b == null) return;
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    b.setEditedTime(seconds, at: now);
+    final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    b.setEditedTime(seconds, at: timestamp);
     if (timeEdited != null) b.timeEdited = timeEdited;
     final body = <String, Object>{
       'action': 'set_block_time',
       'routine': routineId,
       'block': kind,
       'seconds': seconds,
-      'at': now,
+      'at': timestamp,
       if (timeEdited != null) 'time_edited': timeEdited,
     };
-    await journal.log(type: JournalType.routine, body: jsonEncode(body));
+    await journal.log(
+      type: JournalType.routine,
+      body: jsonEncode(body),
+      time: timestamp,
+    );
     _scheduleSave();
     notifyListeners();
   }
@@ -767,13 +829,14 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     String kind, {
     bool mutex = true,
     bool mutexSlots = true,
+    int? at,
   }) async {
     final r = findRoutine(routineId);
     if (r == null) return;
     final b = r.blockOf(kind);
     if (b == null) return;
     if (b.isRunning) {
-      await pauseBlock(journal, routineId, kind);
+      await pauseBlock(journal, routineId, kind, at: at);
     } else {
       await startBlock(
         journal,
@@ -781,6 +844,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         kind,
         mutex: mutex,
         mutexSlots: mutexSlots,
+        at: at,
       );
     }
   }
@@ -791,6 +855,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     String kind, {
     bool mutex = true,
     bool mutexSlots = true,
+    int? at,
   }) async {
     final r = findRoutine(routineId);
     if (r == null) return;
@@ -798,7 +863,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     if (target == null || target.isRunning) return;
 
     await journal.transaction(() async {
-      final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
       if (mutex) {
         final runningIds = List<int>.from(_runningRoutineIds);
@@ -807,12 +872,13 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
           if (other == null) continue;
           for (final b in other.blocks) {
             if (b.isRunning) {
-              other.pauseBlockAt(b.kind, now);
+              other.pauseBlockAt(b.kind, timestamp);
               await journal.log(
                 type: JournalType.routine,
                 body:
                     '{"action":"pause_block","routine":${other.id},'
-                    '"block":"${b.kind}","at":$now}',
+                    '"block":"${b.kind}","at":$timestamp}',
+                time: timestamp,
               );
             }
           }
@@ -821,12 +887,13 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       } else if (mutexSlots) {
         for (final b in r.blocks) {
           if (b.kind != kind && b.isRunning) {
-            r.pauseBlockAt(b.kind, now);
+            r.pauseBlockAt(b.kind, timestamp);
             await journal.log(
               type: JournalType.routine,
               body:
                   '{"action":"pause_block","routine":$routineId,'
-                  '"block":"${b.kind}","at":$now}',
+                  '"block":"${b.kind}","at":$timestamp}',
+              time: timestamp,
             );
           }
         }
@@ -835,12 +902,13 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         }
       }
 
-      if (r.startBlockAt(kind, now)) {
+      if (r.startBlockAt(kind, timestamp)) {
         await journal.log(
           type: JournalType.routine,
           body:
               '{"action":"start_block","routine":$routineId,'
-              '"block":"$kind","at":$now}',
+              '"block":"$kind","at":$timestamp}',
+          time: timestamp,
         );
       }
       currentRoutineId = routineId;
@@ -855,14 +923,15 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   Future<void> pauseBlock(
     JournalLayer journal,
     int routineId,
-    String kind,
-  ) async {
+    String kind, {
+    int? at,
+  }) async {
     final r = findRoutine(routineId);
     if (r == null) return;
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
     final b = r.blockOf(kind);
     if (b == null || !b.isRunning) return;
-    r.pauseBlockAt(kind, now);
+    r.pauseBlockAt(kind, timestamp);
     if (r.runningBlock == null) {
       _runningRoutineIds.remove(routineId);
       if (currentRoutineId == routineId) currentRoutineId = null;
@@ -871,7 +940,8 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       type: JournalType.routine,
       body:
           '{"action":"pause_block","routine":$routineId,'
-          '"block":"$kind","at":$now}',
+          '"block":"$kind","at":$timestamp}',
+      time: timestamp,
     );
     _scheduleSave();
     notifyListeners();

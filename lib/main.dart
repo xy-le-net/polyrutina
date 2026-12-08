@@ -258,6 +258,10 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
       _publishAppActions();
       await minimumSplashDuration;
+      // First launch opens Rubka; later launches open the calendar.
+      ref
+          .read(selectedTabProvider.notifier)
+          .select(_bort.wasFirstLaunch ? 2 : 1);
       _bootDone = true;
     } catch (e, st) {
       debugPrint('INIT FAILED: $e\n$st');
@@ -663,9 +667,10 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     _pultState.baseSide = side;
     _pultState.maxSide = BortMetrics.maxSide;
 
-    final rootControlSide = side * 2 / 3;
-    final rootSide = rootControlSide * ControlRow.enlargementScale;
-    final rootReserve = ControlRow.reserve(rootControlSide, rootPad: _rootPad);
+    // Root pult is 25% smaller than a standard pult side; its reserve
+    // is the pult itself plus the screen offset and the trailing gap.
+    final rootSide = side * ControlRow.rootSizeFactor;
+    final rootReserve = ControlRow.reserve(rootSide, rootPad: _rootPad);
     final brightness = _effectiveBrightness(_bort.systemBrightness);
     final textTheme = BortMetrics.normalizeTextTheme(
       ThemeData(useMaterial3: true, brightness: brightness).textTheme,

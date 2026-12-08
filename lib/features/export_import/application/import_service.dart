@@ -89,13 +89,16 @@ class ArchiveImportService {
     required ExportContext app,
     required List<String> paths,
     void Function(double)? onProgress,
+    void Function(bool)? onIndeterminate,
   }) async {
     var total = const ImportResult();
     for (var i = 0; i < paths.length; i++) {
       final path = paths[i];
       onProgress?.call(i / paths.length);
       try {
-        total = total.merge(await _importZip(app, path));
+        total = total.merge(
+          await _importZip(app, path, onIndeterminate: onIndeterminate),
+        );
       } catch (error, stackTrace) {
         developer.log(
           'Archive import skipped for $path',
@@ -106,20 +109,33 @@ class ArchiveImportService {
         total = total.merge(ImportResult(skipped: 1, errors: ['$error']));
       }
     }
+    onIndeterminate?.call(false);
     if (paths.isNotEmpty) onProgress?.call(1.0);
     return total;
   }
 
-  Future<ImportResult> _importZip(ExportContext app, String path) async {
+  Future<ImportResult> _importZip(
+    ExportContext app,
+    String path, {
+    void Function(bool)? onIndeterminate,
+  }) async {
+    // Reading and decoding an archive has no measurable proportion.
+    onIndeterminate?.call(true);
     final archive = await _archiveReader.read(path);
     final fullCopy = _entryByName(archive, JournalArchiveFormat.manifestName);
     if (fullCopy != null) {
-      return _importJournalCopy(app, archive, fullCopy);
+      return _importJournalCopy(
+        app,
+        archive,
+        fullCopy,
+        onIndeterminate: onIndeterminate,
+      );
     }
     final journalRowsBefore = await app.journal.lastEntryId();
 
     final dataFile = _entryByName(archive, 'data.json');
     if (dataFile == null) {
+      onIndeterminate?.call(false);
       return const ImportResult(skipped: 1);
     }
 
@@ -142,6 +158,7 @@ class ArchiveImportService {
       months = ImportManifest.parseSeries(Map<String, dynamic>.from(decoded));
     }
     if (list.isEmpty && months.isEmpty) {
+      onIndeterminate?.call(false);
       return const ImportResult(skipped: 1);
     }
 
@@ -199,11 +216,13 @@ class ArchiveImportService {
         stackTrace: stackTrace,
       );
       await _rollback(written);
+      onIndeterminate?.call(false);
       return ImportResult(skipped: skipped + 1);
     }
 
     // Phase 3: apply in one transaction; attempt to remove extracted media
     // if applying the journal changes fails.
+    onIndeterminate?.call(false);
     var imported = 0;
     var importedFields = 0;
     try {
@@ -301,8 +320,11 @@ class ArchiveImportService {
         }
 
         // 3c. Apply routines, binding them to the new field IDs.
+        // Each routine's own createdAt seeds the journal timestamp, so a
+        // historical archive lands with its own history, not wall clock.
         for (final parsed in toImport) {
-          await _applyParsed(app, parsed, extracted, fieldIdMap);
+          final parsedAt = parsed.createdAt > 0 ? parsed.createdAt : null;
+          await _applyParsed(app, parsed, extracted, fieldIdMap, at: parsedAt);
         }
       });
       imported = toImport.length;
@@ -370,8 +392,11 @@ class ArchiveImportService {
   Future<ImportResult> _importJournalCopy(
     ExportContext app,
     List<ImportArchiveEntry> archive,
-    ImportArchiveEntry manifestFile,
-  ) async {
+    ImportArchiveEntry manifestFile, {
+    void Function(bool)? onIndeterminate,
+  }) async {
+    // Decoding the journal copy and its media index is unmeasurable.
+    onIndeterminate?.call(true);
     final eventsFile = _entryByName(archive, JournalArchiveFormat.eventsName);
     final mediaIndexFile = _entryByName(
       archive,
@@ -480,6 +505,8 @@ class ArchiveImportService {
         mediaBytes += file.content.length;
       }
 
+      // The journal transaction itself has no proportional progress.
+      onIndeterminate?.call(false);
       var imported = 0;
       await app.journal.transaction(() async {
         for (final item in data.media) {
@@ -515,6 +542,7 @@ class ArchiveImportService {
       );
     } catch (_) {
       await _rollback(written);
+      onIndeterminate?.call(false);
       rethrow;
     }
   }
@@ -549,8 +577,9 @@ Future<void> _applyParsed(
   ExportContext app,
   ParsedRoutine p,
   Map<String, String> extracted,
-  Map<int, int> fieldIdMap,
-) async {
+  Map<int, int> fieldIdMap, {
+  int? at,
+}) async {
   final RoutineAccess routineLayer = app.routineLayer;
   final TraceAccess traceLayer = app.traceLayer;
   final JournalLayer journal = app.journal;
@@ -570,12 +599,13 @@ Future<void> _applyParsed(
     sourceKey: p.key,
     createdAt: p.createdAt > 0 ? p.createdAt : null,
     fieldParents: newFieldParents,
+    at: at,
   );
   if (p.name.isNotEmpty) {
-    await routineLayer.renameRoutine(journal, r.id, p.name);
+    await routineLayer.renameRoutine(journal, r.id, p.name, at: at);
   }
   if (p.flags != 0) {
-    await routineLayer.setFlags(journal, r.id, p.flags);
+    await routineLayer.setFlags(journal, r.id, p.flags, at: at);
   }
 
   for (final b in p.blocks) {
@@ -586,6 +616,7 @@ Future<void> _applyParsed(
         b.kind,
         b.accumulator,
         timeEdited: b.timeEdited,
+        at: at,
       );
     }
   }
@@ -594,13 +625,13 @@ Future<void> _applyParsed(
   // there is no date, and the import must not depend on ordering
   // tricks in the layer.
   if (p.scheduledAt != null) {
-    await routineLayer.setSchedule(journal, r.id, p.scheduledAt);
+    await routineLayer.setSchedule(journal, r.id, p.scheduledAt, journalAt: at);
   }
   if (p.noticeSet) {
-    await routineLayer.setNotice(journal, r.id, p.noticeBeforeSec);
+    await routineLayer.setNotice(journal, r.id, p.noticeBeforeSec, at: at);
   }
   if (p.completed) {
-    await routineLayer.setCompleted(journal, r.id, true);
+    await routineLayer.setCompleted(journal, r.id, true, at: at);
   }
 
   for (final t in p.traces) {
@@ -615,6 +646,7 @@ Future<void> _applyParsed(
           slot: t.slot,
           items: items,
           parents: [r.id],
+          at: at,
         );
         final full = <TraceItem>[];
         for (var i = 0; i < items.length; i++) {
@@ -622,7 +654,7 @@ Future<void> _applyParsed(
           full.add(TraceItem(text: items[i], done: done));
         }
         if (full.any((e) => e.done)) {
-          await traceLayer.updateItems(journal, id, full);
+          await traceLayer.updateItems(journal, id, full, at: at);
         }
       }
     } else if (t.text.isNotEmpty) {
@@ -631,6 +663,7 @@ Future<void> _applyParsed(
         slot: t.slot,
         text: t.text,
         parents: [r.id],
+        at: at,
       );
     }
 
@@ -654,6 +687,7 @@ Future<void> _applyParsed(
           lon: f.lon,
           acc: f.acc,
         ),
+        at: at,
       );
     }
   }
@@ -662,6 +696,6 @@ Future<void> _applyParsed(
   if (live != null) {
     if (p.lastPulseAt != null) live.lastPulseAt = p.lastPulseAt;
     if (p.completedAt != null) live.completedAt = p.completedAt;
-    await routineLayer.writeSnapshot(journal, live);
+    await routineLayer.writeSnapshot(journal, live, at: at);
   }
 }

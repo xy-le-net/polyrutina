@@ -419,8 +419,9 @@ class _MemoryOperationalAccess implements OperationalAccess {
     int fieldId,
     int year,
     int month,
-    Map<int, int> days,
-  ) {}
+    Map<int, int> days, {
+    int? at,
+  }) {}
 
   @override
   int nextExportIndex(String objectKey) => 0;
@@ -447,6 +448,7 @@ class _MemoryTraceAccess implements TraceAccess {
     required int objectId,
     required String slot,
     required TraceFile file,
+    int? at,
   }) async {
     final trace = traces.values.firstWhere(
       (trace) => trace.slot == slot && trace.parents.contains(objectId),
@@ -461,6 +463,7 @@ class _MemoryTraceAccess implements TraceAccess {
     List<String> items = const [],
     List<int> parents = const [],
     List<int> fieldParents = const [],
+    int? at,
   }) async {
     final id = _nextId++;
     traces[id] = Trace(
@@ -481,6 +484,7 @@ class _MemoryTraceAccess implements TraceAccess {
     String text = '',
     List<int> parents = const [],
     List<int> fieldParents = const [],
+    int? at,
   }) async {
     final id = _nextId++;
     traces[id] = Trace(
@@ -497,8 +501,9 @@ class _MemoryTraceAccess implements TraceAccess {
   Future<void> updateItems(
     JournalLayer journal,
     int traceId,
-    List<TraceItem> items,
-  ) async {
+    List<TraceItem> items, {
+    int? at,
+  }) async {
     traces[traceId]?.items = items;
   }
 }

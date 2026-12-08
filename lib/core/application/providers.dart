@@ -23,3 +23,12 @@ final journalLayerProvider = ChangeNotifierProvider<JournalLayer>(
 );
 
 final tickerProvider = ChangeNotifierProvider<AppTicker>((ref) => AppTicker());
+
+// Signals that journal-backed data changed outside the listening widget,
+// so panels reading sizes and conflict counts can refresh themselves.
+final dataRefreshTickProvider = StateProvider<int>((ref) => 0);
+
+// Bumps the refresh tick from any widget that can read providers.
+void bumpDataRefresh(WidgetRef ref) {
+  ref.read(dataRefreshTickProvider.notifier).state++;
+}

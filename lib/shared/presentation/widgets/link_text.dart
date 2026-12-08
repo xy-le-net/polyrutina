@@ -10,6 +10,8 @@ class LinkText extends ConsumerWidget {
   final VoidCallback? onTap;
   final EdgeInsets padding;
   final String? fontFamily;
+  // Optional leading icon, drawn in the same accent color as the text.
+  final IconData? icon;
 
   const LinkText({
     super.key,
@@ -18,12 +20,40 @@ class LinkText extends ConsumerWidget {
     required this.onTap,
     this.padding = EdgeInsets.zero,
     this.fontFamily,
+    this.icon,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);
     final linkSize = fontSize;
+    final iconSize = linkSize * 1.15;
+
+    final label = Text(
+      text,
+      style: TextStyle(
+        color: bort.bgsignal,
+        fontSize: linkSize,
+        fontWeight: FontWeight.normal,
+        fontFamily: fontFamily,
+        height: 1.0,
+        decoration: TextDecoration.none,
+      ),
+      textWidthBasis: TextWidthBasis.longestLine,
+    );
+
+    final content = icon == null
+        ? label
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(icon, color: bort.bgsignal, size: iconSize),
+              SizedBox(width: linkSize * 0.25),
+              label,
+            ],
+          );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: GestureDetector(
@@ -43,20 +73,7 @@ class LinkText extends ConsumerWidget {
                   horizontal: linkSize * 0.3,
                   vertical: linkSize * 0.15,
                 ),
-                child: IntrinsicWidth(
-                  child: Text(
-                    text,
-                    style: TextStyle(
-                      color: bort.bgsignal,
-                      fontSize: linkSize,
-                      fontWeight: FontWeight.normal,
-                      fontFamily: fontFamily,
-                      height: 1.0,
-                      decoration: TextDecoration.none,
-                    ),
-                    textWidthBasis: TextWidthBasis.longestLine,
-                  ),
-                ),
+                child: IntrinsicWidth(child: content),
               ),
             ),
           ),

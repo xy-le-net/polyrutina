@@ -188,6 +188,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
   Future<FieldNode> createRootIfNeeded(
     JournalLayer journal, {
     String name = 'Field',
+    int? at,
   }) async {
     if (rootId != null && nodes.containsKey(rootId)) {
       activeFieldId ??= rootId;
@@ -197,6 +198,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     final id = await journal.log(
       type: JournalType.fieldNode,
       body: jsonEncode({'action': 'create', 'name': name, 'is_root': true}),
+      time: at,
     );
 
     _scheduleSave();
@@ -204,10 +206,15 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     return nodes[id]!;
   }
 
-  Future<FieldNode> createField(JournalLayer journal, String name) async {
+  Future<FieldNode> createField(
+    JournalLayer journal,
+    String name, {
+    int? at,
+  }) async {
     final id = await journal.log(
       type: JournalType.fieldNode,
       body: jsonEncode({'action': 'create', 'name': name, 'is_root': true}),
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
@@ -218,6 +225,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     JournalLayer journal, {
     required String name,
     required int parentId,
+    int? at,
   }) async {
     final id = await journal.log(
       type: JournalType.fieldNode,
@@ -226,13 +234,19 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
         'name': name,
         'parents': [parentId],
       }),
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
     return nodes[id]!;
   }
 
-  Future<void> renameNode(JournalLayer journal, int id, String name) async {
+  Future<void> renameNode(
+    JournalLayer journal,
+    int id,
+    String name, {
+    int? at,
+  }) async {
     final n = nodes[id];
     if (n == null) return;
     n.name = name;
@@ -247,6 +261,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     await journal.log(
       type: JournalType.fieldNode,
       body: jsonEncode({'action': 'rename', 'id': id, 'name': name}),
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
@@ -255,8 +270,9 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
   Future<void> attachNode(
     JournalLayer journal,
     int childId,
-    int parentId,
-  ) async {
+    int parentId, {
+    int? at,
+  }) async {
     final child = nodes[childId];
     final parent = nodes[parentId];
     if (child == null ||
@@ -267,6 +283,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     await journal.log(
       type: JournalType.fieldNode,
       body: jsonEncode({'action': 'attach', 'id': childId, 'parent': parentId}),
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
@@ -275,8 +292,9 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
   Future<void> detachNode(
     JournalLayer journal,
     int childId,
-    int parentId,
-  ) async {
+    int parentId, {
+    int? at,
+  }) async {
     final child = nodes[childId];
     final parent = nodes[parentId];
     if (child == null ||
@@ -287,6 +305,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     await journal.log(
       type: JournalType.fieldNode,
       body: jsonEncode({'action': 'detach', 'id': childId, 'parent': parentId}),
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
@@ -300,6 +319,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     JournalLayer journal,
     int id, {
     bool burn = false,
+    int? at,
   }) async {
     final node = nodes[id];
     if (node == null) return;
@@ -310,14 +330,14 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       if (burn) {
         final children = List<int>.from(node.children);
         for (final cId in children) {
-          await deleteNode(journal, cId, burn: true);
+          await deleteNode(journal, cId, burn: true, at: at);
         }
       } else {
         // Reattach children to the default root before removing this node.
         final target = rootId;
         if (target != null && target != id) {
           for (final cId in node.children) {
-            await attachNode(journal, cId, target);
+            await attachNode(journal, cId, target, at: at);
           }
         }
       }
@@ -327,6 +347,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       await journal.log(
         type: JournalType.fieldNode,
         body: jsonEncode({'action': 'delete', 'id': id}),
+        time: at,
       );
     });
 

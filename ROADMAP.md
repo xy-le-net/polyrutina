@@ -1,184 +1,169 @@
-# дорожная карта (компакт)
+[Russian version](ROADMAP_ru.md)
 
-## содеянное
+# Roadmap
 
-- местный журнал с проекциями рутин, полей и следов и снимками JSON.
-- таймеры рутин, расписание, завершение, поля, следы, медиа, календарь, отдельный учёт смены.
-- ручной выгруз и ввоз ZIP с указанным медиа и защитою от повторного ввоза по исходному ключу.
-- уплотнение восстанавливает связи полей во втором проходе, сохраняя рёбра независимо от порядка создания узлов.
-- воспроизведение следов из пустого кэша и исправления с отсутствующими целями покрыты сосредоточенно.
-- неизменные идентичности `origin_key.seq` с транзакционною выдачею последовательности в пределах базы и защищённым хранением происхождения на Android и Windows (схема v6, реестр происхождений, Android Keystore, Windows Credential Manager, обработка несовпадения, проверки перезапуска и релизных сборок).
-- DLO: устойчивые записи отказов проекций, изолированное восстановление, средства Rubka для осмотра и восстановления.
-- упорядоченный повтор воссоздаёт затронутую проекцию из пустого состояния; DLO и повреждённость очищаются лишь после успеха до последней записи.
-- выгрузка JSON DLO и конфликтов импорта (`DloArchive`, `buildDloCopy`).
-- диалог разбора конфликтов (`ImportConflictDialog`, `ImportConflictChoice`) с панелью Rubka; `resolveImportConflict` пишет `resolved_at = NULL` для `dead_letter` и отметку времени в прочих.
-- `RubkaData._compress` являет ошибки уплотнения.
-- интерфейс: левосторонняя раскладка, развёртывание рутин, отбор текущих, представление Rubka и медиа, тактильная отдача и ввод.
-- породитель испытательных данных заменён: `tools/argen.dart` (прогонщик конвейера) и `tools/argen_smoker.dart` (по сессиям, двукратная оснастка) заместили `tool/generate_test_journal.dart`.
+Current work plan and overall project state. State reviewed: 2026-12-06.
 
-## в работе
+## Done
 
-- pisar, замена argen: `tools/pisar.dart` (прогонщик конвейера), `tools/pisar_smoker.dart` (сессионная оснастка: прогоны clean, raw, dirty) и `tools/pisar_vox.json` (лексика НИИЧАВО, «Понедельник начинается в субботу»). состояние своё — `tools/pisar_state.json` с собственным origin_key, путь якорится к корню репозитория; переменные `PISAR_SEED`, `PISAR_K`, `PISAR_COMPACTIONS`, `PISAR_OUT`, `PISAR_KEEP_RAW`, `PISAR_RESET_STATE`, `PISAR_ARGS`. сверх зеркала охвата argen упражняются новые зоны: `OperationalLayer` со сменой и сериями, разрешение конфликтов импорта (`keep_existing`, `choose_new`, `merge`, `dead_letter`), ввоз с раскладкою медиа, воссоздание проекций из пустого кэша. файлы argen изымаются немедленно при доставке pisar.
-- согласовать уничтожение внедрений серединными уплотнениями с ожиданием черзватого прогона (откладывать одно внедрение за последнее уплотнение либо ослабить проверку сообразно `plan.golden.failuresByProjection`); проверка переносится с argen на pisar.
-- Android: отверзание выгрузки ZIP из провайдера файлов либо цели общего доступа и направление в нынешний поток ввоза; обработчик корня потребляет пути независимо от развёрнутости блока данных Rubka; отверзание при холодном старте подтверждено на ранней сборке, release APK собирается; установить и проверить холодный и тёплый старт на устройстве.
-- сериализация `reclaimSpace` относительно перекачки `JournalLayer` и одновременной транзакции: `DriftJournalRepository.reclaimSpace` совершает `wal_checkpoint(TRUNCATE)`, `VACUUM`, `PRAGMA optimize` напрямую; `JournalLayer.reclaimSpace` препоручает без замка; предполагается флаг `_maintenance` либо очередь.
-- `JournalCompactor.compact` должен являть ясную ошибку вместо возврата в `_compress` с `result == null`, когда `clearEntries` отказывает при неразрешённом DLO.
+- Local journal with routine, field, and trace projections and JSON snapshots.
+- Routine timers, scheduling, completion, fields, traces, media, calendar, and separate shift accounting.
+- Manual ZIP export and import with referenced media and re-import protection by source key.
+- Journal compaction restores field links in a second pass, preserving edges regardless of node creation order.
+- Trace replay from an empty cache and corrections with missing targets have focused regression coverage.
+- Immutable `origin_key.seq` journal identities with transactional sequence allocation within a database and protected origin storage on Android and Windows (schema v6, origin registry, Android Keystore and Windows Credential Manager adapters, identity-mismatch handling, restart checks, and release platform builds).
+- Durable projection-failure records (DLO), isolated projection recovery, and Rubka tools to inspect and recover a failed projection.
+- Ordered retry rebuilds the affected projection from empty by replaying the journal in source order; DLO and degraded state are cleared only after successful recovery through the last journal entry.
+- JSON export of DLO and import conflicts (`DloArchive`, `buildDloCopy`).
+- Import-conflict resolution dialog (`ImportConflictDialog`, `ImportConflictChoice`) wired to the Rubka data panel.
+- `resolveImportConflict` writes `resolved_at = NULL` for `dead_letter` resolutions and a concrete timestamp otherwise.
+- `RubkaData._compress` surfaces compaction errors instead of declaring the journal already optimal.
+- Recent UI work: left-handed layout, routine expansion controls, running-routine filter, Rubka and media presentation, and haptic and input refinements.
+- Deterministic test-data generator replaced: `tools/argen.dart` (pipeline runner) and `tools/argen_smoker.dart` (session generator and two-pass harness) replaced the removed `tool/generate_test_journal.dart`. The dirty pass currently fails: with mid-run compactions no injected failure survives to produce DLO, so `dirty pass should produce DLO` does not hold.
 
-## технический долг: проверить прежде изменений
+## In progress
 
-**состояние памяти функции при неудаче сохранения.**
+- pisar, the replacement for argen: `tools/pisar.dart` (pipeline runner), `tools/pisar_smoker.dart` (session harness: clean, raw, and dirty passes), and `tools/pisar_vox.json` (NIIChAVO lexicon, *Monday Begins on Saturday*). Its state lives in `tools/pisar_state.json` with its own origin_key, anchored to the repository root; variables are `PISAR_SEED`, `PISAR_K`, `PISAR_COMPACTIONS`, `PISAR_OUT`, `PISAR_KEEP_RAW`, `PISAR_RESET_STATE`, and `PISAR_ARGS`. Beyond argen's coverage mirror, new zones are exercised: `OperationalLayer` with shift and series, import-conflict resolution (`keep_existing`, `choose_new`, `merge`, `dead_letter`), import with media layout, and projection rebuild from an empty cache. argen files are removed immediately upon pisar delivery.
+- Strengthening the pisar harness: reconcile the destruction of injections by mid-run compactions with the dirty-pass expectation that DLO is non-empty (either defer one injection past the last compaction or relax the check according to `plan.golden.failuresByProjection`).
+- Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Incoming paths are consumed by the app-root handler regardless of whether Rubka's data section is expanded. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully. The current APK still needs to be installed and checked for both cold and warm start on a device.
+- Serializing `reclaimSpace` against an active `JournalLayer` pump and a concurrent transaction. `DriftJournalRepository.reclaimSpace` runs `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; `JournalLayer.reclaimSpace` delegates without a maintenance lock. A `_maintenance` flag or an operation queue in `JournalLayer` is intended.
+- `JournalCompactor.compact` should surface a clear error instead of returning to `_compress` with `result == null` when `clearEntries` refuses due to unresolved DLO. `_compress` now surfaces the error through `showNotice`, but the guard inside `compact` remains open.
+- INBOX.md: introduce a consolidated file of additions and edits, newest on top, with date and a note whether the item has been distributed to the corresponding `.md`; reverse chronology in other `.md` files where chronology exists; add an AGENTS rule to maintain this order. The file is not yet created.
 
-- внедрить отказы вставки в операции, кои сперва изменяют: переименование, флаги, удаление рутины, переименование и связи поля, правки следов.
-- после каждого отказа сравнить живую модель, индексы, кэш и журнал.
-- избрать одно правило: сохранять прежде обнародования либо восстанавливать прежнее при отказе.
-- сгруппированные операции остаются атомарными.
+## Planned UI and routine work
 
-**обслуживание журнала относительно воспроизведения.**
+Combined from working notes: 2026-12-06; wording expresses intent, not specification. Pieces 2–5 are marked in the notes as unstarted.
 
-- checkpoint и VACUUM не внутри транзакции записи.
-- уплотнение не утрачивает и не опускает запись, прибывшую во время воссоздания.
-- являть отказы обслуживания, а не объявлять успех втихую.
-- не повторять значения последовательности.
-- сохранять состояние DLO.
+**Routine card and checklist.**
+- In the checklist, show the routine name at the top in `header` font size, and below it the slot name in `caption` font size.
+- Merge the description block with the summary block.
+- Turn the checklist into a tick-list; scope still to be clarified, since editing currently goes through the separate `ChecklistScreen`.
+- When a routine is created and then closed without actions, delete it.
 
-**ввоз и уплотнение.**
+**Text input fields.**
+- Unify the appearance and behavior of text input fields: in view mode the border is `mid`, text is `fg`, and content scrolls; in edit mode the border, text, and cursor are `fgsignal`.
+- Cap a filled multiline field at six lines; an empty multiline field at two lines.
+- Single focus scheme: focus is removed by tapping outside (or system Back, or right-click), the keyboard is shown by tapping the body; underlining is excluded.
 
-- откат `journal_media_mappings` при неудавшемся ввозе копии: нынешний откат удаляет файлы, но оставляет строки; добавить `deleteMediaPathMapping` либо `clearMappingsForOrigin` и употребить в `_rollback` из `_importJournalCopy`.
-- повторные `position` в `journal.ndjson` не отвергаются `JournalArchiveFormat.decode`; добавить проверку множества.
-- столкновения базовых имён в `_importZip` (путь `data.json`): перевести `needed` и `extracted` на путь относительно архива.
-- `applySeriesMonth` вызывается внутри транзакции `_importZip`, но сохраняет ряд вне оной; отложить `saveNow` до завершения либо откатывать при отказе.
+**Root pult.**
+- Bring the root pult size to the standard pult size.
 
-**производительность и испытания.**
+**Piece 2 — defaults and small items (unstarted).**
+- First launch: Rubka with the control and interface sections expanded; subsequent launches: calendar.
+- Photo series default off.
+- Long tap on a field name in the divider when all fields are shown opens that field.
+- Refresh the Rubka data tab after an import.
 
-- установить исходные показатели прежде улучшения: холодное воспроизведение, воссоздание кэша и индексов, списка рутин, уплотнение на малых, типичных и больших журналах; записать число записей и объектов и время; определить бюджет начального устроения и взаимодействия прежде порогов.
-- отложенное застревание `routine_plate_test.dart` — отдельная работа; файл изъят из сосредоточенных прогонов, испытания сохранены.
+**Piece 3 — layout and pults (unstarted).**
+- Left-handed mode fixes.
+- Pult rows in routine slots are placed vertically on the right.
+- Pult groups become mosaics tending to a column or row.
+- Checklist edits align to the slot pults.
+- Completed expander in `mid`; gaps between routine-creation pults and expanders match the gaps between pults in slots.
+- Trace display pults become `LinkText` of the form “icon number”.
+- An unclosed checklist shows its icon as a signal.
+- Media indication on the plate mirrors the plate pointer but opens the panel as when viewing media in Rubka.
 
-## интерфейс и рутины (намерения)
+**Piece 4 — routine list (unstarted).**
+- Routine view toggles: completed, scheduled, possibly further views.
+- Remove the “disputable” flag from routine flag controls; the journal bit remains for DLO and argen.
+- A “running only” pult in the bottom-right corner when running routines exist: shows fields (in “all” mode) and parent branches of running routines, ordered by last action.
+- Five-group sorting in `routines_tab.dart` — running, scheduled for today, overdue, other, completed — with `BortTime.dayStartBefore(now)` as the operational day boundary and separators between non-empty groups.
+- Open questions: whether “today” is operational or calendar, and where running-and-overdue belongs.
 
-**раскладка и пульты.**
+**Piece 5 — notices and calendar (unstarted).**
+- The routine notice pult becomes a periodicity pult: the nearest notification is computed from the configured interval and shown in the calendar.
+- Crash when showing a notification; the notification appears at launch.
+- When the app is not running or is minimized, “application stopped” appears instead of the notification.
+- Tapping “stop” stops neither the routine nor the shift.
 
-- поправки для режима левой руки.
-- строки пультов в слотах справа вертикально.
-- группы пультов — мозаики к столбцу либо строке.
-- эдиты чек-листа выравниваются по пультам слота.
-- экспандер выполненных в `mid`, промежутки между пультами создания и экспандерами — как между пультами в слотах.
-- пульты следов — linkText «значок число».
-- незакрытый чек-лист являет значок сигнально.
-- индикация медиа зеркалит указатель плашки, но отверзает панель, как при просмотре медиа в Rubka.
-- проверить: после сворачивания слота пульт показа всех слотов не реагирует.
+**Calendar.**
+- The calendar shows the current day's routine list.
+- Under the routine name, show the field and branches down to the routine in `caption` font size.
+- Month name lowercase, `caption` font size, vertically pinned to the year-and-month row; month-switch pults fixed to the width of the longest month name.
+- Date assignment in `wheel_picker` brought to the general calendar look: one `caption` font size, smooth scrolling, fixed cells, fixed pult, pinned month name.
 
-**список рутин и отборы.**
+**Other prior notes.**
+- Auto-start: after the default slots in Rubka, add an “auto-start” check with a sub-pult from the slot list to choose the target, off by default. When enabled, creating a routine starts the chosen slot.
+- Check: after collapsing an arbitrary slot, the show-all-slots pult does not respond.
 
-- тумблеры вида рутин: выполненные, назначенные, возможно дальнейшие.
-- убрать «спорно» из средств управления флагами рутин; бит журнала остаётся — на нём DLO и argen.
-- при исполняемых рутинах в правом нижнем углу списка — пульт перевода в показ только исполняемых (поля в режиме «всё» и ветви-родители, упорядочение по последнему действию от недавних к давним).
+## Next: verify before changing
 
-**автостарт.**
+- Deferred decisions:
+  - `trace_layer.dart`: keep soft compatibility (unknown actions are a no-op) or add a strict `throw` for unknown actions; the decision is deferred, and the temporary argen replacement works.
+  - `deleteSynced` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
+- Verify function memory state on save failure:
+  - inject journal-insert failures into operations that mutate first, including routine rename, flags, and delete, field rename and link changes, and trace edits.
+  - after each failure, compare the live model, indexes, cache, and journal.
+  - choose and test one consistent rule: save before publishing the change, or restore the previous in-memory state on failure. Grouped operations must also remain atomic.
+- Verify journal maintenance against replay:
+  - ensure checkpoint and VACUUM never run inside a write transaction and that compaction cannot lose or skip an entry arriving during rebuild.
+  - surface maintenance failures instead of silently declaring success.
+  - verify compaction does not reuse sequence values and preserves DLO state.
+- Roll back `journal_media_mappings` on failed journal-copy import: the current rollback deletes saved media files but leaves mapping rows. Add `deleteMediaPathMapping` (or `clearMappingsForOrigin`) and use it in `_rollback` from `ArchiveImportService._importJournalCopy`.
+- Duplicate `position` values in a `journal.ndjson` archive are not rejected by `JournalArchiveFormat.decode`; add a `positions` set check.
+- Basename collisions in `_importZip` (`data.json` path) allow two media files with the same basename in different archive subdirectories to collide; move `needed` and `extracted` to archive-relative paths.
+- `OperationalLayer.applySeriesMonth` is called inside the `ArchiveImportService._importZip` transaction but saves the series outside it; on rollback the series remain changed. Defer `saveNow` until the journal transaction completes or roll back the series on failure.
+- Establish performance baselines before optimization:
+  - measure cold replay, cache and index rebuild, routine-list rebuild, and compaction on repeatable small, typical, and large journals.
+  - record entry and object counts and elapsed time; determine an acceptable startup and interaction budget before setting thresholds.
+- Investigate the deferred `routine_plate_test.dart` hang as a separate follow-up; it is deliberately excluded from focused runs, but its existing tests are preserved.
 
-- после слотов по умолчанию в Rubka — чек «автостарт» с подпультом из слотов, по умолчанию выключен; при включении стартует избранный слот при создании рутины.
+## Archive and compaction boundaries
 
-**предуведомления.**
+- Keep the current ZIP contract explicitly state-oriented. Do not claim it preserves event origin or delivers history synchronization.
+- If portable journal history is introduced later, version its archive contract, preserve source event keys, and assign new local keys only to new local events. Never export local secrets or allocator state.
 
-- пульт предуведомления — пульт периодичности: по промежутку высчитывается ближайшее уведомление, отражается в календаре.
-- проверить: краш при выводе уведомления, появление при запуске.
-- проверить: при незапущенном либо свёрнутом приложении вместо уведомления — «приложение остановлено».
-- проверить: тап «остановить» не останавливает ни рутину, ни смену.
+## Accessibility plan
 
-**календарь.**
+- Review screen-reader semantics screen by screen: `label`, `hint`, `sortKey`, `liveRegion`, `MergeSemantics`, focus order, and timer-state announcements. Test routine start, pause, and stop, naming, media attachment, and stage editing in the field with TalkBack on Android and VoiceOver on iOS; track defects separately. Involve blind users after the review and before a voice-command beta.
+- Ensure signals do not rely on color alone: use shape, size, and text, with color as reinforcement. Add brief, distinguishable sound and haptic feedback for start, pause, stop, errors, and import conflicts; avoid continuous sound. Add a pre-release checklist for focus, labels, announcements, contrast, haptics, and screen-reader use with voice commands disabled.
+- Consider voice only after the single core is stable and manual import-conflict resolution is in place. Keep it optional and supplementary: press-and-hold, local recognition, contextual intents, reconfirmation of destructive actions, and two or three likely choices under ambiguity. Screen-reader access remains primary; hardware controls and the keyboard remain fallbacks. Voice is not assigned to precise editing of routine names, numbers, or stages.
 
-- список рутин текущего дня.
-- под именем рутины кеглем caption — поле и ветви до рутины.
-- имя месяца со строчной, кегль caption, прижато к строке года и месяца.
-- пульты переключения месяцев фиксированы по ширине самого длинного имени.
-- `wheel_picker`: единый кегль caption, плавное листание, фиксированные ячейки, зафиксированный пульт, прижатое имя месяца.
+## Deferred by product decision
 
-**ввод текста.**
+- Additional timer beat and slot kinds.
+- Geotracks and richer text notes attached to geo traces.
 
-- проверить несоответствие высоты поля заполненности текстового следа; ограничить двумя строками минимум и восемью максимум.
-- единая схема фокуса: снимается тапом вне либо системным «назад» либо правым кликом; клавиатура тапом по телу.
-- у неактивного рамка `mid`, у активного курсор и рамка `bgsignal`; подчёркивание исключено.
+## Future architecture, not commitments
 
-**умолчания и мелочи.**
+- Server synchronization and real-time collaboration.
+- Universal identifiers, delivery, retry, and idempotency rules, conflict resolution, tombstones, identity and permissions, and compatibility rules for compacted journals.
+- Server-side dead-letter handling for entries that cannot be replayed.
+- Offline map caching as a separate concern from journal synchronization.
 
-- первый запуск — Rubka с развёрнутыми разделами управления и интерфейса, последующие — календарь.
-- серийность фото по умолчанию выключена.
-- долгий тап по имени поля в разделителе при выводе всех полей отверзает сие поле.
-- по факту ввоза обновлять вкладку данных.
+## Agreed conventions (journal identity and DLO)
 
-**технические последующие работы.**
+- Every journal row has an immutable `origin_key.seq` identity. The separator is a dot, and `seq` is rendered as twenty decimal digits with leading zeros.
+- The SQLite row identifier remains the local ordering key, projection cursor, and object link. It is not a portable event identity.
+- Local origin belongs to the database lineage. A normal app update preserves origin and sequence counter. A database without local origin starts a new origin, even if Windows Credential Manager still holds an old credential.
+- Android stores origin material through Android Keystore; Windows uses a per-user generic credential in Windows Credential Manager. Neither is included in a state ZIP. Lost or mismatched identity must fail visibly; it never silently reassigns existing journal rows.
+- The registry stores each origin key once; journal rows reference its compact local identifier and store an integer `seq`. The uniqueness scope is `(origin_id, seq)`.
+- Sequence allocation happens in the SQLite transaction that inserts the journal row. `seq` is an integer; its external form is twenty digits. The allocator resumes at `max(seq) + 1` when that exceeds the stored counter. It does not reserve ranges.
+- Event identity is envelope metadata, not part of event bodies in JSON. `Routine.sourceKey` remains separate from journal identity.
+- The current state ZIP remains a state transfer, not history synchronization. Import creates local journal rows with the receiving database's origin. It does not transfer the source installation identity or its allocator.
+- Existing schema rows are upgraded in place with the current database origin and `seq = SQLite id`; synthetic origin or universal history backfill is not required. The agreed test-data order is: export state, install clean, import state, and produce a fresh export.
+- Replay failures are stored in DLO without changing source rows. A DLO record also marks the affected projection degraded before processing continues; failure to save this diagnostic information stops processing visibly.
 
-- `_reloadI18n` пересозидает `NotificationManager` и `_scheduler` без отмены задач — вероятная гонка при смене языка во время уведомлений; проверить отдельно.
-- `_runCompaction` вызывает лишь `reclaimSpace`, тогда как настоящий `compact` требует живых слоёв — отдельная задача: уплотнение с живыми слоями в породителе.
+## Completion conditions (journal identity and DLO)
 
-## доступность
+- New entries receive unique, immutable `origin_key.seq` identities; values are not reused after restart, failed appends, or compaction.
+- Upgrades of an existing database preserve rows and bodies; identity mismatch never silently reassigns origin.
+- Projection failures are stored durably and visibly degrade the affected projection, leaving source rows unchanged and independent processing available.
+- Retry restores in source order and clears DLO and health state only after verified success.
+- Rubka shows unresolved projection failures and provides an explicit recovery action.
+- DLO and import conflicts export as one JSON document; the conflict dialog offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`, with `dead_letter` leaving the conflict visible.
+- State ZIP import and export are described accurately and never transfer local installation identity.
+- Focused tests, `flutter analyze`, and all test files except the deliberately deferred `routine_plate_test.dart` pass. Android and Windows release builds passed during implementation; device-level checks and performance baselines remain follow-up work.
 
-- обзор семантики экранного чтеца по экранам: `label`, `hint`, `sortKey`, `liveRegion`, `MergeSemantics`, порядок фокуса и объявления состояния таймера.
-- испытать в поле пуск, приостановку, остановку рутины, наречение, приложение медиа, правку стадии с TalkBack на Android и VoiceOver на iOS; недочёты вести отдельно.
-- привлечь незрячих пользователей после обзора и прежде беты голосовых команд.
-- сигналы не на одном лишь цвете: форма, размер, текст, цвет как подкрепление.
-- краткая различимая звуковая и тактильная отдача для пуска, приостановки, остановки, ошибок, конфликтов импорта; избегать непрерывного звука.
-- предвыпускной перечень для фокуса, меток, объявлений, контраста, тактильной отдачи, употребления экранного чтеца при отключённых голосовых командах.
-- голос — лишь после устойчивости ядра и ручного разбора конфликтов; необязательным и дополнительным: удержание, местное распознавание, контекстные намерения, повторное подтверждение разрушительных действий, два либо три вероятных варианта при неясности; доступ чрез экранный чтец первостепенен; аппаратные средства и клавиатура — запасные; голос не для точной правки имён, чисел, стадий.
+## Estimate and scope
 
-## отложено решением изделия
+Initial estimate: **7–13 engineering days** for local identity, DLO, recovery, tests, and archive-boundary work. The estimate is revised if portable journal history or collaborative synchronization is added. Server synchronization, concurrent-edit merging, and collaborative conflict resolution are out of scope.
 
-- дополнительные виды такта и слота таймера.
-- геотреки и богатые текстовые примечания к геоследам.
+## Verification note
 
-## будущее устроение (не обязательства)
-
-- серверная синхронизация и совместная работа в реальном времени.
-- всеобщие идентификаторы, правила доставки, повтора, идемпотентности, разбор конфликтов, надгробия, идентичность и права, совместимость уплотнённых журналов.
-- серверная обработка мёртвых писем.
-- кэширование карт вне сети как отдельная забота.
-
-## договорённости: идентичность журнала и DLO
-
-- каждая строка журнала — неизменная идентичность `origin_key.seq`; разделитель — точка, `seq` — двадцать десятичных знаков с ведущими нулями.
-- идентификатор SQLite — местный ключ упорядочения, курсор проекции и связь объектов, но не переносимая идентичность события.
-- местное происхождение принадлежит родословной базы; обычное обновление сохраняет происхождение и счётчик.
-- база без местного происхождения начинает новое, хотя бы Windows Credential Manager сохранял старое.
-- Android — Android Keystore, Windows — обобщённое удостоверение пользователя в Windows Credential Manager; ни то, ни другое в state ZIP.
-- утраченная либо несоответствующая идентичность отказывает зримо, не переиначивая строки втихую.
-- реестр хранит каждый ключ происхождения единожды; строки ссылаются на его местный идентификатор и хранят целое `seq`; область уникальности — `(origin_id, seq)`.
-- выдача последовательности в транзакции SQLite со вставкою в журнал; `seq` — целое, внешнее представление — двадцать знаков; распределитель возобновляется с `max(seq) + 1`, коли превышает хранимый счётчик; диапазонов не резервирует.
-- идентичность события — метаданные конверта, не часть тел; `Routine.sourceKey` отделён от идентичности журнала.
-- state ZIP — перенос состояния, не синхронизация истории; ввоз созидает местные записи с происхождением принимающей базы; не переносит исходную идентичность установки и распределитель.
-- существующие строки повышаются на месте с нынешним происхождением и `seq = SQLite id`.
-- согласованный порядок работ: выгрузить состояние, установить начисто, ввезти, созидать свежую выгрузку.
-- отказы воспроизведения в DLO не изменяют исходные строки; запись DLO помечает проекцию повреждённою прежде, нежели обработка продолжится; неудача сохранения диагностического сведения останавливает обработку зримо.
-
-## условия завершения
-
-- новые записи получают единственные неизменные `origin_key.seq`, значения не повторяются после перезапуска, неудавшихся дописываний либо уплотнения.
-- повышения существующей базы сохраняют строки и тела, несовпадение идентичности не переназначает происхождение втихую.
-- отказы проекций хранятся устойчиво и зримо повреждают проекцию, оставляя исходные строки и независимую обработку.
-- повтор восстанавливает в порядке источников и очищает DLO и здоровье лишь после проверенного успеха.
-- Rubka являет неразрешённые отказы и доставляет действие восстановления.
-- DLO и конфликты — одним JSON; диалог предлагает `keep_existing`, `choose_new`, `merge`, `dead_letter`, причём `dead_letter` оставляет конфликт зримым.
-- ввоз и выгруз state ZIP описываются точно и не переносят местную идентичность установки.
-- сосредоточенные испытания, `flutter analyze` и все файлы испытаний, за изъятием `routine_plate_test.dart`, проходят; релизные сборки Android и Windows прошли; проверки на устройстве и показатели производительности — последующие работы.
-
-## границы архива и уплотнения
-
-- держать договор ZIP явно направленным на состояние; не объявлять, что он сохраняет происхождение событий либо доставляет синхронизацию истории.
-- коли переносимая история журнала будет введена позднее, версионировать договор архива, сохранять ключи исходных событий, назначать новые местные ключи лишь новым местным событиям.
-- никогда не выгружать местные тайны и состояние распределителя.
-
-## смета и проверка
-
-- первоначальная смета: 7–13 инженерных дней на местную идентичность, DLO, восстановление, испытания, границы архива; пересматривается при добавлении переносимой истории либо синхронизации.
-- серверная синхронизация, слияние одновременных правок, совместный разбор конфликтов — вне охвата.
-- `flutter analyze` проходит после DLO и диалога конфликтов.
-- сосредоточенные испытания уплотнения, воспроизведения следов, полей, отката журнала прошли.
-- `routine_plate_test.dart` (полоса следов) проходит отдельно около четырёх секунд; весь файл и прогон с предшествующим испытанием таймера застревают на `pumpWidget`, причина неведома, файл отложен.
-- полный `flutter test` застрял свыше трёх минут и остановлен.
-- Android release APK собирается с обработчиком архивов в корне; проверка холодного и тёплого старта на устройстве остаётся.
-
-## новые предметы к разбору
-
-- уведомления: просроченные вчерашние в сайлент, сегодняшние в актив; появляются лишь при открытом приложении.
-- работа приложения в фоне для уведомлений, на будущее — для синхронизации.
-- экспорт среза отреагировал только после экспорта копии; до этого — ничего.
-- при сбросе приложение блокируется сообщением о просьбе подождать.
-- номер, присваиваемый имени поля при создании, брать по модулю существующего количества.
+- `flutter analyze` passes after the DLO and conflict-dialog additions.
+- Focused compaction, trace-replay, field-replay, and journal-rollback tests passed.
+- The trace-strip test in `routine_plate_test.dart` passes separately in about four seconds. The whole file, and the run that pairs it with the preceding timer-state test, hang at `pumpWidget`; the cause is not yet known, and the file is deliberately deferred.
+- A full `flutter test` run also hung in that suite after more than three minutes without progress and was stopped.
+- The Android release APK now builds successfully with the app-root archive handler. Cold- and warm-start opening checks on a device remain.

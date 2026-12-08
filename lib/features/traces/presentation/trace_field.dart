@@ -457,11 +457,8 @@ class _TraceFieldState extends ConsumerState<TraceField>
           SizedBox(height: widget.side * 0.15),
           TraceMediaRow(
             files: files,
-            fg: widget.fg,
-            bg: widget.bg,
-            signal: widget.signal,
             side: widget.side,
-            pultSide: pultSide,
+            fontSize: metrics.textSize(BortTextRole.base),
             onOpen: _openMediaViewer,
           ),
         ],

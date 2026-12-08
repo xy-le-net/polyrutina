@@ -256,13 +256,16 @@ class DriftJournalRepository implements JournalRepository {
         throw StateError('The local journal sequence is exhausted.');
       }
       final seq = allocation.read<int>('allocated_seq');
+      // Respect an explicit historical timestamp supplied by replay
+      // harnesses; fall back to wall-clock time for production callers.
+      final timestamp = time ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       return _db
           .into(_db.journal)
           .insert(
             JournalCompanion.insert(
               originId: Value(originId),
               seq: Value(seq),
-              time: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+              time: timestamp,
               flags: Value(flags),
               type: type,
               body: body,

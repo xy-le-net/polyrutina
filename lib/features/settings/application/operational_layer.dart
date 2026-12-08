@@ -107,13 +107,19 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   bool haptics = true;
   int hapticIntensity = 1;
   bool leftHanded = false;
-  bool serialPhoto = true;
+  bool serialPhoto = false;
   bool serialVideo = false;
   bool blockAppearance = false;
   bool blockInterface = false;
   bool blockData = false;
   bool blockControl = false;
   bool blockPermissions = false;
+
+  // True once the first-run layout has been applied and persisted.
+  bool firstRunDone = false;
+  // Transient: whether the current init applied the first-run layout.
+  bool _wasFirstLaunch = false;
+  bool get wasFirstLaunch => _wasFirstLaunch;
 
   int mapScale = 64;
   bool mutexShift = true;
@@ -167,6 +173,18 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int? shiftStartedAt(int fieldId) => shiftFor(0).shiftStartedAt;
   bool shiftEdited(int fieldId) => shiftFor(0).shiftEdited;
 
+  // Applies the first-run layout — expanded control and interface
+  // sections — exactly once per installation, then clears the pending
+  // flag. Called from init() and from resetCache(), so a cache reset
+  // also returns the user to a first-run experience.
+  void _applyFirstLaunchLayout() {
+    if (firstRunDone) return;
+    _wasFirstLaunch = true;
+    blockControl = true;
+    blockInterface = true;
+    firstRunDone = true;
+  }
+
   Future<void> init(Brightness system) async {
     _themes.setSystemBrightness(system);
     await _file.init();
@@ -181,6 +199,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
     await _loadDefaults();
     await _loadFromFile();
+    _applyFirstLaunchLayout();
     _themes.ensureThemes();
     _themes.resolve();
 
@@ -253,18 +272,25 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     int fieldId,
     int year,
     int month,
-    Map<int, int> days,
-  ) {
+    Map<int, int> days, {
+    int? at,
+  }) {
     final s = series[kind];
     if (s == null) return;
     for (final e in days.entries) {
       s.addDay(fieldId, year, month, e.key, e.value, persist: false);
     }
     unawaited(s.saveNow());
-    _logSeriesMonth(kind, fieldId, year, month);
+    _logSeriesMonth(kind, fieldId, year, month, at: at);
   }
 
-  void _logSeriesMonth(String kind, int fieldId, int year, int month) {
+  void _logSeriesMonth(
+    String kind,
+    int fieldId,
+    int year,
+    int month, {
+    int? at,
+  }) {
     final journal = _journal;
     if (journal == null) return;
     final s = series[kind];
@@ -285,6 +311,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
         'month': month,
         'days': out,
       }),
+      time: at,
     );
   }
 
@@ -309,7 +336,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     for (final total in totals) {
       final dt = DateTime.fromMillisecondsSinceEpoch(total.dayStart * 1000);
       shiftHistory.addDay(0, dt.year, dt.month, dt.day, total.seconds);
-      _logSeriesMonth('shift', 0, dt.year, dt.month);
+      // The series row reflects the day being closed, so the journal
+      // row receives that day's midnight rather than the wall clock.
+      _logSeriesMonth('shift', 0, dt.year, dt.month, at: total.dayStart);
     }
   }
 
@@ -321,7 +350,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     final at = skipped && oldPrev > 0 ? oldPrev : (curMid - 86400);
     final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000);
     bortHistory.addDay(0, dt.year, dt.month, dt.day, capped);
-    _logSeriesMonth('bort', 0, dt.year, dt.month);
+    // The series row reflects the day being closed, so the journal
+    // row receives that day's midnight rather than the wall clock.
+    _logSeriesMonth('bort', 0, dt.year, dt.month, at: at);
   }
 
   void _migrateTheme(Map<String, dynamic> data) {
@@ -372,6 +403,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       blockData = data['block_data'] as bool? ?? blockData;
       blockControl = data['block_control'] as bool? ?? blockControl;
       blockPermissions = data['block_permissions'] as bool? ?? blockPermissions;
+      firstRunDone = data['first_run_done'] as bool? ?? false;
       shiftEnabled = data['shift_enabled'] as bool? ?? shiftEnabled;
       mutexRoutines = data['mutex_routines'] as bool? ?? mutexRoutines;
       mutexSlots = data['mutex_slots'] as bool? ?? mutexSlots;
@@ -430,6 +462,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     blockData = data['block_data'] as bool? ?? blockData;
     blockControl = data['block_control'] as bool? ?? blockControl;
     blockPermissions = data['block_permissions'] as bool? ?? blockPermissions;
+    // A missing key means the file predates the first-run flag, so an
+    // existing user is treated as having already seen the layout.
+    firstRunDone = data['first_run_done'] as bool? ?? true;
     shiftEnabled = data['shift_enabled'] as bool? ?? shiftEnabled;
     mutexRoutines = data['mutex_routines'] as bool? ?? mutexRoutines;
     mutexSlots = data['mutex_slots'] as bool? ?? mutexSlots;
@@ -764,6 +799,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     kRadius = 0.15;
     kStroke = 0.0075;
     await _loadDefaults();
+    _applyFirstLaunchLayout();
     _themes.resolve();
     await _saveToFile();
     notifyListeners();
@@ -891,6 +927,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
         break;
       case 'serial_video':
         serialVideo = _parseBool(value) ?? serialVideo;
+        break;
+      case 'first_run_done':
+        firstRunDone = _parseBool(value) ?? firstRunDone;
         break;
       case 'block_appearance':
         blockAppearance = _parseBool(value) ?? blockAppearance;
@@ -1031,6 +1070,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'block_data': blockData,
       'block_control': blockControl,
       'block_permissions': blockPermissions,
+      'first_run_done': firstRunDone,
       'shift_enabled': shiftEnabled,
       'mutex_routines': mutexRoutines,
       'mutex_slots': mutexSlots,
@@ -1090,6 +1130,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['left_handed'] = leftHanded.toString();
     out['serial_photo'] = serialPhoto.toString();
     out['serial_video'] = serialVideo.toString();
+    out['first_run_done'] = firstRunDone.toString();
     out['block_appearance'] = blockAppearance.toString();
     out['block_interface'] = blockInterface.toString();
     out['block_data'] = blockData.toString();

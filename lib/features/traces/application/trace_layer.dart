@@ -264,6 +264,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     String text = '',
     List<int> parents = const [],
     List<int> fieldParents = const [],
+    int? at,
   }) async {
     final body = jsonEncode({
       'kind': TraceKind.text,
@@ -275,7 +276,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       'files': <dynamic>[],
       'field_parents': fieldParents,
     });
-    final id = await journal.log(type: JournalType.trace, body: body);
+    final id = await journal.log(type: JournalType.trace, body: body, time: at);
 
     final t = Trace(
       id: id,
@@ -298,6 +299,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     List<String> items = const [],
     List<int> parents = const [],
     List<int> fieldParents = const [],
+    int? at,
   }) async {
     final body = jsonEncode({
       'kind': TraceKind.checklist,
@@ -309,7 +311,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       'files': <dynamic>[],
       'field_parents': fieldParents,
     });
-    final id = await journal.log(type: JournalType.trace, body: body);
+    final id = await journal.log(type: JournalType.trace, body: body, time: at);
 
     final t = Trace(
       id: id,
@@ -326,7 +328,12 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     return id;
   }
 
-  Future<void> _updateBody(JournalLayer journal, int traceId, Trace t) async {
+  Future<void> _updateBody(
+    JournalLayer journal,
+    int traceId,
+    Trace t, {
+    int? at,
+  }) async {
     final body = <String, dynamic>{
       'target': traceId,
       'kind': t.kind,
@@ -343,6 +350,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       type: JournalType.trace,
       body: jsonEncode(body),
       flags: JournalFlag.correction,
+      time: at,
     );
     _updateIndexForTrace(t);
     _scheduleSave();
@@ -351,24 +359,26 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   Future<void> updateText(
     JournalLayer journal,
     int traceId,
-    String text,
-  ) async {
+    String text, {
+    int? at,
+  }) async {
     final t = traces[traceId];
     if (t == null) return;
     t.text = text;
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
   }
 
   @override
   Future<void> updateItems(
     JournalLayer journal,
     int traceId,
-    List<TraceItem> items,
-  ) async {
+    List<TraceItem> items, {
+    int? at,
+  }) async {
     final t = traces[traceId];
     if (t == null) return;
     t.items = items;
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
   }
 
   @override
@@ -377,6 +387,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     required int objectId,
     required String slot,
     required TraceFile file,
+    int? at,
   }) async {
     var t = findFirstByKindSlot(objectId, TraceKind.text, slot);
     if (t == null) {
@@ -385,12 +396,13 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
         slot: slot,
         text: '',
         parents: [objectId],
+        at: at,
       );
       t = traces[id];
     }
     if (t == null) return;
     t.files = [...t.files, file];
-    await _updateBody(journal, t.id, t);
+    await _updateBody(journal, t.id, t, at: at);
     notifyListeners();
   }
 
@@ -399,6 +411,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     required int sourceId,
     required int targetId,
     required List<String> slots,
+    int? at,
   }) async {
     for (final trace in attachedTo(sourceId)) {
       if (!slots.contains(trace.slot)) continue;
@@ -409,6 +422,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
           slot: trace.slot,
           text: trace.text,
           parents: [targetId],
+          at: at,
         );
         if (trace.files.isNotEmpty) {
           final copiedTrace = traces[copiedId]!;
@@ -423,7 +437,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
                 acc: file.acc,
               ),
           ];
-          await _updateBody(journal, copiedId, copiedTrace);
+          await _updateBody(journal, copiedId, copiedTrace, at: at);
         }
       } else if (trace.kind == TraceKind.checklist) {
         await createChecklist(
@@ -434,77 +448,95 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
               .map((item) => item.text)
               .toList(),
           parents: [targetId],
+          at: at,
         );
       } else {
-        await attach(journal, trace.id, targetId);
+        await attach(journal, trace.id, targetId, at: at);
       }
     }
   }
 
-  Future<void> removeFile(JournalLayer journal, int traceId, int index) async {
+  Future<void> removeFile(
+    JournalLayer journal,
+    int traceId,
+    int index, {
+    int? at,
+  }) async {
     final t = traces[traceId];
     if (t == null) return;
     if (index < 0 || index >= t.files.length) return;
     t.files = [...t.files]..removeAt(index);
     if (t.kind == TraceKind.text && t.text.trim().isEmpty && t.files.isEmpty) {
-      await remove(journal, traceId);
+      await remove(journal, traceId, at: at);
       return;
     }
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
     notifyListeners();
   }
 
-  Future<void> remove(JournalLayer journal, int traceId) async {
+  Future<void> remove(JournalLayer journal, int traceId, {int? at}) async {
     final t = traces[traceId];
     if (t == null || t.deleted) return;
     t.deleted = true;
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
     _rebuildIndices();
     // Index will fallback and find the next available trace or none.
     notifyListeners();
   }
 
-  Future<void> attach(JournalLayer journal, int traceId, int objectId) async {
+  Future<void> attach(
+    JournalLayer journal,
+    int traceId,
+    int objectId, {
+    int? at,
+  }) async {
     final t = traces[traceId];
     if (t == null) return;
     if (t.parents.contains(objectId)) return;
     t.parents = [...t.parents, objectId];
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
   }
 
-  Future<void> detach(JournalLayer journal, int traceId, int objectId) async {
+  Future<void> detach(
+    JournalLayer journal,
+    int traceId,
+    int objectId, {
+    int? at,
+  }) async {
     final t = traces[traceId];
     if (t == null) return;
     t.parents = t.parents.where((x) => x != objectId).toList();
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
   }
 
   Future<void> attachToField(
     JournalLayer journal,
     int traceId,
-    int nodeId,
-  ) async {
+    int nodeId, {
+    int? at,
+  }) async {
     final t = traces[traceId];
     if (t == null) return;
     if (t.fieldParents.contains(nodeId)) return;
     t.fieldParents = [...t.fieldParents, nodeId];
     _fieldTraceIndex.putIfAbsent(nodeId, () => {}).add(traceId);
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
     notifyListeners();
   }
 
   Future<void> detachFromField(
     JournalLayer journal,
     int traceId,
-    int nodeId,
-  ) async {
+    int nodeId, {
+    int? at,
+  }) async {
     final t = traces[traceId];
     if (t == null) return;
     t.fieldParents = t.fieldParents.where((x) => x != nodeId).toList();
     final ids = _fieldTraceIndex[nodeId];
     ids?.remove(traceId);
     if (ids != null && ids.isEmpty) _fieldTraceIndex.remove(nodeId);
-    await _updateBody(journal, traceId, t);
+    await _updateBody(journal, traceId, t, at: at);
     notifyListeners();
   }
 

@@ -439,7 +439,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       cancelLabel: i18n.t('common.cancel'),
     );
     if (!ok || !mounted) return;
-    final token = ProgressToken();
+    final token = ProgressToken()..setIndeterminate(true);
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -777,15 +777,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   }
 
   Future<void> _runImport(List<String> paths) async {
-    await runArchiveImport(
-      context,
-      ref,
-      paths,
-      onImported: () async {
-        await _refreshSize();
-        if (mounted) setState(() {});
-      },
-    );
+    // The data refresh counter is bumped by runArchiveImport itself, so
+    // build's ref.listen drives the sizes and conflict count.
+    await runArchiveImport(context, ref, paths);
   }
 
   Future<void> _resetCache() async {
@@ -953,6 +947,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
     ref.watch(i18nProvider);
+    // Root-level archive imports bump the counter; refresh sizes and
+    // conflict counts in response, even when this panel is off-screen.
+    ref.listen<int>(dataRefreshTickProvider, (_, __) => _refreshSize());
     final failures = ref.watch(journalLayerProvider).projectionFailures;
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.read(i18nProvider)!;

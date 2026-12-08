@@ -1,5 +1,6 @@
 // Compact routine row shared by routine lists and selection views.
 
+import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/routines/application/routine_commands.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/traces/application/providers.dart';
 import 'package:polyrutina/features/traces/domain/trace.dart';
+import 'package:polyrutina/features/traces/presentation/screens/media_viewer.dart';
 import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
@@ -37,6 +39,23 @@ class RoutinePlate extends ConsumerWidget {
     required this.onChanged,
     this.parity = 0,
   });
+
+  // Media kinds map to their icons; reused across plate chips.
+  static IconData _mediaIcon(String kind) {
+    switch (kind) {
+      case MediaKind.audio:
+        return Icons.mic_none;
+      case MediaKind.photo:
+        return Icons.photo_camera_outlined;
+      case MediaKind.video:
+        return Icons.videocam_outlined;
+      case MediaKind.geo:
+        return Icons.place_outlined;
+      case MediaKind.file:
+      default:
+        return Icons.attach_file;
+    }
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -84,31 +103,48 @@ class RoutinePlate extends ConsumerWidget {
     final radiusW = side * bort.kRadius;
     final framePad = side * bort.kFramePad * 0.6;
     final hasTicker = routine.hasTicker;
-    final traceKinds = <String>{};
-    final traceMediaKinds = <String>{};
+
+    // Collect non-empty traces and group media by kind for the plate chips.
+    final nonEmptyTraces = <Trace>[];
+    final mediaByKind = <String, List<({Trace trace, int index})>>{};
+    var hasNonEmptyChecklist = false;
     var hasIncompleteChecklist = false;
     for (final trace in traceLayer.attachedTo(routine.id)) {
-      traceKinds.add(trace.kind);
-      if (trace.kind == TraceKind.checklist &&
-          trace.items.any(
-            (item) => item.text.trim().isNotEmpty && !item.done,
-          )) {
-        hasIncompleteChecklist = true;
+      var nonEmpty = false;
+      if (trace.kind == TraceKind.text && trace.text.trim().isNotEmpty) {
+        nonEmpty = true;
+      } else if (trace.kind == TraceKind.checklist) {
+        final items = trace.items
+            .where((it) => it.text.trim().isNotEmpty)
+            .toList();
+        if (items.isNotEmpty) {
+          nonEmpty = true;
+          hasNonEmptyChecklist = true;
+          if (items.any((it) => !it.done)) hasIncompleteChecklist = true;
+        }
       }
-      for (final file in trace.files) {
-        traceMediaKinds.add(file.kind);
+      if (nonEmpty) nonEmptyTraces.add(trace);
+      for (var i = 0; i < trace.files.length; i++) {
+        mediaByKind.putIfAbsent(trace.files[i].kind, () => []).add((
+          trace: trace,
+          index: i,
+        ));
       }
     }
-    final traceIndicators = <IconData>[
-      if (traceKinds.contains(TraceKind.text)) Icons.edit_note,
-      if (traceKinds.contains(TraceKind.checklist)) Icons.check_box_outlined,
-      if (traceMediaKinds.contains(MediaKind.audio)) Icons.mic_none,
-      if (traceMediaKinds.contains(MediaKind.photo))
-        Icons.photo_camera_outlined,
-      if (traceMediaKinds.contains(MediaKind.video)) Icons.videocam_outlined,
-      if (traceMediaKinds.contains(MediaKind.geo)) Icons.place_outlined,
-      if (traceMediaKinds.contains(MediaKind.file)) Icons.attach_file,
-    ];
+
+    // Traces chip reflects the checklist state by both icon and color.
+    final IconData traceIcon;
+    final Color traceChipBg;
+    if (hasIncompleteChecklist) {
+      traceIcon = Icons.pending_outlined;
+      traceChipBg = accent;
+    } else if (hasNonEmptyChecklist) {
+      traceIcon = Icons.check_box_outlined;
+      traceChipBg = textMain;
+    } else {
+      traceIcon = Icons.edit_note;
+      traceChipBg = textMain;
+    }
 
     final frame = borderFor(
       parity: parity,
@@ -220,6 +256,37 @@ class RoutinePlate extends ConsumerWidget {
           )
         : null;
 
+    // Pointer chips: one for non-empty traces, one per media kind.
+    final chips = <Widget>[];
+    if (nonEmptyTraces.isNotEmpty) {
+      chips.add(
+        _chip(
+          icon: traceIcon,
+          iconColor: plateBg,
+          chipBg: traceChipBg,
+          count: '${nonEmptyTraces.length}',
+          dateSize: dateSize,
+          radiusW: radiusW,
+          onTap: onTap,
+        ),
+      );
+    }
+    for (final kind in MediaKind.all) {
+      final entries = mediaByKind[kind];
+      if (entries == null || entries.isEmpty) continue;
+      chips.add(
+        _chip(
+          icon: _mediaIcon(kind),
+          iconColor: plateBg,
+          chipBg: textMain,
+          count: '${entries.length}',
+          dateSize: dateSize,
+          radiusW: radiusW,
+          onTap: () => _openMedia(context, entries, i18n),
+        ),
+      );
+    }
+
     final body = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -302,48 +369,18 @@ class RoutinePlate extends ConsumerWidget {
                     ),
                 ],
               ),
-              if (traceIndicators.isNotEmpty) ...[
+              if (chips.isNotEmpty) ...[
                 SizedBox(width: side * 0.15),
-                Container(
+                Column(
                   key: ValueKey('routine-traces-${routine.id}'),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: dateSize * 0.25,
-                    vertical: dateSize * 0.15,
-                  ),
-                  decoration: BoxDecoration(
-                    color: textMain,
-                    borderRadius: BorderRadius.circular(radiusW * 0.35),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      for (var i = 0; i < traceIndicators.length; i++) ...[
-                        if (i != 0) SizedBox(width: dateSize * 0.15),
-                        if (traceIndicators[i] == Icons.check_box_outlined &&
-                            hasIncompleteChecklist)
-                          Container(
-                            padding: EdgeInsets.all(dateSize * 0.08),
-                            decoration: BoxDecoration(
-                              color: bort.bgsignal,
-                              borderRadius: BorderRadius.circular(
-                                radiusW * 0.2,
-                              ),
-                            ),
-                            child: Icon(
-                              traceIndicators[i],
-                              size: dateSize,
-                              color: bort.fgsignal,
-                            ),
-                          )
-                        else
-                          Icon(
-                            traceIndicators[i],
-                            size: dateSize,
-                            color: plateBg,
-                          ),
-                      ],
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < chips.length; i++) ...[
+                      if (i > 0) SizedBox(height: side * 0.08),
+                      chips[i],
                     ],
-                  ),
+                  ],
                 ),
               ],
             ],
@@ -364,6 +401,70 @@ class RoutinePlate extends ConsumerWidget {
         ),
         padding: EdgeInsets.all(framePad),
         child: body,
+      ),
+    );
+  }
+
+  // Small chip with an icon and a count; used by both trace and media
+  // pointers on the plate.
+  Widget _chip({
+    required IconData icon,
+    required Color iconColor,
+    required Color chipBg,
+    required String count,
+    required double dateSize,
+    required double radiusW,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: dateSize * 0.25,
+          vertical: dateSize * 0.15,
+        ),
+        decoration: BoxDecoration(
+          color: chipBg,
+          borderRadius: BorderRadius.circular(radiusW * 0.35),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: dateSize, color: iconColor),
+            SizedBox(width: dateSize * 0.15),
+            Text(
+              count,
+              style: TextStyle(color: iconColor, fontSize: dateSize * 0.9),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Media chip opens the viewer at the last file of its kind.
+  void _openMedia(
+    BuildContext context,
+    List<({Trace trace, int index})> entries,
+    I18n i18n,
+  ) {
+    if (entries.isEmpty) return;
+    final last = entries.last;
+    final trace = last.trace;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MediaViewer(
+          traceId: trace.id,
+          objectId: routine.id,
+          slot: trace.slot,
+          files: trace.files,
+          startIndex: last.index,
+          blockTitle: trace.slot,
+          routineTitle: routine.name.isEmpty
+              ? i18n.t('routine.no_name')
+              : routine.name,
+        ),
       ),
     );
   }
