@@ -1646,48 +1646,50 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             PositionedDirectional(
               start: 12,
               bottom: 12,
-              child: Pult(
-                spec: PultSpec(
-                  id: 'create_routine',
-                  icon: Icons.add,
-                  onTap: () => _create(context),
-                ),
-                fg: fg,
-                bg: bg,
-                signal: signal,
-                overrideSize: side,
-              ),
-            ),
-            PositionedDirectional(
-              start: 12 + side * 2,
-              bottom: 12,
-              child: Pult(
-                spec: PultSpec(
-                  id: 'expand_active_routines',
-                  icon: _activeExpanded ? Icons.unfold_less : Icons.unfold_more,
-                  onTap: () => _setActiveExpanded(!_activeExpanded),
-                ),
-                fg: fg,
-                bg: bg,
-                signal: signal,
-                overrideSize: side,
-              ),
-            ),
-            PositionedDirectional(
-              start: 12 + side * 4,
-              bottom: 12,
-              child: Pult(
-                spec: PultSpec(
-                  id: 'expand_all_done',
-                  icon: _allDoneExpanded
-                      ? Icons.unfold_less
-                      : Icons.unfold_more,
-                  onTap: () => _setAllDoneExpanded(!_allDoneExpanded),
-                ),
-                fg: fg,
-                bg: bg,
-                signal: signal,
-                overrideSize: side,
+              // Create and expand pults stay horizontal, side by side.
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Pult(
+                    spec: PultSpec(
+                      id: 'create_routine',
+                      icon: Icons.add,
+                      onTap: () => _create(context),
+                    ),
+                    fg: fg,
+                    bg: bg,
+                    signal: signal,
+                    overrideSize: side,
+                  ),
+                  SizedBox(width: side * 0.25),
+                  Pult(
+                    spec: PultSpec(
+                      id: 'expand_active_routines',
+                      icon: _activeExpanded
+                          ? Icons.unfold_less
+                          : Icons.unfold_more,
+                      onTap: () => _setActiveExpanded(!_activeExpanded),
+                    ),
+                    fg: fg,
+                    bg: bg,
+                    signal: signal,
+                    overrideSize: side,
+                  ),
+                  SizedBox(width: side * 0.25),
+                  Pult(
+                    spec: PultSpec(
+                      id: 'expand_all_done',
+                      icon: _allDoneExpanded
+                          ? Icons.unfold_less
+                          : Icons.unfold_more,
+                      onTap: () => _setAllDoneExpanded(!_allDoneExpanded),
+                    ),
+                    fg: fg,
+                    bg: bg,
+                    signal: signal,
+                    overrideSize: side,
+                  ),
+                ],
               ),
             ),
             if (runningRoutines.isNotEmpty || _onlyRunning)

@@ -136,7 +136,6 @@ class RoutineBlockView extends ConsumerWidget {
     final pultSide = side * bort.kPultSmall;
 
     Widget? cornerTop;
-
     if (showPulse) {
       Widget pulse = Pulse(
         spec: PultSpec(
@@ -275,6 +274,8 @@ class RoutineBlockView extends ConsumerWidget {
     final bool canCollapse = kind != 'summary';
     final bool showFlags = kind == 'note';
     final bool showSummaryPults = kind == 'summary';
+
+    // Trace actions share the side column with the other pults.
     final Widget? traceActions = traceActionsController == null
         ? null
         : TraceFieldActions(
@@ -291,9 +292,8 @@ class RoutineBlockView extends ConsumerWidget {
             signal: signal,
           );
 
-    Widget? topRight = kind == 'note' || kind == 'summary' || collapsed
-        ? cornerTop
-        : null;
+    // Collect all body-side pults in display order.
+    final bodyPults = <Widget>[];
 
     if (showFlags) {
       final hasFlags = routine.flags != 0;
@@ -382,89 +382,103 @@ class RoutineBlockView extends ConsumerWidget {
         signal: signal,
         overrideSize: pultSide,
       );
-      topRight = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (datePult != null) ...[datePult, SizedBox(width: side * 0.15)],
-          if (noticePult != null) ...[noticePult, SizedBox(width: side * 0.15)],
-          showAllPult,
-          SizedBox(width: side * 0.15),
-          flagsPult,
-          if (cornerTop != null) SizedBox(width: side * 0.15),
-          if (cornerTop != null) cornerTop,
-          if (traceActions != null) SizedBox(width: side * 0.15),
-          if (traceActions != null) traceActions,
-        ],
-      );
-    } else if (traceActions != null) {
-      final tickerWidget = collapsed ? topRight : cornerTop;
-      topRight = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (tickerWidget != null) tickerWidget,
-          if (tickerWidget != null) SizedBox(width: side * 0.15),
-          traceActions,
-        ],
-      );
+      if (datePult != null) bodyPults.add(datePult);
+      if (noticePult != null) bodyPults.add(noticePult);
+      bodyPults.add(showAllPult);
+      bodyPults.add(flagsPult);
     }
 
-    Widget? cornerBottom;
-    if (showSummaryPults) {
-      cornerBottom = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (onMove != null) ...[
-            Pult(
-              spec: PultSpec(
-                id: 'move_${routine.id}',
-                icon: Icons.drive_file_move,
-                onTap: onMove,
-              ),
-              fg: fg,
-              bg: bg,
-              signal: signal,
-              overrideSize: pultSide,
-            ),
-            SizedBox(width: side * 0.15),
-          ],
-          if (onExport != null) ...[
-            Pult(
-              spec: PultSpec(
-                id: 'export_${routine.id}',
-                icon: Icons.ios_share,
-                onTap: onExport,
-              ),
-              fg: fg,
-              bg: bg,
-              signal: signal,
-              overrideSize: pultSide,
-            ),
-            SizedBox(width: side * 0.15),
-          ],
-          if (onDelete != null)
-            Pult(
-              spec: PultSpec(
-                id: 'delete_${routine.id}',
-                icon: Icons.delete_outline,
-                confirm: true,
-                onTap: onDelete,
-              ),
-              fg: fg,
-              bg: bg,
-              signal: signal,
-              overrideSize: pultSide,
-            ),
-        ],
-      );
+    if (traceActions != null) {
+      bodyPults.add(traceActions);
     }
+
+    if (showSummaryPults) {
+      if (onMove != null) {
+        bodyPults.add(
+          Pult(
+            spec: PultSpec(
+              id: 'move_${routine.id}',
+              icon: Icons.drive_file_move,
+              onTap: onMove,
+            ),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            overrideSize: pultSide,
+          ),
+        );
+      }
+      if (onExport != null) {
+        bodyPults.add(
+          Pult(
+            spec: PultSpec(
+              id: 'export_${routine.id}',
+              icon: Icons.ios_share,
+              onTap: onExport,
+            ),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            overrideSize: pultSide,
+          ),
+        );
+      }
+      if (onDelete != null) {
+        bodyPults.add(
+          Pult(
+            spec: PultSpec(
+              id: 'delete_${routine.id}',
+              icon: Icons.delete_outline,
+              confirm: true,
+              onTap: onDelete,
+            ),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            overrideSize: pultSide,
+          ),
+        );
+      }
+    }
+
+    // Arrange pults vertically; if more than four, use a two-column
+    // mosaic so the column does not grow too tall.
+    Widget? bodyTrailing;
+    if (bodyPults.isNotEmpty) {
+      if (bodyPults.length > 4) {
+        bodyTrailing = SizedBox(
+          width: pultSide * 2 + side * 0.15,
+          child: Wrap(
+            spacing: side * 0.15,
+            runSpacing: side * 0.15,
+            alignment: WrapAlignment.end,
+            children: bodyPults,
+          ),
+        );
+      } else {
+        bodyTrailing = Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (var i = 0; i < bodyPults.length; i++) ...[
+              if (i > 0) SizedBox(height: side * 0.15),
+              bodyPults[i],
+            ],
+          ],
+        );
+      }
+    }
+
+    // Header carries only the primary pulse or completion control.
+    final headerPults = cornerTop;
 
     return Block(
       title: title,
       collapsed: collapsed,
       canCollapse: canCollapse,
       onToggleCollapsed: onToggleCollapsed,
-      cornerRightTop: topRight,
-      cornerRightBottom: cornerBottom,
+      cornerRightTop: headerPults,
+      bodyTrailing: bodyTrailing,
       bg: bg,
       dim: dim,
       fg: fg,
@@ -478,7 +492,7 @@ class RoutineBlockView extends ConsumerWidget {
       radiusW: radiusW,
       active: running || routine.flags != 0 || routine.isOverdue,
       parity: parity,
-      reserveBottom: showSummaryPults ? pultSide + side * 0.15 : 0,
+      reserveBottom: 0,
       child: body,
     );
   }

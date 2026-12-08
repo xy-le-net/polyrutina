@@ -346,37 +346,42 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
                               constraints: BoxConstraints(
                                 minHeight: inputMinHeight,
                               ),
-                              child: TextField(
-                                controller: _controllers[i],
-                                focusNode: _focusNodes[i],
-                                textDirection: TextDirection.ltr,
-                                onTapOutside: (_) => _focusNodes[i].unfocus(),
-                                style: bortInputTextStyle(
-                                  context,
-                                  color: bort.fg,
-                                  fontSize: inputSize,
-                                ),
-                                decoration: bortInputDecoration(
-                                  context,
-                                  borderColor: bort.fg,
-                                  focusedBorderColor: bort.bgsignal,
-                                  hintText: i18n.t('routine.block.note'),
-                                  fontSize: inputSize,
-                                  hintStyle: TextStyle(
-                                    color: bort.mid,
+                              // Center the field vertically so its text
+                              // baseline aligns with the checklist mark.
+                              child: Center(
+                                child: TextField(
+                                  controller: _controllers[i],
+                                  focusNode: _focusNodes[i],
+                                  textDirection: TextDirection.ltr,
+                                  onTapOutside: (_) => _focusNodes[i].unfocus(),
+                                  style: bortInputTextStyle(
+                                    context,
+                                    color: bort.fg,
                                     fontSize: inputSize,
                                   ),
-                                  contentPadding: EdgeInsets.all(side * 0.15),
+                                  decoration: bortInputDecoration(
+                                    context,
+                                    borderColor: bort.fg,
+                                    focusedBorderColor: bort.bgsignal,
+                                    hintText: i18n.t('routine.block.note'),
+                                    fontSize: inputSize,
+                                    hintStyle: TextStyle(
+                                      color: bort.mid,
+                                      fontSize: inputSize,
+                                    ),
+                                    contentPadding: EdgeInsets.all(side * 0.15),
+                                  ),
+                                  textAlignVertical: TextAlignVertical.center,
+                                  onChanged: (v) {
+                                    _items[i] = (text: v, done: _items[i].done);
+                                    if (i == _items.length - 1 &&
+                                        v.isNotEmpty) {
+                                      _ensureTrailingEmpty();
+                                    }
+                                    setState(() {});
+                                  },
+                                  onSubmitted: (_) => _submitAndAdvance(i),
                                 ),
-                                textAlignVertical: TextAlignVertical.center,
-                                onChanged: (v) {
-                                  _items[i] = (text: v, done: _items[i].done);
-                                  if (i == _items.length - 1 && v.isNotEmpty) {
-                                    _ensureTrailingEmpty();
-                                  }
-                                  setState(() {});
-                                },
-                                onSubmitted: (_) => _submitAndAdvance(i),
                               ),
                             ),
                           ),

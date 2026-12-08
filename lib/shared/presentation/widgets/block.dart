@@ -8,6 +8,9 @@ class Block extends StatelessWidget {
   final String title;
   final Widget? titleWidget;
   final Widget? child;
+  // Optional side column rendered to the right of the body; pults and
+  // similar controls move here to keep the body wide.
+  final Widget? bodyTrailing;
   final bool collapsed;
   final bool canCollapse;
   final VoidCallback? onToggleCollapsed;
@@ -47,6 +50,7 @@ class Block extends StatelessWidget {
     required this.title,
     this.titleWidget,
     this.child,
+    this.bodyTrailing,
     this.collapsed = false,
     this.canCollapse = true,
     this.onToggleCollapsed,
@@ -71,13 +75,10 @@ class Block extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isCollapsed = canCollapse && collapsed;
-    // Collapse mark: signal-colored, slightly overhanging the
-    // outline.
+    // Collapse mark: signal-colored, slightly overhanging the outline.
     final markSize = (expandMarkSize ?? titleSize) * 1.2;
 
     // Frame rule: one call to borderFor decides color and stroke.
-    // The active state wins over parity; parity distinguishes even
-    // and odd positions only among non-active items.
     final frame = borderFor(
       parity: parity,
       active: active,
@@ -86,6 +87,11 @@ class Block extends StatelessWidget {
       mid: dim,
       fgsignal: signal,
     );
+
+    // Gap between a pult and the block edge, matching inter-pult gaps.
+    final edgePad = pad * 0.8;
+    // Gap between title and right-corner pults in the header.
+    final headerGap = gap * 1.5;
 
     return Container(
       margin: EdgeInsets.only(bottom: gap),
@@ -113,13 +119,6 @@ class Block extends StatelessWidget {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // The title is capped at a single line and
-                          // ellipsized: pults on the right can squeeze
-                          // the available width, and a two-line wrap
-                          // would break the uniform height of the block
-                          // header. If a custom widget is provided, it
-                          // takes the place of the text and manages its
-                          // own overflow.
                           Expanded(
                             child:
                                 titleWidget ??
@@ -134,7 +133,7 @@ class Block extends StatelessWidget {
                                 ),
                           ),
                           if (cornerRightTop != null) ...[
-                            const SizedBox(width: 8),
+                            SizedBox(width: headerGap),
                             cornerRightTop!,
                           ],
                         ],
@@ -142,9 +141,22 @@ class Block extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (!isCollapsed && child != null) ...[
+                if (!isCollapsed &&
+                    (child != null || bodyTrailing != null)) ...[
                   SizedBox(height: pad * 0.5),
-                  child!,
+                  if (bodyTrailing == null)
+                    child!
+                  else if (child == null)
+                    bodyTrailing!
+                  else
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: child!),
+                        SizedBox(width: gap * 1.5),
+                        bodyTrailing!,
+                      ],
+                    ),
                 ],
               ],
             ),
@@ -172,11 +184,11 @@ class Block extends StatelessWidget {
                 ),
               ),
             ),
-          // Pulse — bottom right corner.
+          // Pulse — bottom right corner, aligned with pult-edge gaps.
           if (cornerRightBottom != null)
             PositionedDirectional(
-              end: pad,
-              bottom: pad,
+              end: edgePad,
+              bottom: edgePad,
               child: cornerRightBottom!,
             ),
         ],
