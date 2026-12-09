@@ -505,6 +505,10 @@ Map<String, Object?> _buildGenParams({
       'entries_before': compact.entriesBefore,
       'entries_after': compact.entriesAfter,
     },
+    if (state.actionFailures.isNotEmpty)
+      'action_failures': {
+        for (final e in state.actionFailures.entries) e.key.name: e.value,
+      },
   },
 };
 
@@ -530,6 +534,10 @@ Map<String, Object?> _buildGolden({
   'export_entries': exportReport.entryCount,
   'export_media': exportReport.mediaCount,
   'export_warnings': exportReport.warnings,
+  if (state.actionFailures.isNotEmpty)
+    'action_failures': {
+      for (final e in state.actionFailures.entries) e.key.name: e.value,
+    },
 };
 
 String _buildReport({
@@ -561,6 +569,12 @@ String _buildReport({
   }
   buf.writeln('- dead letters: ${injectionReport.deadLettersRecorded}');
   buf.writeln('- import conflicts: ${injectionReport.conflictsRecorded}');
+  if (state.actionFailures.isNotEmpty) {
+    buf.writeln('- action failures:');
+    for (final e in state.actionFailures.entries) {
+      buf.writeln('  - ${e.key.name}: ${e.value}');
+    }
+  }
   if (compact != null) {
     buf.writeln(
       '- compaction: ${compact.entriesBefore} -> '
@@ -664,5 +678,3 @@ class _StubIdentity implements InstallationIdentityStore {
   @override
   Future<String> replaceOriginKey() async => key;
 }
-
-// random change.

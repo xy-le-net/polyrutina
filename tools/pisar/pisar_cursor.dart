@@ -32,9 +32,11 @@ class CursorMoment {
   /// Unix seconds of the moment.
   final int at;
 
-  /// Phase at the moment. Always [CursorPhase.shift] for returned values;
-  /// [off] moments are skipped inside [PisarCursor.next] and only appear
-  /// as the phase of the trailing edge.
+  /// Phase at the moment. Returned moments are always produced while the
+  /// machine is in [shift], except for a boundary moment that carries
+  /// [shiftEnding] (where the machine has already transitioned to [off]
+  /// internally, but the moment itself still reports [shift] so the
+  /// caller can process the end of activity).
   final CursorPhase phase;
 
   /// True on the first moment of a new shift. The caller resumes active

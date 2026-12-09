@@ -128,6 +128,10 @@ class PisarPlanState {
 
   /// True once at least one monthly series row has been applied.
   bool seriesApplied = false;
+
+  /// Tracks how many times each action failed during the run. Used by the
+  /// generator to surface silent layer errors in golden.json and report.md.
+  final Map<PisarActionKind, int> actionFailures = {};
 }
 
 /// One row of the action table: a kind, its weight, and the predicate that

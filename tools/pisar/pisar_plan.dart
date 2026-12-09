@@ -100,7 +100,13 @@ class PisarPlan {
       }
       final kind = PisarActionTable.pick(rng, state);
       if (kind == null) continue;
-      await _execute(kind, m.at);
+      try {
+        await _execute(kind, m.at);
+      } catch (_) {
+        // Record the failure rather than swallowing it silently. The
+        // action table keeps the counters visible in golden.json.
+        state.actionFailures[kind] = (state.actionFailures[kind] ?? 0) + 1;
+      }
     }
   }
 
@@ -244,11 +250,7 @@ class PisarPlan {
     final childId = _pickFrom(nodes)!;
     final parentId = _pickFrom(nodes)!;
     if (childId == parentId) return;
-    try {
-      await fieldLayer.attachNode(journal, childId, parentId, at: at);
-    } catch (_) {
-      // Cycle or duplicate edge: ignored; the plan is unchanged.
-    }
+    await fieldLayer.attachNode(journal, childId, parentId, at: at);
   }
 
   /// Detaches a branch from one of its parents, provided it has more than
@@ -259,10 +261,8 @@ class PisarPlan {
     if (childId == null) return;
     final parentId = state.fieldParent[childId];
     if (parentId == null) return;
-    try {
-      await fieldLayer.detachNode(journal, childId, parentId, at: at);
-      state.fieldParent.remove(childId);
-    } catch (_) {}
+    await fieldLayer.detachNode(journal, childId, parentId, at: at);
+    state.fieldParent.remove(childId);
   }
 
   /// Deletes a leaf field, provided more than one leaf remains. Children
@@ -272,13 +272,11 @@ class PisarPlan {
     if (state.leafFields.length <= 1) return;
     final id = _pickFrom(state.leafFields.toList());
     if (id == null) return;
-    try {
-      await fieldLayer.deleteNode(journal, id, at: at);
-      state.leafFields.remove(id);
-      state.fieldDepth.remove(id);
-      state.fieldParent.remove(id);
-      _branchTypes.remove(id);
-    } catch (_) {}
+    await fieldLayer.deleteNode(journal, id, at: at);
+    state.leafFields.remove(id);
+    state.fieldDepth.remove(id);
+    state.fieldParent.remove(id);
+    _branchTypes.remove(id);
   }
 
   // -- Routine actions. --------------------------------------------------
@@ -353,21 +351,19 @@ class PisarPlan {
     final candidates = state.routines.values.toList();
     final src = _pickFrom(candidates);
     if (src == null) return;
-    try {
-      final copy = await routineLayer.duplicateRoutine(
-        journal,
-        src.id,
-        at: at,
-        createdAt: at,
-      );
-      if (copy == null) return;
-      state.routines[copy.id] = PlanRoutine(
-        id: copy.id,
-        archetype: src.archetype,
-        completed: false,
-        fieldParents: List<int>.from(src.fieldParents),
-      );
-    } catch (_) {}
+    final copy = await routineLayer.duplicateRoutine(
+      journal,
+      src.id,
+      at: at,
+      createdAt: at,
+    );
+    if (copy == null) return;
+    state.routines[copy.id] = PlanRoutine(
+      id: copy.id,
+      archetype: src.archetype,
+      completed: false,
+      fieldParents: List<int>.from(src.fieldParents),
+    );
   }
 
   /// Deletes an unfinished routine; drops it from the plan state.
@@ -377,12 +373,10 @@ class PisarPlan {
         .toList();
     final r = _pickFrom(candidates);
     if (r == null) return;
-    try {
-      await routineLayer.deleteRoutine(journal, r.id, at: at);
-      state.routines.remove(r.id);
-      _routinePlots.remove(r.id);
-      state.traces.removeWhere((_, t) => t.parentRoutineId == r.id);
-    } catch (_) {}
+    await routineLayer.deleteRoutine(journal, r.id, at: at);
+    state.routines.remove(r.id);
+    _routinePlots.remove(r.id);
+    state.traces.removeWhere((_, t) => t.parentRoutineId == r.id);
   }
 
   /// Attaches a routine to an additional leaf.
@@ -393,10 +387,8 @@ class PisarPlan {
     final r = _pickFrom(routines)!;
     final leafId = _pickFrom(leaves)!;
     if (r.fieldParents.contains(leafId)) return;
-    try {
-      await routineLayer.attachToField(journal, r.id, leafId, at: at);
-      r.fieldParents.add(leafId);
-    } catch (_) {}
+    await routineLayer.attachToField(journal, r.id, leafId, at: at);
+    r.fieldParents.add(leafId);
   }
 
   /// Detaches a routine from one of its fields, if it has more than one.
@@ -408,10 +400,8 @@ class PisarPlan {
     if (r == null) return;
     final leafId = _pickFrom(r.fieldParents);
     if (leafId == null) return;
-    try {
-      await routineLayer.detachFromField(journal, r.id, leafId, at: at);
-      r.fieldParents.remove(leafId);
-    } catch (_) {}
+    await routineLayer.detachFromField(journal, r.id, leafId, at: at);
+    r.fieldParents.remove(leafId);
   }
 
   // -- Trace actions. ----------------------------------------------------
@@ -475,21 +465,16 @@ class PisarPlan {
         final filePath = p.join(mediaDir.path, fileName);
         File(filePath).writeAsBytesSync(_stubBytes(config.mediaBytes));
         final file = TraceFile(kind: mediaKind, path: filePath, name: fileName);
-        await traceLayer.attachFile(
+        final id = await traceLayer.attachFile(
           journal,
           objectId: r.id,
           slot: slot,
           file: file,
           at: at,
         );
-        final attached = traceLayer.findFirstByKindSlot(
-          r.id,
-          TraceKind.text,
-          slot,
-        );
-        if (attached != null && !state.traces.containsKey(attached.id)) {
-          state.traces[attached.id] = PlanTrace(
-            id: attached.id,
+        if (!state.traces.containsKey(id)) {
+          state.traces[id] = PlanTrace(
+            id: id,
             kind: 'text',
             slot: slot,
             parentRoutineId: r.id,
@@ -507,21 +492,16 @@ class PisarPlan {
           lon: lon,
           acc: acc,
         );
-        await traceLayer.attachFile(
+        final id = await traceLayer.attachFile(
           journal,
           objectId: r.id,
           slot: slot,
           file: file,
           at: at,
         );
-        final attached = traceLayer.findFirstByKindSlot(
-          r.id,
-          TraceKind.text,
-          slot,
-        );
-        if (attached != null && !state.traces.containsKey(attached.id)) {
-          state.traces[attached.id] = PlanTrace(
-            id: attached.id,
+        if (!state.traces.containsKey(id)) {
+          state.traces[id] = PlanTrace(
+            id: id,
             kind: 'text',
             slot: slot,
             parentRoutineId: r.id,
@@ -540,10 +520,8 @@ class PisarPlan {
     final slot = t.slot;
     final length = _pickNoteLength();
     final text = '${t.id}:${PisarVocab.pickNote(rng, slot, length)}';
-    try {
-      await traceLayer.updateText(journal, t.id, text, at: at);
-      t.hasText = true;
-    } catch (_) {}
+    await traceLayer.updateText(journal, t.id, text, at: at);
+    t.hasText = true;
   }
 
   /// Replaces items of a random checklist trace with a fresh set.
@@ -558,19 +536,15 @@ class PisarPlan {
       for (var i = 0; i < texts.length; i++)
         TraceItem(text: texts[i], done: rng.nextDouble() < 0.95),
     ];
-    try {
-      await traceLayer.updateItems(journal, t.id, items, at: at);
-    } catch (_) {}
+    await traceLayer.updateItems(journal, t.id, items, at: at);
   }
 
   /// Marks a trace deleted.
   Future<void> _deleteTrace(int at) async {
     final t = _pickFrom(state.traces.values.toList());
     if (t == null) return;
-    try {
-      await traceLayer.remove(journal, t.id, at: at);
-      state.traces.remove(t.id);
-    } catch (_) {}
+    await traceLayer.remove(journal, t.id, at: at);
+    state.traces.remove(t.id);
   }
 
   /// Attaches a trace to an additional leaf.
@@ -580,9 +554,7 @@ class PisarPlan {
     if (traces.isEmpty || leaves.isEmpty) return;
     final t = _pickFrom(traces)!;
     final leafId = _pickFrom(leaves)!;
-    try {
-      await traceLayer.attachToField(journal, t.id, leafId, at: at);
-    } catch (_) {}
+    await traceLayer.attachToField(journal, t.id, leafId, at: at);
   }
 
   // -- Temporal actions. -------------------------------------------------
@@ -596,10 +568,8 @@ class PisarPlan {
     final r = _pickFrom(candidates);
     if (r == null) return;
     final kind = _pickBlockKind();
-    try {
-      await routineLayer.startBlock(journal, r.id, kind, at: at);
-      r.runningBlockKind = kind;
-    } catch (_) {}
+    await routineLayer.startBlock(journal, r.id, kind, at: at);
+    r.runningBlockKind = kind;
   }
 
   /// Pauses the running block of a random routine.
@@ -610,10 +580,8 @@ class PisarPlan {
     final r = _pickFrom(candidates);
     if (r == null) return;
     final kind = r.runningBlockKind!;
-    try {
-      await routineLayer.pauseBlock(journal, r.id, kind, at: at);
-      r.runningBlockKind = null;
-    } catch (_) {}
+    await routineLayer.pauseBlock(journal, r.id, kind, at: at);
+    r.runningBlockKind = null;
   }
 
   /// Completes a random unfinished routine.
@@ -623,11 +591,9 @@ class PisarPlan {
         .toList();
     final r = _pickFrom(candidates);
     if (r == null) return;
-    try {
-      await routineLayer.setCompleted(journal, r.id, true, at: at);
-      r.completed = true;
-      r.runningBlockKind = null;
-    } catch (_) {}
+    await routineLayer.setCompleted(journal, r.id, true, at: at);
+    r.completed = true;
+    r.runningBlockKind = null;
   }
 
   /// Reopens a random completed routine.
@@ -635,10 +601,8 @@ class PisarPlan {
     final candidates = state.routines.values.where((r) => r.completed).toList();
     final r = _pickFrom(candidates);
     if (r == null) return;
-    try {
-      await routineLayer.setCompleted(journal, r.id, false, at: at);
-      r.completed = false;
-    } catch (_) {}
+    await routineLayer.setCompleted(journal, r.id, false, at: at);
+    r.completed = false;
   }
 
   /// Schedules a routine into the future. Keeps the routine's
@@ -655,10 +619,8 @@ class PisarPlan {
     final r = _pickFrom(candidates);
     if (r == null) return;
     final schedAt = at + 86400 * (1 + rng.nextInt(7));
-    try {
-      await routineLayer.setSchedule(journal, r.id, schedAt, journalAt: at);
-      r.scheduledAt = schedAt;
-    } catch (_) {}
+    await routineLayer.setSchedule(journal, r.id, schedAt, journalAt: at);
+    r.scheduledAt = schedAt;
   }
 
   /// Schedules a routine into the recent past, producing an overdue state.
@@ -669,10 +631,8 @@ class PisarPlan {
     final r = _pickFrom(candidates);
     if (r == null) return;
     final schedAt = at - 3600 - rng.nextInt(86400);
-    try {
-      await routineLayer.setSchedule(journal, r.id, schedAt, journalAt: at);
-      r.scheduledAt = schedAt;
-    } catch (_) {}
+    await routineLayer.setSchedule(journal, r.id, schedAt, journalAt: at);
+    r.scheduledAt = schedAt;
   }
 
   /// Sets a notice on a routine that already has a schedule.
@@ -683,21 +643,18 @@ class PisarPlan {
     final r = _pickFrom(candidates);
     if (r == null) return;
     final seconds = 600 * (1 + rng.nextInt(6));
-    try {
-      await routineLayer.setNotice(journal, r.id, seconds, at: at);
-      r.noticeSet = true;
-    } catch (_) {}
+    await routineLayer.setNotice(journal, r.id, seconds, at: at);
+    r.noticeSet = true;
   }
 
   /// Clears a notice from a routine that has one.
   Future<void> _clearNotice(int at) async {
-    final candidates = state.routines.values.where((r) => r.noticeSet).toList();
+    final candidates =
+        state.routines.values.where((r) => r.noticeSet).toList();
     final r = _pickFrom(candidates);
     if (r == null) return;
-    try {
-      await routineLayer.clearNotice(journal, r.id, at: at);
-      r.noticeSet = false;
-    } catch (_) {}
+    await routineLayer.clearNotice(journal, r.id, at: at);
+    r.noticeSet = false;
   }
 
   // -- Edit actions. -----------------------------------------------------
@@ -709,16 +666,14 @@ class PisarPlan {
     if (r == null) return;
     final kind = _pickBlockKind();
     final seconds = rng.nextInt(3600);
-    try {
-      await routineLayer.setBlockTime(
-        journal,
-        r.id,
-        kind,
-        seconds,
-        timeEdited: true,
-        at: at,
-      );
-    } catch (_) {}
+    await routineLayer.setBlockTime(
+      journal,
+      r.id,
+      kind,
+      seconds,
+      timeEdited: true,
+      at: at,
+    );
   }
 
   /// Overwrites a routine's scheduled time, keeping the notice in place.
@@ -729,10 +684,8 @@ class PisarPlan {
     final r = _pickFrom(candidates);
     if (r == null) return;
     final schedAt = at + 86400 * (1 + rng.nextInt(7));
-    try {
-      await routineLayer.setSchedule(journal, r.id, schedAt, journalAt: at);
-      r.scheduledAt = schedAt;
-    } catch (_) {}
+    await routineLayer.setSchedule(journal, r.id, schedAt, journalAt: at);
+    r.scheduledAt = schedAt;
   }
 
   /// Overwrites a notice's lead time.
@@ -743,9 +696,7 @@ class PisarPlan {
     final r = _pickFrom(candidates);
     if (r == null) return;
     final seconds = 600 * (1 + rng.nextInt(6));
-    try {
-      await routineLayer.setNotice(journal, r.id, seconds, at: at);
-    } catch (_) {}
+    await routineLayer.setNotice(journal, r.id, seconds, at: at);
   }
 
   /// Appends to a random text trace's body.
@@ -759,9 +710,7 @@ class PisarPlan {
     if (addition.isEmpty) return;
     final current = traceLayer.find(t.id)?.text ?? '';
     final updated = current.isEmpty ? addition : '$current $addition';
-    try {
-      await traceLayer.updateText(journal, t.id, updated, at: at);
-    } catch (_) {}
+    await traceLayer.updateText(journal, t.id, updated, at: at);
   }
 
   /// Replaces the items of a checklist trace with a fresh set.
@@ -776,9 +725,7 @@ class PisarPlan {
       for (var i = 0; i < texts.length; i++)
         TraceItem(text: texts[i], done: rng.nextDouble() < 0.95),
     ];
-    try {
-      await traceLayer.updateItems(journal, t.id, items, at: at);
-    } catch (_) {}
+    await traceLayer.updateItems(journal, t.id, items, at: at);
   }
 
   // -- Operational actions. ----------------------------------------------
@@ -795,33 +742,25 @@ class PisarPlan {
       days[d] = rng.nextInt(86400);
     }
     if (days.isEmpty) return;
-    try {
-      // Write the journal row directly and await it. OperationalLayer's
-      // applySeriesMonth fires _logSeriesMonth without awaiting, which
-      // leaves a pending future that can run after the fixture has been
-      // disposed; doing the write here keeps the plan synchronous.
-      final out = <String, int>{};
-      for (final e in days.entries) {
-        out[e.key.toString()] = e.value;
-      }
-      await journal.log(
-        type: JournalType.actor,
-        body: jsonEncode({
-          'action': 'period_month',
-          'kind': 'bort',
-          'field_id': 0,
-          'year': dt.year,
-          'month': dt.month,
-          'days': out,
-        }),
-        time: at,
-      );
-      // The series projection schedules its own save but does not await
-      // it; flush here so nothing survives past the plan.
-      final s = settings.series['bort'];
-      if (s != null) await s.saveNow();
-      state.seriesApplied = true;
-    } catch (_) {}
+    final out = <String, int>{};
+    for (final e in days.entries) {
+      out[e.key.toString()] = e.value;
+    }
+    await journal.log(
+      type: JournalType.actor,
+      body: jsonEncode({
+        'action': 'period_month',
+        'kind': 'bort',
+        'field_id': 0,
+        'year': dt.year,
+        'month': dt.month,
+        'days': out,
+      }),
+      time: at,
+    );
+    final s = settings.series['bort'];
+    if (s != null) await s.saveNow();
+    state.seriesApplied = true;
   }
 
   // -- Shift boundaries. -------------------------------------------------
@@ -908,12 +847,12 @@ class PisarPlan {
     for (final e in _remainingTraces.entries) {
       if (e.value <= 0) continue;
       if (roll < e.value) {
-        _remainingTraces[e.key] = e.value - 1;
+        _remainingTraces[e.key] = max(0, e.value - 1);
         return e.key;
       }
       roll -= e.value;
     }
-    _remainingTraces['text'] = (_remainingTraces['text'] ?? 1) - 1;
+    _remainingTraces['text'] = max(0, (_remainingTraces['text'] ?? 1) - 1);
     return 'text';
   }
 
@@ -954,5 +893,6 @@ class PisarPlan {
   /// Produces [n] deterministic bytes for a media stub. Content does not
   /// matter; the importer only checks that a file is present with the
   /// right extension.
-  List<int> _stubBytes(int n) => List<int>.generate(n, (_) => rng.nextInt(256));
+  List<int> _stubBytes(int n) =>
+      List<int>.generate(n, (_) => rng.nextInt(256));
 }

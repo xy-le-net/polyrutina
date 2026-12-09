@@ -647,8 +647,11 @@ class PisarVocab {
         'Снял показания фона',
         'Записал координаты',
       ],
-      'idle': ['Ждал weather, чтобы вернуться', 'Привал, записал наблюдения'],
-      'closeout': [
+      'idle': [
+        'Ждал погоды, чтобы вернуться',
+        'Привал, записал наблюдения',
+      ],
+        'closeout': [
         'Вернулся к кордону, доложил',
         'Записал отчёт о тропе',
         'Сдал маячок на склад',
@@ -934,16 +937,6 @@ class PisarVocab {
   /// lists.
   static String pickPlot(Random rng) =>
       plotNames[rng.nextInt(plotNames.length)];
-
-  /// Picks a free trace text at the given length tier.
-  static String pickTraceText(Random rng, NoteLength length) {
-    final list = switch (length) {
-      NoteLength.short => traceTextsShort,
-      NoteLength.medium => traceTextsMedium,
-      NoteLength.long => traceTextsLong,
-    };
-    return list[rng.nextInt(list.length)];
-  }
 
   /// Picks [n] distinct checklist items, capped by the list length.
   static List<String> pickChecklist(Random rng, int n) {
