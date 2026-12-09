@@ -134,6 +134,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int selectedFlags = 0;
   int lastExportId = 0;
   int lastRereadId = 0;
+  /// Unix seconds of the first day of the last month the calendar was
+  /// showing. Null means "no record"; the tab falls back to the current
+  /// month in that case.
+  int? lastOpenedCalendarMonth;
   Map<int, Set<String>> collapsedBlocks = {};
   Set<int> routineTreeExpanded = {};
   Set<int> routineTreeDoneExpanded = {};
@@ -498,6 +502,8 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
     lastExportId = (data['last_export_id'] as num?)?.toInt() ?? lastExportId;
     lastRereadId = (data['last_reread_id'] as num?)?.toInt() ?? lastRereadId;
+    lastOpenedCalendarMonth =
+        (data['last_opened_calendar_month'] as num?)?.toInt();
 
     kPult = (data['k_pult'] as num?)?.toDouble() ?? kPult;
     kPultSmall = (data['k_pult_small'] as num?)?.toDouble() ?? kPultSmall;
@@ -696,6 +702,13 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     lastExportId = id;
     _scheduleSave();
     notifyListeners();
+  }
+
+  /// Remembers which month the calendar was showing so the next visit
+  /// opens on the same month rather than on today.
+  void setLastOpenedCalendarMonth(int unixSec) {
+    lastOpenedCalendarMonth = unixSec;
+    _scheduleSave();
   }
 
   @override
@@ -1081,6 +1094,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'default_slots': defaultSlots.toList(),
       'last_export_id': lastExportId,
       'last_reread_id': lastRereadId,
+      'last_opened_calendar_month': lastOpenedCalendarMonth,
       'k_pult': kPult,
       'k_pult_small': kPultSmall,
       'k_block_gap': kBlockGap,

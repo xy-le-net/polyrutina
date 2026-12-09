@@ -38,8 +38,16 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   @override
   void initState() {
     super.initState();
-    final n = DateTime.now();
-    _baseMonth = DateTime(n.year, n.month, 1);
+    // Open on the last visited month if the operational layer recorded
+    // one; otherwise fall back to the current month.
+    final saved = ref.read(operationalLayerProvider).lastOpenedCalendarMonth;
+    if (saved != null) {
+      final d = DateTime.fromMillisecondsSinceEpoch(saved * 1000);
+      _baseMonth = DateTime(d.year, d.month, 1);
+    } else {
+      final n = DateTime.now();
+      _baseMonth = DateTime(n.year, n.month, 1);
+    }
     _controller = PageController(initialPage: _centerPage)
       ..addListener(_onScroll);
   }
@@ -64,6 +72,10 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     final rounded = p.round();
     if (rounded != _currentPage) {
       setState(() => _currentPage = rounded);
+      final m = _monthOf(rounded);
+      ref.read(operationalLayerProvider).setLastOpenedCalendarMonth(
+        m.millisecondsSinceEpoch ~/ 1000,
+      );
     }
   }
 
