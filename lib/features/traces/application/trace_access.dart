@@ -31,7 +31,7 @@ abstract interface class TraceAccess {
     int? at,
   });
 
-  Future<void> attachFile(
+  Future<int> attachFile(
     JournalLayer journal, {
     required int objectId,
     required String slot,

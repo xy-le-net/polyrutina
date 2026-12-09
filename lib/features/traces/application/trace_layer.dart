@@ -382,7 +382,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   }
 
   @override
-  Future<void> attachFile(
+  Future<int> attachFile(
     JournalLayer journal, {
     required int objectId,
     required String slot,
@@ -400,12 +400,13 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       );
       t = traces[id];
     }
-    if (t == null) return;
+    if (t == null) throw StateError('Failed to create text container');
     t.files = [...t.files, file];
     await _updateBody(journal, t.id, t, at: at);
     notifyListeners();
+    return t.id;
   }
-
+  
   Future<void> copyForParent(
     JournalLayer journal, {
     required int sourceId,
