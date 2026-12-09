@@ -60,7 +60,8 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 **persistence and data flow.**
 
 - for journal-backed data the normal flow is: a user action calls an application-layer operation; the operation appends a typed JSON entry; `JournalLayer` pumps new entries to registered projections; the owning feature layer applies its registered types, updates its in-memory model, and notifies listeners; the UI rebuilds.
-- `JournalLayer.log()` accepts an optional `time` parameter; when provided, it overrides the wall-clock timestamp in the journal row. Production code omits it; test harnesses (like argen) pass their own historical cursor.
+- `JournalLayer.log()` accepts an optional `time` parameter; when provided, it overrides the wall-clock timestamp in the journal row. Production code omits it; test harnesses (like pisar) pass their own historical cursor.
+- the mutating operations of `FieldLayer`, `RoutineLayer`, `TraceLayer`, and `OperationalLayer`, and `ImportService`, accept an optional `at` parameter threaded to `journal.log(time: at)`; production code omits it, and test harnesses pass historical timestamps through it.
 - `RoutineLayer.duplicateRoutine()` accepts an optional `createdAt`; it defaults to the wall clock.
 - `JournalLayer` tracks a cursor per registered projection; transactions defer the journal pump until the outer transaction completes.
 - snapshots (`routine_layer.json`, `field_layer.json`, `trace_layer.json`, `journal_layer.json`, `operational_layer.json`) record the journal position they represent; missing, invalid, or replay-requiring snapshots are rebuilt from journal entries.
@@ -83,7 +84,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
-- `tools/argen.dart` and `tools/argen_smoker.dart` form the `argen` test-data generator and its smoke harness. They use a single historical cursor, event-driven field operations, and data from `tools/argen_vox.json`. Environment variables include `ARGEN_SEED`, `ARGEN_K`, `ARGEN_DENSITY`, `ARGEN_TRACE_MULTIPLIER`, and `ARGEN_COMPACTIONS`.
+- `tools/pisar/` hosts the `pisar` test-data generator, which replaced the removed argen: configuration, state, vocabulary, cursor, action table, executor, injections, export, the pipeline (`pisar.dart`), and the smoke harness (`pisar_smoker.dart`; clean, raw, and dirty passes). The `k` scale factor grows the horizon and the density log-linearly; `journalEntries` caps the row count. Generator and smoke harness share `tools/pisar/pisar_state.json`, which stores `origin_key` and `seq`. The Roadside Picnic vocabulary is embedded in `pisar_vocab.dart`. Environment variables include `PISAR_SEED`, `PISAR_K`, `PISAR_ENTRIES`, `PISAR_COMPACTIONS`, `PISAR_OUT`, `PISAR_KEEP_RAW`, `PISAR_RESET_STATE`, and `PISAR_ARGS`.
 
 **checks before finishing.**
 
@@ -92,7 +93,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
 - for journal, identity, DLO, or compaction changes, the focused tests named in `ROADMAP.md` are run.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
-- `flutter test tools/argen_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
+- `flutter test tools/pisar/pisar_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
 
 **constraints.**
 
@@ -105,6 +106,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 - functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
 - `README.md` is bilingual (the English half links to the Russian half from under the heading); every other English file carries a link to its Russian version under the heading and is duplicated into the matching `*_ru.md` file.
+- `INBOX_ru.md` is the working surface for change notes: newest on top, with a date and a mark whether the item has been distributed to the corresponding `.md` files. Entries pending distribution carry a «ждёт» (waiting) mark and are to be distributed on the next pass, after which the applied entries are removed from the inbox. Detailed rationale lives in `CHANGELOG.md`; the inbox is a working surface, not a replacement. The English counterpart `INBOX.md` is to mirror it.
 - the Russian text is primary and follows the genprox protocol (`genprox-text-protocol.md`); the English text strives to keep stylistic similarity.
 
 **agent working protocols.**

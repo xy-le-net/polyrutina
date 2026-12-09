@@ -136,7 +136,7 @@ formally approved on the date shown.
   event's timestamp in the journal. Production UI code omits this parameter
   and defaults to the wall clock. Similarly, `RoutineLayer.duplicateRoutine()`
   accepts an optional `createdAt` to set the new routine's creation time.
-- **Rationale:** Test harnesses (like `argen`) need to simulate a linear,
+- **Rationale:** Test harnesses (like `pisar`) need to simulate a linear,
   historical flow of events over a long horizon. Injecting the historical
   time at the application layer allows accurate testing of compaction, replay,
   and DLO scenarios without altering the production behavior.

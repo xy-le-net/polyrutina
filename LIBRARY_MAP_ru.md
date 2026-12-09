@@ -56,6 +56,8 @@ Application composition and root shell.
 - `_OverdueSchedulerImpl` — implements `OverdueScheduler` over
   `NotificationService`; serializes notification updates through a future tail
   so stale alarms cannot interleave.
+- Boot ends by selecting the root tab: Rubka on the first launch
+  (`OperationalLayer.wasFirstLaunch`), the calendar on later launches.
 
 ## `core/`
 
@@ -74,7 +76,7 @@ payload for the app to consume), `consumePendingAction()` (notification action
 buttons, e.g. `stop_shift`/`stop_routine`), `cancelShift`/`cancelRoutine`.
 Windows uses timers and signature dedup because toasts are not persistent.
 
-**[`lib/core/application/providers.dart`](lib/core/application/providers.dart)** — App-wide providers for the database, journal repository/layer, and ticker.
+**[`lib/core/application/providers.dart`](lib/core/application/providers.dart)** — App-wide providers for the database, journal repository/layer, and ticker; also `dataRefreshTickProvider` with `bumpDataRefresh`, signaling journal-backed data changes outside the layer-listener path.
 
 last modified: 2026-12-03 20:42.
 
@@ -358,9 +360,12 @@ last modified: 2026-12-03 09:32.
 
 `IncomingArchiveHandler` — app-root widget that drains
 `incomingArchivePathsProvider` (files opened from outside) and runs
-`runArchiveImport()` with progress and conflict dialogs.
+`runArchiveImport(context, ref, paths)` — runs the import behind a progress
+  dialog (`ProgressDialog`/`ProgressToken`, with indeterminate phases) and then
+  bumps `bumpDataRefresh(ref)`, so the Rubka data panel refreshes its sizes
+  and its conflict count even when it is off-screen.
 
-**[`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart)** — Rubka data controls: manual import/export, compaction, DLO export, and local storage/media views.
+**[`lib/features/export_import/presentation/rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart)** — Rubka data controls: manual import/export, compaction, DLO export, and local storage/media views; listens to `dataRefreshTickProvider` to refresh size and conflict-count views.
 
 last modified: 2026-12-03 15:00.
 
@@ -568,7 +573,9 @@ last modified: 2026-12-02 17:18.
 last modified: 2026-12-02 21:35.
 
 `RoutinePlate` — compact routine tile for the routines list (name, running
-block, quick start/stop pult).
+block, quick start/stop pult). Pointer chips (`_chip`: an icon and a count) —
+one for non-empty traces, its icon and color reflecting the checklist state,
+and one per media kind, opening `MediaViewer` at the last file of its kind.
 
 **[`lib/features/routines/presentation/timer_text.dart`](lib/features/routines/presentation/timer_text.dart)** — Formats and renders the timer value in routine UI.
 
@@ -600,7 +607,10 @@ shift settings. Journal-backed parts: `attachJournal` + `_applySeriesEntry`
 replay series-month entries (`JournalType.actor/bort`); `tickBort()` per ticker
 tick; shift start/stop (`stopShift`, day-boundary recording
 `_recordShiftDay`/`_recordBortDay`); `pulseBort`. Not a full projection — most
-settings persist outside the journal.
+settings persist outside the journal. First-run layout: `firstRunDone`
+(persisted), `wasFirstLaunch` (transient), and `_applyFirstLaunchLayout()` —
+called from `init()` and `resetCache()` — expand the control and interface
+sections once per installation; a cache reset restores the first-run layout.
 
 **[`lib/features/settings/application/providers.dart`](lib/features/settings/application/providers.dart)** — Provider for the operational layer.
 
@@ -957,20 +967,138 @@ temporarily for feedback.
 
 ## `tools/`
 
-**[`tools/argen.dart`](tools/argen.dart)** — Pipeline runner for the argen regression fixture.
+**[`tools/pisar/pisar.dart`](tools/pisar/pisar.dart)** — Entry point and pipeline of the pisar test-data generator.
 
-last modified: 2026-12-06 00:00.
+last modified: 2026-12-09 00:12.
 
-`runArgen` — captures current defects, exports either a DLO document or a full ZIP (never both), isolates defects (resolves conflicts, marks projections healthy), runs multiple compaction cycles with idempotency checks, and returns an `ArgenReport`.
+Boots the layers, walks the historical cursor through them, injects failures,
+records DLO, compacts, exports, and verifies that the exported ZIP imports
+cleanly into a fresh database. Run with `flutter test tools/pisar/pisar.dart`;
+arguments come from `PISAR_ARGS`.
+`runGenerator(args)` — the pipeline; `resolveArgs()` — reads `PISAR_ARGS`.
+`_verifyImport({zipPath, originKey, verifyDir, verbose})` — imports the ZIP
+through `ArchiveImportService` into a fresh database and fails the run on
+import errors, a row count that disagrees with the ZIP, an empty routine
+name, or an empty trace projection. `_PisarPathProvider` — per-run documents
+directory; `_StubIdentity` — identity stub carrying the shared origin key;
+`_ZipReader`, `_TempMediaRepo` — inlined import ports; `_buildGenParams`,
+`_buildGolden`, `_buildReport`, `_countZipEntries`, `_looksLikePisarOutput` —
+report and output helpers.
 
-**[`tools/argen_smoker.dart`](tools/argen_smoker.dart)** — Argen smoke harness: session-based generation + two-pass pipeline check.
+**[`tools/pisar/pisar_smoker.dart`](tools/pisar/pisar_smoker.dart)** — Three-pass smoke harness for pisar.
 
-last modified: 2026-12-06 00:00.
+last modified: 2026-12-09 00:13.
 
-Generates a synthetic historical journal (using a unified cursor), runs a clean pass (ZIP roundtrip) and a dirty pass (injects errors, validates DLO). Uses `_FastRandom` for deterministic probability slicing, event-driven field operations, and configurable density/multipliers. Validates facts against `golden.json` at segment boundaries.
+Passes: `clean` (no injections; compaction and roundtrip through the app's
+`ArchiveImportService`), `raw` (same plan, no compaction, ZIP kept for
+inspection; optional via `PISAR_KEEP_RAW`), and `dirty` (with injections;
+checks that DLO is produced and compaction does not abort on disputed
+failures). Run with `flutter test tools/pisar/pisar_smoker.dart`; parameters
+`PISAR_SEED`, `PISAR_K`, `PISAR_ENTRIES`, `PISAR_COMPACTIONS`, `PISAR_OUT`,
+`PISAR_KEEP_RAW`. State is shared with `pisar.dart` through
+`pisar_state.json`, so passes reserve non-overlapping `seq` windows.
+`runSmoke()` — driver; `_boot(root, originKey)` — fixture factory: a fresh
+database over a private SQLite file, a stub identity, and the production
+layer wiring (`_PisarFixture` keeps the concrete layers; no `journal.start()`,
+the plan drives every write synchronously). `_runPass(...)` — boot, reserve
+`seq`, plan, save snapshots, optionally inject, optionally compact, export,
+write `golden.json`, and optionally verify; `_verifyRoundtrip(...)` — imports
+the ZIP into a fresh database and checks that every entry lands as a new row;
+`_writePassGolden(...)` — the per-pass reference file.
 
-**[`tools/argen_vox.json`](tools/argen_vox.json)** — Vocabulary for the argen smoke harness.
+**[`tools/pisar/pisar_config.dart`](tools/pisar/pisar_config.dart)** — Coefficient configuration for the generator.
 
-last modified: 2026-12-06 00:00.
+last modified: 2026-12-08 23:01.
 
-A JSON file with thematic data (Roadside Picnic theme) for generating realistic journal entries. Contains lists of roots, branch types, branch names, routine chains, template names, trace texts, checklist items, media files, and flag combinations.
+`PisarConfig` — the scale factor `k` (log-linear over 1, 10, 100, 1000)
+drives both the horizon (`timeSpanDays`) and the density quotas (field roots,
+branches, and depth; routines; traces by type; injected failures by type;
+media; import conflicts; DLO failures; compaction cycles); `journalEntries`,
+when positive, caps the total row count. Also carries the time-machine
+cadence (`userTapSec`, `userShiftMin`, `userOffMin`), export toggles,
+`locale`, and run flags. `estimatePisarEntries(cfg)` — a coarse row estimate;
+`scaleConfigToTarget(cfg, target)` — scales the quotas to a target row count
+while preserving `k`.
+
+**[`tools/pisar/pisar_state.dart`](tools/pisar/pisar_state.dart)** — Persistent state shared by the generator and the smoke harness.
+
+last modified: 2026-12-08 19:04.
+
+`PisarState` — `originKey`, `seq` (last consumed sequence value),
+`coefficients` (the map behind the last generation), and `generation`;
+`nextGeneration(...)` advances the sequence, so runs and passes never share a
+`seq` window. `stateFile()` — `tools/pisar/pisar_state.json`, resolved against
+the current working directory; `loadOrCreateState(...)` — loads it or writes
+a fresh one (`PISAR_RESET_STATE=1` forces a fresh state); `saveState(...)` —
+atomic write through a temporary file.
+
+**[`tools/pisar/pisar_vocab.dart`](tools/pisar/pisar_vocab.dart)** — Vocabulary for the generator: Roadside Picnic themed and embedded in Dart rather than loaded from JSON.
+
+last modified: 2026-12-08 19:06.
+
+`NoteLength {short, medium, long}` and `PisarVocab` — root zone names
+(`roots`), slot-keyed note texts in three length tiers (`slotTextsShort`,
+`slotTextsMedium`, `slotTextsLong`), and plot threads that map each slot to a
+list of beats; `pickNote(rng, slot, length)` and
+`pickPlotNote(rng, plot, slot)` draw from them.
+
+**[`tools/pisar/pisar_cursor.dart`](tools/pisar/pisar_cursor.dart)** — Historical cursor and shift/off state machine.
+
+last modified: 2026-12-09 00:10.
+
+`PisarCursor` — walks the window from `baseTime - spanDays` days to
+`baseTime`: `start()` places it at the start and opens the first shift;
+`next()` returns a `CursorMoment` (`at`, `phase`, `shiftStarted`,
+`shiftEnding`) or null once the horizon is exhausted. Taps are spaced
+1..`tapSec` seconds, shifts last up to `shiftMin` minutes, offs up to
+`offMin` minutes; timestamps are strictly increasing.
+`deterministicBaseTime(seed)` — the horizon end, taken from the current wall
+clock so that a generated history ends today.
+
+**[`tools/pisar/pisar_actions.dart`](tools/pisar/pisar_actions.dart)** — Action table: every action kind, its weight, and the predicate that decides whether it is currently applicable.
+
+last modified: 2026-12-08 23:32.
+
+`PisarActionKind` — structural (fields, routines, traces), temporal (blocks,
+completion, schedule, notices), and edit actions; `PlanRoutine`, `PlanTrace`,
+`PisarPlanState` — the plan snapshot the predicates read; `PisarActionSpec` —
+one row (kind, weight, predicate); `PisarActionTable` — weights are relative
+and renormalized across applicable kinds; `hasRunningRoutine(state)` —
+whether at least one routine is mid-flight.
+
+**[`tools/pisar/pisar_plan.dart`](tools/pisar/pisar_plan.dart)** — Executor: drives one full generation against a set of live layers.
+
+last modified: 2026-12-09 00:12.
+
+`PisarPlan` — `run()` seeds the field roots and walks the cursor to the
+horizon end. Each action kind has one executor branch, which calls the
+matching application-layer mutator with the historical timestamp and updates
+`PisarPlanState`, so the table's preconditions stay accurate. The executor
+takes concrete layers because some actions (`startBlock`, `createNode`,
+`createChecklist`) live only on the implementations.
+
+**[`tools/pisar/pisar_injections.dart`](tools/pisar/pisar_injections.dart)** — Failure, dead-letter, import-conflict, and DLO injections.
+
+last modified: 2026-12-08 22:53.
+
+`injectFailures(...)` — one disputable journal row per unit of
+`errorsByType`; `recordDeadLetters(...)` — dead letters for the first
+`dloFailureCount` injected failures (an idempotent upsert);
+`injectImportConflicts(...)` — clones an existing row's identity with a
+divergent body through `insertImported`, so the repository records a
+conflict; `writeDlo(...)` — `dlo.json` with unresolved projection failures
+and import conflicts, written before compaction; `runInjections(...)` — the
+whole pass, which then resolves the injected conflicts as `keep_existing` so
+that compaction is not blocked. `InjectedFailure`, `PisarInjectionReport` —
+result types.
+
+**[`tools/pisar/pisar_export.dart`](tools/pisar/pisar_export.dart)** — Export pass of the generator.
+
+last modified: 2026-12-08 23:49.
+
+`PisarExportReport` — paths of the written artifacts, null where skipped;
+`exportJournalCopy(...)` — writes the journal-copy ZIP (manifest, NDJSON
+events, media index, media files, and `gen-params.json` when present) with
+loose copies alongside for inspection, plus the state `data.json` stub when
+requested; `readJournalCopy(zipPath)` — reads a ZIP back through the
+application's strict decoder: null when missing, throws when malformed.

@@ -27,7 +27,7 @@ implemented.
 | `lib/features/<feature>/data/` | Implementations of feature-owned persistence and external-service ports. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Reusable UI, layout, formatting, navigation, and presentation helpers. |
-| `tools/` | Developer-only Dart entry points (e.g., the `argen` test harness); not shipped with the app. |
+| `tools/` | Developer-only Dart entry points (e.g., the `pisar` test-data generator); not shipped with the app. |
 | `test/` | Unit and widget tests, organized around the source modules. |
 
 For a file-by-file inventory of the current `lib/` tree, see
@@ -50,7 +50,9 @@ For journal-backed data, the normal flow is:
 1. A user action calls an application-layer operation.
 2. The operation appends a typed JSON entry to the journal. The `log()` method
    accepts an optional `time` parameter, allowing test harnesses to inject
-   historical timestamps; production UI omits it and defaults to the wall clock.
+   historical timestamps; the mutating operations of the feature layers expose
+   it through their own optional `at` parameter and pass `time: at`.
+   Production UI omits it and defaults to the wall clock.
 3. `JournalLayer` pumps new entries to registered projections.
 4. The owning feature layer applies entries of its registered types, updates
    its in-memory model and notifies listeners.
@@ -60,6 +62,14 @@ For journal-backed data, the normal flow is:
 defer the journal pump until the outer transaction completes. The periodic
 ticker updates time-dependent displays; routine timer values are derived from
 timestamps rather than persisted as a stream of per-second updates.
+
+Data changes can also be signaled outside the layer-listener path:
+`dataRefreshTickProvider` (`lib/core/application/providers.dart`) carries a
+counter with the `bumpDataRefresh` helper; the incoming-archive import handler
+(`lib/features/export_import/presentation/incoming_archive_handler.dart`)
+bumps it after a root-level archive import, and listeners such as the Rubka
+data panel refresh their size and conflict-count views when the tick
+advances, even when off-screen.
 
 ## Journal and persistence
 

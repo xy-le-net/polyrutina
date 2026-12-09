@@ -2,7 +2,7 @@
 
 # Roadmap
 
-Current work plan and overall project state. State reviewed: 2026-12-06.
+Current work plan and overall project state. State reviewed: 2026-12-09.
 
 ## Done
 
@@ -19,20 +19,21 @@ Current work plan and overall project state. State reviewed: 2026-12-06.
 - `resolveImportConflict` writes `resolved_at = NULL` for `dead_letter` resolutions and a concrete timestamp otherwise.
 - `RubkaData._compress` surfaces compaction errors instead of declaring the journal already optimal.
 - Recent UI work: left-handed layout, routine expansion controls, running-routine filter, Rubka and media presentation, and haptic and input refinements.
-- Deterministic test-data generator replaced: `tools/argen.dart` (pipeline runner) and `tools/argen_smoker.dart` (session generator and two-pass harness) replaced the removed `tool/generate_test_journal.dart`. The dirty pass currently fails: with mid-run compactions no injected failure survives to produce DLO, so `dirty pass should produce DLO` does not hold.
+- Deterministic test-data generator replaced twice over: `tools/argen.dart` (pipeline runner) and `tools/argen_smoker.dart` (session generator and two-pass harness) replaced the removed `tool/generate_test_journal.dart`, and argen was later replaced in turn by pisar; the argen files are removed.
+- pisar, the current test-data generator: a ten-file scaffold under `tools/pisar/` (configuration, state, vocabulary, cursor, action table, executor, injections, export, pipeline, and smoke harness). The `k` scale factor grows the horizon and the density log-linearly, with `journalEntries` as the final row cap. Generator and smoke harness share `tools/pisar/pisar_state.json` (`origin_key`, `seq`), so passes reserve non-overlapping ranges; the Roadside Picnic vocabulary is embedded in `pisar_vocab.dart` with plot threads and slot-keyed notes in three lengths; the `shift`/`off` cursor state machine walks the historical window; the action table pairs each action kind with a weight and an applicability predicate. The pipeline self-validates import on a fresh database (row counts, non-empty routine names, trace presence) and resolves injected import conflicts as `keep_existing` once the DLO document (`dlo.json`) has captured them, so compaction is not blocked. Content balance: trace creation 2.50, routine completion 1.00, text/checklist edits 0.30, checkbox close 95%; the horizon is anchored to `DateTime.now()`, and `baseTime` is captured once for the three smoke passes. Zones beyond argen's coverage mirror: `OperationalLayer` with shift and series, import-conflict resolution (`keep_existing`, `choose_new`, `merge`, `dead_letter`), import with media layout, and projection rebuild from an empty cache.
+- Piece 3, first slice: the root pult reduced by a quarter and consolidated to a single multiplier (`ControlRow.rootSizeFactor`); the plate carries separate pointer chips — an icon and a count — for non-empty traces and for each media kind, the media chip opening the viewer at the last file of its kind; an unclosed checklist signals through the traces chip by both icon and color; the first launch opens Rubka with the control and interface sections expanded while later launches open the calendar, and a cache reset restores the first-launch layout; photo series defaults to off; `dataRefreshTickProvider` introduced with the `bumpDataRefresh` helper — the incoming-archive import handler bumps it after a root-level import and the Rubka data panel refreshes its size and conflict-count views; import, export, and delete-all run behind a progress dialog.
 
 ## In progress
 
-- pisar, the replacement for argen: `tools/pisar.dart` (pipeline runner), `tools/pisar_smoker.dart` (session harness: clean, raw, and dirty passes), and `tools/pisar_vox.json` (NIIChAVO lexicon, *Monday Begins on Saturday*). Its state lives in `tools/pisar_state.json` with its own origin_key, anchored to the repository root; variables are `PISAR_SEED`, `PISAR_K`, `PISAR_COMPACTIONS`, `PISAR_OUT`, `PISAR_KEEP_RAW`, `PISAR_RESET_STATE`, and `PISAR_ARGS`. Beyond argen's coverage mirror, new zones are exercised: `OperationalLayer` with shift and series, import-conflict resolution (`keep_existing`, `choose_new`, `merge`, `dead_letter`), import with media layout, and projection rebuild from an empty cache. argen files are removed immediately upon pisar delivery.
 - Strengthening the pisar harness: reconcile the destruction of injections by mid-run compactions with the dirty-pass expectation that DLO is non-empty (either defer one injection past the last compaction or relax the check according to `plan.golden.failuresByProjection`).
 - Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Incoming paths are consumed by the app-root handler regardless of whether Rubka's data section is expanded. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully. The current APK still needs to be installed and checked for both cold and warm start on a device.
 - Serializing `reclaimSpace` against an active `JournalLayer` pump and a concurrent transaction. `DriftJournalRepository.reclaimSpace` runs `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; `JournalLayer.reclaimSpace` delegates without a maintenance lock. A `_maintenance` flag or an operation queue in `JournalLayer` is intended.
 - `JournalCompactor.compact` should surface a clear error instead of returning to `_compress` with `result == null` when `clearEntries` refuses due to unresolved DLO. `_compress` now surfaces the error through `showNotice`, but the guard inside `compact` remains open.
-- INBOX.md: introduce a consolidated file of additions and edits, newest on top, with date and a note whether the item has been distributed to the corresponding `.md`; reverse chronology in other `.md` files where chronology exists; add an AGENTS rule to maintain this order. The file is not yet created.
+- INBOX: the Russian working surface `INBOX_ru.md` is in place — newest on top, dated, marked whether the item has been distributed to the corresponding `.md`; applied entries are removed after distribution, and the `AGENTS.md` rule maintaining the order is in place. Still to come: the English counterpart `INBOX.md` and reverse chronology in other `.md` files where chronology exists.
 
 ## Planned UI and routine work
 
-Combined from working notes: 2026-12-06; wording expresses intent, not specification. Pieces 2–5 are marked in the notes as unstarted.
+Combined from working notes: 2026-12-06; wording expresses intent, not specification. Piece 2 is partly delivered and the first slice of piece 3 is delivered; pieces 4–5 are unstarted.
 
 **Routine card and checklist.**
 - In the checklist, show the routine name at the top in `header` font size, and below it the slot name in `caption` font size.
@@ -48,25 +49,23 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 **Root pult.**
 - Bring the root pult size to the standard pult size.
 
-**Piece 2 — defaults and small items (unstarted).**
-- First launch: Rubka with the control and interface sections expanded; subsequent launches: calendar.
-- Photo series default off.
+**Piece 2 — defaults and small items (partly delivered).**
 - Long tap on a field name in the divider when all fields are shown opens that field.
 - Refresh the Rubka data tab after an import.
+- The journal-copy import dialog shows zeros for routines and traces; compute the layer diff before and after the import and show the real counts.
 
-**Piece 3 — layout and pults (unstarted).**
+**Piece 3 — layout and pults (first slice delivered).**
 - Left-handed mode fixes.
 - Pult rows in routine slots are placed vertically on the right.
 - Pult groups become mosaics tending to a column or row.
 - Checklist edits align to the slot pults.
 - Completed expander in `mid`; gaps between routine-creation pults and expanders match the gaps between pults in slots.
 - Trace display pults become `LinkText` of the form “icon number”.
-- An unclosed checklist shows its icon as a signal.
 - Media indication on the plate mirrors the plate pointer but opens the panel as when viewing media in Rubka.
 
 **Piece 4 — routine list (unstarted).**
 - Routine view toggles: completed, scheduled, possibly further views.
-- Remove the “disputable” flag from routine flag controls; the journal bit remains for DLO and argen.
+- Remove the “disputable” flag from routine flag controls; the journal bit remains for DLO and pisar.
 - A “running only” pult in the bottom-right corner when running routines exist: shows fields (in “all” mode) and parent branches of running routines, ordered by last action.
 - Five-group sorting in `routines_tab.dart` — running, scheduled for today, overdue, other, completed — with `BortTime.dayStartBefore(now)` as the operational day boundary and separators between non-empty groups.
 - Open questions: whether “today” is operational or calendar, and where running-and-overdue belongs.
@@ -79,6 +78,7 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 
 **Calendar.**
 - The calendar shows the current day's routine list.
+- The calendar in `DaysTab` opens on the current month, so historical data stays invisible without manual scrolling; anchor it to the month of the last routine activity.
 - Under the routine name, show the field and branches down to the routine in `caption` font size.
 - Month name lowercase, `caption` font size, vertically pinned to the year-and-month row; month-switch pults fixed to the width of the longest month name.
 - Date assignment in `wheel_picker` brought to the general calendar look: one `caption` font size, smooth scrolling, fixed cells, fixed pult, pinned month name.
@@ -90,7 +90,7 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 ## Next: verify before changing
 
 - Deferred decisions:
-  - `trace_layer.dart`: keep soft compatibility (unknown actions are a no-op) or add a strict `throw` for unknown actions; the decision is deferred, and the temporary argen replacement works.
+  - `trace_layer.dart`: keep soft compatibility (unknown actions are a no-op) or add a strict `throw` for unknown actions; the decision is deferred, and the pisar harness works with the soft path.
   - `deleteSynced` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
 - Verify function memory state on save failure:
   - inject journal-insert failures into operations that mutate first, including routine rename, flags, and delete, field rename and link changes, and trace edits.

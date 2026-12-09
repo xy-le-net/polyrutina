@@ -8,8 +8,6 @@ Actionable checklist derived from `ROADMAP.md`. Completed items are removed, not
 
 ## In progress
 
-- [ ] Finish pisar: close out `tools/pisar.dart`, `tools/pisar_smoker.dart`, `tools/pisar_vox.json`.
-- [ ] Remove argen files (`tools/argen.dart`, `tools/argen_smoker.dart`, `tools/argen_vox.json`) once pisar is delivered.
 - [ ] Reconcile the pisar dirty pass with mid-run compactions (defer one injection past the last compaction, or relax the DLO check per `plan.golden.failuresByProjection`).
 - [ ] Install the current release APK and verify cold and warm start of an exported ZIP on a device.
 
@@ -32,10 +30,9 @@ Actionable checklist derived from `ROADMAP.md`. Completed items are removed, not
 
 Piece 2 — defaults and small items.
 
-- [ ] First launch opens Rubka with control and interface sections expanded; later launches open the calendar.
-- [ ] Photo series default off.
 - [ ] Long tap on a field name in the divider (all-fields view) opens that field.
 - [ ] Refresh the Rubka data tab after an import.
+- [ ] The journal-copy import dialog shows zeros for routines and traces; compute the layer diff before and after the import and show the real counts.
 
 Piece 3 — layout and pults.
 
@@ -45,7 +42,6 @@ Piece 3 — layout and pults.
 - [ ] Checklist edits aligned to slot pults.
 - [ ] Completed expander in `mid`; gaps match slot pult spacing.
 - [ ] Trace display pults as `LinkText` of the form «icon number».
-- [ ] Unclosed checklist shows its icon as a signal.
 - [ ] Media indication mirrors the plate pointer but opens the panel as in Rubka.
 - [ ] Root pult brought to standard pult size.
 - [ ] Check: after collapsing an arbitrary slot, the show-all-slots pult does not respond.
@@ -53,7 +49,7 @@ Piece 3 — layout and pults.
 Piece 4 — routine list.
 
 - [ ] Routine view toggles: completed, scheduled, possibly further views.
-- [ ] Remove the «disputable» flag from routine flag controls (journal bit stays for DLO and argen).
+- [ ] Remove the «disputable» flag from routine flag controls (journal bit stays for DLO and pisar).
 - [ ] «Running only» pult in the bottom-right when running routines exist: fields (in «all» mode) and parent branches, ordered by last action.
 - [ ] Five-group sorting in `routines_tab.dart` with `BortTime.dayStartBefore(now)` and separators between non-empty groups.
 - [ ] Decide whether «today» is operational or calendar, and where running-and-overdue belongs.
@@ -65,6 +61,7 @@ Piece 5 — notices and calendar.
 - [ ] Show «application stopped» instead of the notification when the app is not running or is minimized.
 - [ ] Make the «stop» tap actually stop the routine and the shift.
 - [ ] Calendar shows the current day's routine list; under the name, the field and branches down to the routine in `caption`.
+- [ ] The calendar in `DaysTab` opens on the current month, so historical data stays invisible without manual scrolling; anchor it to the month of the last routine activity.
 - [ ] Month name lowercase, `caption` font size, pinned vertically to the year-and-month row; month pults fixed to the width of the longest month name.
 - [ ] `wheel_picker` date assignment matched to the general calendar look.
 
@@ -94,9 +91,8 @@ Auto-start.
 
 ## Documentation
 
-- [ ] Create `INBOX.md`: newest on top, with date and a note whether the item was distributed to its `.md`.
+- [ ] Create `INBOX.md`, the English counterpart of `INBOX_ru.md`.
 - [ ] Reverse chronology in other `.md` files where chronology exists.
-- [ ] Add the `AGENTS.md` rule that maintains this order.
 
 ## Accessibility
 
