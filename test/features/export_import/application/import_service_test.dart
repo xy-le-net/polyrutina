@@ -443,7 +443,7 @@ class _MemoryTraceAccess implements TraceAccess {
   final Map<int, Trace> traces = {};
 
   @override
-  Future<void> attachFile(
+  Future<int> attachFile(
     JournalLayer journal, {
     required int objectId,
     required String slot,
@@ -454,6 +454,7 @@ class _MemoryTraceAccess implements TraceAccess {
       (trace) => trace.slot == slot && trace.parents.contains(objectId),
     );
     trace.files.add(file);
+    return trace.id;
   }
 
   @override
