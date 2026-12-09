@@ -4,7 +4,7 @@
 
 # TODO
 
-Actionable checklist derived from `ROADMAP.md`. Completed items are removed, not kept ticked; the history of decisions lives in `CHANGELOG.md` and `INBOX.md`. Items are grouped by area; order within a group is not strict.
+Actionable checklist derived from `ROADMAP.md`. Completed items are removed, not kept ticked; the history of decisions lives in `CHANGELOG.md`. Items are grouped by area; order within a group is not strict.
 
 ## In progress
 
@@ -91,7 +91,6 @@ Auto-start.
 
 ## Documentation
 
-- [ ] Create `INBOX.md`, the English counterpart of `INBOX_ru.md`.
 - [ ] Reverse chronology in other `.md` files where chronology exists.
 
 ## Accessibility

@@ -29,7 +29,7 @@ Current work plan and overall project state. State reviewed: 2026-12-09.
 - Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Incoming paths are consumed by the app-root handler regardless of whether Rubka's data section is expanded. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully. The current APK still needs to be installed and checked for both cold and warm start on a device.
 - Serializing `reclaimSpace` against an active `JournalLayer` pump and a concurrent transaction. `DriftJournalRepository.reclaimSpace` runs `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; `JournalLayer.reclaimSpace` delegates without a maintenance lock. A `_maintenance` flag or an operation queue in `JournalLayer` is intended.
 - `JournalCompactor.compact` should surface a clear error instead of returning to `_compress` with `result == null` when `clearEntries` refuses due to unresolved DLO. `_compress` now surfaces the error through `showNotice`, but the guard inside `compact` remains open.
-- INBOX: the Russian working surface `INBOX_ru.md` is in place — newest on top, dated, marked whether the item has been distributed to the corresponding `.md`; applied entries are removed after distribution, and the `AGENTS.md` rule maintaining the order is in place. Still to come: the English counterpart `INBOX.md` and reverse chronology in other `.md` files where chronology exists.
+- Reverse chronology in other `.md` files where chronology exists.
 
 ## Planned UI and routine work
 

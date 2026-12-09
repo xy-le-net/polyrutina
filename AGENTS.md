@@ -106,7 +106,6 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 - functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
 - `README.md` is bilingual (the English half links to the Russian half from under the heading); every other English file carries a link to its Russian version under the heading and is duplicated into the matching `*_ru.md` file.
-- `INBOX_ru.md` is the working surface for change notes: newest on top, with a date and a mark whether the item has been distributed to the corresponding `.md` files. Entries pending distribution carry a «ждёт» (waiting) mark and are to be distributed on the next pass, after which the applied entries are removed from the inbox. Detailed rationale lives in `CHANGELOG.md`; the inbox is a working surface, not a replacement. The English counterpart `INBOX.md` is to mirror it.
 - the Russian text is primary and follows the genprox protocol (`genprox-text-protocol.md`); the English text strives to keep stylistic similarity.
 
 **agent working protocols.**

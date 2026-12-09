@@ -64,8 +64,7 @@ release was published.
   blocked.
 - Added `TODO.md` and `TODO_ru.md` (an actionable checklist derived from
   `ROADMAP.md`); removed `2DO.md` and `2DO_ru.md`; rebuilt `ROADMAP.md` and
-  `ROADMAP_ru.md` around pieces 2–5 of the interface plan. Introduced
-  `INBOX_ru.md` as the working surface for change notes.
+  `ROADMAP_ru.md` around pieces 2–5 of the interface plan.
 - Added `dataRefreshTickProvider` with the `bumpDataRefresh` helper. The
   incoming-archive import handler bumps the tick after a root-level import,
   and the Rubka data panel refreshes its size and conflict-count views in
