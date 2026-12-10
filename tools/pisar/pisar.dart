@@ -8,6 +8,10 @@
 // Arguments come from PISAR_ARGS in the environment, matching argen's
 // convention, so the tool works from an IDE run configuration without
 // touching the file.
+//
+// File and directory names come from PisarArtifacts; the output-marker
+// set that guards --clean comes from PisarTuning. Renaming an artifact
+// therefore touches the tuning file, not this one.
 
 import 'dart:convert';
 import 'dart:io';
@@ -45,6 +49,7 @@ import 'pisar_export.dart';
 import 'pisar_injections.dart';
 import 'pisar_plan.dart';
 import 'pisar_state.dart';
+import 'pisar_tuning.dart';
 
 /// Overrides the Flutter documents directory so every run writes its
 /// snapshots and its SQLite database under a per-run directory instead of
@@ -80,17 +85,14 @@ List<String> resolveArgs() {
 /// Full generation pipeline.
 Future<void> runGenerator(List<String> args) async {
   // -- Configuration. --------------------------------------------------
+  //
+  // The config is the single source of truth: defaults from the code,
+  // overridden by --flags. State carries identity only (origin, seq,
+  // generation) and never overrides the config. This is the change from
+  // the previous behaviour, where a state file silently pinned the run
+  // to whatever coefficients the first generation happened to write.
   var cfg = PisarConfig.parse(args);
-  final baseState = loadOrCreateState(cfg.coefficientsJson());
-
-  if (baseState.coefficients.isNotEmpty) {
-    cfg = PisarConfig.fromCoefficients(
-      baseState.coefficients,
-      outputDir: cfg.outputDir,
-      clean: cfg.clean,
-      verbose: cfg.verbose,
-    );
-  }
+  final baseState = loadOrCreateState();
   if (cfg.journalEntries > 0) {
     cfg = scaleConfigToTarget(cfg, cfg.journalEntries);
   }
@@ -108,16 +110,18 @@ Future<void> runGenerator(List<String> args) async {
     outDir.deleteSync(recursive: true);
   }
   if (!outDir.existsSync()) outDir.createSync(recursive: true);
-  final mediaDir = Directory(p.join(outDir.path, 'media'));
+  final mediaDir = Directory(p.join(outDir.path, PisarArtifacts.mediaDirName));
   if (!mediaDir.existsSync()) mediaDir.createSync(recursive: true);
-  final exportsDir = Directory(p.join(outDir.path, 'exports'));
+  final exportsDir = Directory(
+    p.join(outDir.path, PisarArtifacts.exportsDirName),
+  );
   if (!exportsDir.existsSync()) exportsDir.createSync(recursive: true);
-  final genDir = Directory(p.join(outDir.path, 'gen'));
+  final genDir = Directory(p.join(outDir.path, PisarArtifacts.genDirName));
   if (!genDir.existsSync()) genDir.createSync(recursive: true);
   _documentsDirOverride = genDir.path;
 
   // -- Database and layers. -------------------------------------------
-  final dbFile = File(p.join(genDir.path, 'polyrutina.sqlite'));
+  final dbFile = File(p.join(genDir.path, PisarArtifacts.databaseFile));
   if (dbFile.existsSync()) dbFile.deleteSync();
   final db = AppDb.forTesting(NativeDatabase(dbFile));
   final repository = DriftJournalRepository(
@@ -158,7 +162,7 @@ Future<void> runGenerator(List<String> args) async {
 
   // -- Plan. -----------------------------------------------------------
   final cursorRng = Random(cfg.seed);
-  final planRng = Random(cfg.seed ^ 0xCAFE);
+  final planRng = Random(cfg.seed ^ PisarTuning.planSeedXor);
   final baseTime = currentBaseTime();
   final cursor = PisarCursor(
     rng: cursorRng,
@@ -251,7 +255,7 @@ Future<void> runGenerator(List<String> args) async {
       .customSelect('SELECT MAX(seq) AS max_seq FROM journal')
       .getSingle();
   final maxSeq = maxSeqRow.read<int?>('max_seq') ?? baseState.seq;
-  final newState = baseState.nextGeneration(cfg.coefficientsJson(), maxSeq);
+  final newState = baseState.nextGeneration(maxSeq);
   saveState(newState);
 
   // -- gen-params.json. ------------------------------------------------
@@ -266,7 +270,7 @@ Future<void> runGenerator(List<String> args) async {
     baseTime: baseTime,
   );
   File(
-    p.join(exportsDir.path, 'gen-params.json'),
+    p.join(exportsDir.path, PisarArtifacts.genParamsFile),
   ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(genParams));
 
   // -- Export. ---------------------------------------------------------
@@ -286,16 +290,12 @@ Future<void> runGenerator(List<String> args) async {
   }
 
   // -- Verify import. --------------------------------------------------
-  // The roundtrip confirms that the ZIP the generator produced can be
-  // reimported through the application's own ArchiveImportService. It
-  // also checks that names survived (routines with an empty name usually
-  // mean a rename event did not apply) and that traces are present.
   if (!cfg.validateOnly && exportReport.zipPath != null) {
     if (cfg.verbose) stdout.writeln('== verify import ==');
     await _verifyImport(
       zipPath: exportReport.zipPath!,
       originKey: baseState.originKey,
-      verifyDir: Directory(p.join(outDir.path, 'verify')),
+      verifyDir: Directory(p.join(outDir.path, PisarArtifacts.verifyDirName)),
       verbose: cfg.verbose,
     );
   }
@@ -310,7 +310,7 @@ Future<void> runGenerator(List<String> args) async {
     exportReport: exportReport,
   );
   File(
-    p.join(outDir.path, 'golden.json'),
+    p.join(outDir.path, PisarArtifacts.goldenFile),
   ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(golden));
 
   // -- report.md. ------------------------------------------------------
@@ -325,11 +325,12 @@ Future<void> runGenerator(List<String> args) async {
     exportReport: exportReport,
     baseTime: baseTime,
   );
-  File(p.join(outDir.path, 'report.md')).writeAsStringSync(report);
+  File(
+    p.join(outDir.path, PisarArtifacts.reportFile),
+  ).writeAsStringSync(report);
 
   // -- Teardown. -------------------------------------------------------
-  // Projections must be disposed before the journal they subscribe to,
-  // otherwise a late pump can call into a disposed layer.
+  // Projections must be disposed before the journal they subscribe to.
   routineLayer.dispose();
   traceLayer.dispose();
   fieldLayer.dispose();
@@ -348,9 +349,6 @@ Future<void> runGenerator(List<String> args) async {
 
 // -- Import verification. ----------------------------------------------
 
-/// Imports the produced ZIP into a fresh database and checks the result.
-/// Fails the run if import errors occur, if row counts disagree, if any
-/// routine ended up without a name, or if no traces were imported.
 Future<void> _verifyImport({
   required String zipPath,
   required String originKey,
@@ -362,7 +360,7 @@ Future<void> _verifyImport({
 
   final previousOverride = _documentsDirOverride;
   _documentsDirOverride = verifyDir.path;
-  final dbFile = File(p.join(verifyDir.path, 'polyrutina.sqlite'));
+  final dbFile = File(p.join(verifyDir.path, PisarArtifacts.databaseFile));
   final db = AppDb.forTesting(NativeDatabase(dbFile));
   final repository = DriftJournalRepository(
     db,
@@ -395,7 +393,8 @@ Future<void> _verifyImport({
 
   try {
     final mediaRepo = _TempMediaRepo(
-      Directory(p.join(verifyDir.path, 'media'))..createSync(recursive: true),
+      Directory(p.join(verifyDir.path, PisarArtifacts.mediaDirName))
+        ..createSync(recursive: true),
     );
     final service = ArchiveImportService(
       archiveReader: _ZipReader(),
@@ -418,23 +417,15 @@ Future<void> _verifyImport({
         'roundtrip rows ${result.journalRows} != zip entries $zipEntries',
       );
     }
-
-    // Routine names must survive the roundtrip. A blank name usually
-    // means a rename event did not apply, which is what the UI shows as
-    // a field name fallback.
     final blankNames = routineLayer.routines.where((r) => r.name.isEmpty);
     if (blankNames.isNotEmpty) {
       throw StateError(
         '${blankNames.length} routine(s) have an empty name after import',
       );
     }
-
-    // Traces must be present. A zero trace count means the projection
-    // dropped every trace row, which would be a silent data loss.
     if (traceLayer.traces.isEmpty) {
       throw StateError('no traces imported');
     }
-
     if (verbose) {
       stdout.writeln(
         'verify OK: ${result.journalRows} rows, '
@@ -458,14 +449,10 @@ Future<void> _verifyImport({
 bool _looksLikePisarOutput(Directory dir) {
   final entries = dir.listSync(followLinks: false);
   if (entries.isEmpty) return true;
-  const markers = <String>{
-    'polyrutina.sqlite',
-    'gen',
-    'exports',
-    'media',
-    'report.md',
-    'golden.json',
-  };
+  // The set lives in PisarTuning so the clean step and this guard share
+  // one definition; a new artifact that should identify an output
+  // directory is added there once.
+  const markers = PisarTuning.outputMarkers;
   for (final e in entries) {
     if (markers.contains(p.basename(e.path))) return true;
   }

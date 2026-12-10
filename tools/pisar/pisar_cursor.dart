@@ -9,8 +9,14 @@
 // cursor guarantees strictly increasing timestamps within a shift, so
 // two actions can never share a second; the journal's own SQLite id
 // orders them anyway, but strict monotonicity keeps golden.json stable.
+//
+// Time arithmetic (seconds per minute, minimum shift length) comes from
+// PisarTuning, so the calendar constants of the fixture are edited in
+// one place rather than scattered through this file.
 
 import 'dart:math';
+
+import 'pisar_tuning.dart';
 
 /// Which phase the machine is in at a given moment. Returned moments are
 /// always produced while the machine is in [shift]; the [off] phase is
@@ -65,6 +71,12 @@ class CursorMoment {
 ///
 /// The generator never sees off-phase moments; it only sees the shift
 /// ending that precedes an off, and the next shift's beginning.
+///
+/// Construction converts the minute-based shift and off bounds into
+/// seconds using PisarTuning.secondsPerMinute, and clamps the shift
+/// length to PisarTuning.minShiftSeconds so an empty draw still
+/// produces a non-degenerate shift. Off length may be zero: the user
+/// may resume immediately.
 class PisarCursor {
   PisarCursor({
     required Random rng,
@@ -75,10 +87,10 @@ class PisarCursor {
     required int offMin,
   }) : _rng = rng,
        _horizonEnd = baseTime,
-       _horizonStart = baseTime - spanDays * 86400,
+       _horizonStart = baseTime - spanDays * PisarTuning.secondsPerDay,
        _tapSec = tapSec < 1 ? 1 : tapSec,
-       _shiftSec = shiftMin * 60 < 60 ? 60 : shiftMin * 60,
-       _offSec = offMin * 60 < 0 ? 0 : offMin * 60;
+       _shiftSec = _clampShiftSeconds(shiftMin),
+       _offSec = _clampOffSeconds(offMin);
 
   final Random _rng;
   final int _horizonStart;
@@ -107,6 +119,24 @@ class PisarCursor {
 
   /// Unix seconds at which the historical window ends.
   int get horizonEnd => _horizonEnd;
+
+  /// Converts a minute-based shift bound to seconds, clamping to
+  /// PisarTuning.minShiftSeconds so an empty or tiny draw still yields
+  /// a usable shift.
+  static int _clampShiftSeconds(int shiftMin) {
+    final seconds = shiftMin * PisarTuning.secondsPerMinute;
+    return seconds < PisarTuning.minShiftSeconds
+        ? PisarTuning.minShiftSeconds
+        : seconds;
+  }
+
+  /// Converts a minute-based off bound to seconds. Zero is allowed; a
+  /// negative input also collapses to zero, since a negative pause
+  /// makes no sense.
+  static int _clampOffSeconds(int offMin) {
+    final seconds = offMin * PisarTuning.secondsPerMinute;
+    return seconds < 0 ? 0 : seconds;
+  }
 
   /// Places the cursor at [horizonStart] and opens the first shift. The
   /// initial shift length is drawn here, so two cursors with the same
@@ -171,16 +201,16 @@ class PisarCursor {
     return CursorMoment(at: _now, phase: CursorPhase.shift);
   }
 
-  /// Draws the next shift length in seconds. The lower bound of one
-  /// minute is imposed by the constructor, so an empty draw still gives
-  /// a non-degenerate shift.
+  /// Draws the next shift length in seconds. The lower bound of
+  /// PisarTuning.minShiftSeconds is imposed by the constructor, so an
+  /// empty draw still gives a non-degenerate shift.
   int _nextShiftLength() {
-    final extra = _shiftSec - 60;
-    return 60 + (extra > 0 ? _rng.nextInt(extra) : 0);
+    final extra = _shiftSec - PisarTuning.minShiftSeconds;
+    return PisarTuning.minShiftSeconds + (extra > 0 ? _rng.nextInt(extra) : 0);
   }
 
-  /// Draws the next off length in seconds. Zero is allowed: the user may
-  /// resume immediately.
+  /// Draws the next off length in seconds. Zero is allowed: the user
+  /// may resume immediately.
   int _nextOffLength() => _offSec == 0 ? 0 : _rng.nextInt(_offSec + 1);
 
   /// Clamps a phase end to the horizon end so that phases never run past

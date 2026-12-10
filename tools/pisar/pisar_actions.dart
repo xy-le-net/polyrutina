@@ -1,25 +1,39 @@
 // tools/pisar/pisar_actions.dart
-// Action table for pisar: every action kind, its weight, and the predicate
-// that decides whether it is currently applicable.
+// Action table for pisar: every action kind, its weight, and the
+// predicate that decides whether it is currently applicable.
 //
-// The table is deliberately a pure function over PisarPlanState: the plan
-// snapshot carries just enough (field nodes, routines, traces) to evaluate
-// preconditions without touching application layers. The executor that
-// calls the layers lives in pisar_plan.dart, so this file remains testable
-// in isolation.
+// The table is deliberately a pure function over PisarPlanState: the
+// plan snapshot carries just enough (field nodes, routines, traces) to
+// evaluate preconditions without touching application layers. The
+// executor that calls the layers lives in pisar_plan.dart, so this
+// file remains testable in isolation.
 //
-// Weights are calibrated so that routines live long enough to accumulate
-// several traces: createTrace dominates completeRoutine, and edits are
-// frequent enough that traces do not stay untouched.
+// Weights are drawn from PisarWeights in pisar_tuning.dart, which
+// carries the numeric values together with their rationale. The
+// current design makes trace creation the dominant action: the
+// journal's body is a growing collection of notes and checklists
+// attached to routines. Routine lifecycle and content edits follow at
+// a lower cadence, enough to keep a steady population of live
+// routines and a visible stream of corrections. Structural and
+// operational actions trail at 0.05, present but rare: the field tree
+// is seeded once at the start and only adjusted afterwards.
+//
+// Hard caps (maxRoutines, maxBranchFields, maxSeriesMonths) are
+// filled by the plan from the config; a kind whose cap is reached
+// becomes inapplicable, so the picker renormalises onto the remaining
+// kinds.
 
 import 'dart:math';
+
+import 'pisar_tuning.dart';
 
 /// Every action pisar can perform at a cursor moment.
 ///
 /// The list mirrors the plan's action groups: structural (create/rename/
-/// attach/detach/delete entities), temporal (blocks, completion, schedule,
-/// notices), and edits (time, text, checklist, schedule, notice). Each
-/// kind has exactly one executor branch in pisar_plan.dart.
+/// attach/detach/delete entities), temporal (blocks, completion,
+/// schedule, notices), and edits (time, text, checklist, schedule,
+/// notice). Each kind has exactly one executor branch in
+/// pisar_plan.dart.
 enum PisarActionKind {
   // Structural: fields.
   createField,
@@ -61,8 +75,8 @@ enum PisarActionKind {
 }
 
 /// One routine as the plan sees it. Only the fields preconditions and
-/// effects need are carried; everything else lives in RoutineLayer and is
-/// read by the executor.
+/// effects need are carried; everything else lives in RoutineLayer and
+/// is read by the executor.
 class PlanRoutine {
   PlanRoutine({
     required this.id,
@@ -101,9 +115,13 @@ class PlanTrace {
   bool hasText;
 }
 
-/// Snapshot of everything the table and the executor track. The snapshot
-/// is the single source of truth for the plan; it is built up by the
-/// executor as actions succeed, and each action kind updates it in place.
+/// Snapshot of everything the table and the executor track. The
+/// snapshot is the single source of truth for the plan; it is built up
+/// by the executor as actions succeed, and each action kind updates it
+/// in place.
+///
+/// Caps default to "unbounded" so the table can be exercised without a
+/// plan; PisarPlan fills them from the config at construction.
 class PisarPlanState {
   PisarPlanState();
 
@@ -115,29 +133,42 @@ class PisarPlanState {
   final Map<int, int> fieldDepth = {};
   final Map<int, int> fieldParent = {};
 
-  /// Leaf nodes: branches with no children. Recomputed lazily whenever a
-  /// new branch is attached; kept as a set of ids.
+  /// Leaf nodes: branches with no children. Recomputed lazily whenever
+  /// a new branch is attached; kept as a set of ids.
   final Set<int> leafFields = {};
 
-  /// All routines, by id. Completed and abandoned routines stay here; the
-  /// executor filters by state when choosing a target.
+  /// All routines, by id. Completed and abandoned routines stay here;
+  /// the executor filters by state when choosing a target.
   final Map<int, PlanRoutine> routines = {};
 
   /// All traces, by id.
   final Map<int, PlanTrace> traces = {};
 
-  /// True once at least one monthly series row has been applied.
-  bool seriesApplied = false;
+  /// Hard caps derived from the config; the picker skips a kind whose
+  /// cap is reached. Defaults are effectively infinite so tests that
+  /// build a bare state without a plan still see every kind as
+  /// applicable.
+  int maxRoutines = 1 << 30;
+  int maxBranchFields = 1 << 30;
+  int maxSeriesMonths = 1 << 30;
 
-  /// Tracks how many times each action failed during the run. Used by the
-  /// generator to surface silent layer errors in golden.json and report.md.
+  /// Monotonic counters that back the caps above. They count the
+  /// number of creations, not the number of live entities, so a delete
+  /// followed by a create cannot push the fixture past its declared
+  /// shape.
+  int branchFieldCount = 0;
+  int seriesMonthsApplied = 0;
+
+  /// Tracks how many times each action failed during the run. Used by
+  /// the generator to surface silent layer errors in golden.json and
+  /// report.md.
   final Map<PisarActionKind, int> actionFailures = {};
 }
 
-/// One row of the action table: a kind, its weight, and the predicate that
-/// decides whether it is currently applicable. Weight is a relative
-/// number; the picker renormalizes across applicable kinds, so a sum
-/// below one is not a problem.
+/// One row of the action table: a kind, its weight, and the predicate
+/// that decides whether it is currently applicable. Weight is a
+/// relative number; the picker renormalises across applicable kinds,
+/// so a sum below one is not a problem.
 class PisarActionSpec {
   const PisarActionSpec({
     required this.kind,
@@ -150,139 +181,151 @@ class PisarActionSpec {
   final bool Function(PisarPlanState state) applicable;
 }
 
-/// The action table. Weights are drawn from the plan and grouped so the
-/// relative balance is readable: temporal actions dominate (a routine's
-/// life is mostly start/pause/complete), structural actions are rare,
-/// edits trail both. Renormalization makes the absolute scale irrelevant;
-/// weights only matter relative to each other within the same call.
+/// The action table. Weights are read from PisarWeights; this file
+/// holds only the applicability predicates, so the numeric balance is
+/// edited in one place (pisar_tuning.dart) and the structural shape of
+/// the table (which kinds exist, what each requires) stays here.
+///
+/// Renormalisation makes the absolute scale irrelevant; weights only
+/// matter relative to each other within the same call.
 class PisarActionTable {
   const PisarActionTable._();
 
-  /// All known actions, with their weights and preconditions. A kind whose
-  /// precondition is not met is simply skipped; if none is applicable,
-  /// [pick] returns null and the caller moves to the next cursor moment.
+  /// All known actions, with their weights and preconditions. A kind
+  /// whose precondition is not met is simply skipped; if none is
+  /// applicable, [pick] returns null and the caller moves to the next
+  /// cursor moment.
   static final List<PisarActionSpec> actions = [
-    // -- Structural: fields. --------------------------------------------
+    // -- Structural: fields. ------------------------------------------
+    //
+    // The tree is seeded once at the start of a run; every field
+    // action here is a rare adjustment. All five trail at 0.05.
     PisarActionSpec(
       kind: PisarActionKind.createField,
-      weight: 0.20,
-      applicable: (s) => s.rootFields.isNotEmpty,
+      weight: PisarWeights.createField,
+      applicable: (s) =>
+          s.leafFields.isNotEmpty && s.branchFieldCount < s.maxBranchFields,
     ),
     PisarActionSpec(
       kind: PisarActionKind.renameField,
-      weight: 0.10,
+      weight: PisarWeights.renameField,
       applicable: (s) => s.fieldDepth.isNotEmpty,
     ),
     PisarActionSpec(
       kind: PisarActionKind.attachField,
-      weight: 0.10,
+      weight: PisarWeights.attachField,
       applicable: (s) => s.fieldDepth.length >= 2,
     ),
     PisarActionSpec(
       kind: PisarActionKind.detachField,
-      weight: 0.10,
+      weight: PisarWeights.detachField,
       applicable: (s) => s.fieldDepth.isNotEmpty && s.fieldParent.isNotEmpty,
     ),
     PisarActionSpec(
       kind: PisarActionKind.deleteField,
-      weight: 0.05,
+      weight: PisarWeights.deleteField,
       applicable: (s) => s.leafFields.length > 1,
     ),
-    // -- Structural: routines. ------------------------------------------
+    // -- Structural: routines. ----------------------------------------
     PisarActionSpec(
       kind: PisarActionKind.createRoutine,
-      weight: 0.30,
-      applicable: (s) => s.leafFields.isNotEmpty,
+      weight: PisarWeights.createRoutine,
+      applicable: (s) =>
+          s.leafFields.isNotEmpty && s.routines.length < s.maxRoutines,
     ),
     PisarActionSpec(
       kind: PisarActionKind.renameRoutine,
-      weight: 0.15,
+      weight: PisarWeights.renameRoutine,
       applicable: (s) => s.routines.isNotEmpty,
     ),
     PisarActionSpec(
       kind: PisarActionKind.duplicateRoutine,
-      weight: 0.10,
-      applicable: (s) => s.routines.isNotEmpty,
+      weight: PisarWeights.duplicateRoutine,
+      applicable: (s) =>
+          s.routines.isNotEmpty && s.routines.length < s.maxRoutines,
     ),
     PisarActionSpec(
       kind: PisarActionKind.deleteRoutine,
-      weight: 0.10,
+      weight: PisarWeights.deleteRoutine,
       applicable: (s) => s.routines.values.any((r) => !r.completed),
     ),
     PisarActionSpec(
       kind: PisarActionKind.attachRoutineField,
-      weight: 0.10,
+      weight: PisarWeights.attachRoutineField,
       applicable: (s) => s.routines.isNotEmpty && s.leafFields.isNotEmpty,
     ),
     PisarActionSpec(
       kind: PisarActionKind.detachRoutineField,
-      weight: 0.05,
+      weight: PisarWeights.detachRoutineField,
       applicable: (s) =>
           s.routines.values.any((r) => r.fieldParents.length > 1),
     ),
-    // -- Structural: traces. --------------------------------------------
+    // -- Structural: traces. ------------------------------------------
     //
-    // Creating traces must outweigh completing routines, otherwise each
-    // routine finishes before it can accumulate a history. The weight
-    // below is calibrated so that roughly half a dozen traces land per
-    // routine on average.
+    // Creation dominates the mix; edits and updates follow at lower
+    // weights. The two text paths are kept distinct by design: editText
+    // appends to a body, updateTraceText rewrites it with a prefix.
     PisarActionSpec(
       kind: PisarActionKind.createTrace,
-      weight: 2.50,
+      weight: PisarWeights.createTrace,
       applicable: (s) => s.routines.values.any((r) => !r.completed),
     ),
     PisarActionSpec(
       kind: PisarActionKind.updateTraceText,
-      weight: 0.30,
+      weight: PisarWeights.updateTraceText,
       applicable: (s) =>
           s.traces.values.any((t) => t.kind == 'text' && t.hasText),
     ),
     PisarActionSpec(
       kind: PisarActionKind.updateTraceItems,
-      weight: 0.30,
+      weight: PisarWeights.updateTraceItems,
       applicable: (s) => s.traces.values.any((t) => t.kind == 'checklist'),
     ),
     PisarActionSpec(
       kind: PisarActionKind.deleteTrace,
-      weight: 0.05,
+      weight: PisarWeights.deleteTrace,
       applicable: (s) => s.traces.isNotEmpty,
     ),
     PisarActionSpec(
       kind: PisarActionKind.attachTraceField,
-      weight: 0.05,
+      weight: PisarWeights.attachTraceField,
       applicable: (s) => s.traces.isNotEmpty && s.leafFields.isNotEmpty,
     ),
-    // -- Temporal: routine blocks. --------------------------------------
+    // -- Temporal: routine blocks. ------------------------------------
+    //
+    // A routine's life is mostly start and pause; both kinds stay well
+    // above the structural tail.
     PisarActionSpec(
       kind: PisarActionKind.startBlock,
-      weight: 0.60,
+      weight: PisarWeights.startBlock,
       applicable: (s) => s.routines.values.any(
         (r) => !r.completed && r.runningBlockKind == null,
       ),
     ),
     PisarActionSpec(
       kind: PisarActionKind.pauseBlock,
-      weight: 0.30,
+      weight: PisarWeights.pauseBlock,
       applicable: (s) =>
           s.routines.values.any((r) => r.runningBlockKind != null),
     ),
-    // -- Temporal: routine lifecycle. -----------------------------------
+    // -- Temporal: routine lifecycle. ---------------------------------
     //
-    // Completion is the terminal act; keeping it near one means routines
-    // complete at a healthy rate without starving trace accumulation.
+    // Completion trails creation slightly, so the population drifts
+    // toward unfinished over a run but does not starve the trace
+    // stream. Reopen, duplicate and delete all sit at 0.05.
     PisarActionSpec(
       kind: PisarActionKind.completeRoutine,
-      weight: 1.00,
+      weight: PisarWeights.completeRoutine,
       applicable: (s) => s.routines.values.any((r) => !r.completed),
     ),
     PisarActionSpec(
       kind: PisarActionKind.reopenRoutine,
-      weight: 0.10,
+      weight: PisarWeights.reopenRoutine,
       applicable: (s) => s.routines.values.any((r) => r.completed),
     ),
     PisarActionSpec(
       kind: PisarActionKind.scheduleFuture,
-      weight: 0.60,
+      weight: PisarWeights.scheduleFuture,
       applicable: (s) => s.routines.values.any(
         (r) =>
             !r.completed && r.scheduledAt == null && r.runningBlockKind == null,
@@ -290,62 +333,67 @@ class PisarActionTable {
     ),
     PisarActionSpec(
       kind: PisarActionKind.schedulePast,
-      weight: 0.05,
+      weight: PisarWeights.schedulePast,
       applicable: (s) =>
           s.routines.values.any((r) => !r.completed && r.scheduledAt == null),
     ),
     PisarActionSpec(
       kind: PisarActionKind.setNotice,
-      weight: 0.10,
+      weight: PisarWeights.setNotice,
       applicable: (s) =>
           s.routines.values.any((r) => r.scheduledAt != null && !r.noticeSet),
     ),
     PisarActionSpec(
       kind: PisarActionKind.clearNotice,
-      weight: 0.02,
+      weight: PisarWeights.clearNotice,
       applicable: (s) => s.routines.values.any((r) => r.noticeSet),
     ),
-    // -- Edits. ----------------------------------------------------------
+    // -- Edits. --------------------------------------------------------
+    //
+    // Overwrite actions on an existing routine. Each is a distinct
+    // journal operation from its corresponding set action by intent,
+    // not by effect.
     PisarActionSpec(
       kind: PisarActionKind.editBlockTime,
-      weight: 0.50,
+      weight: PisarWeights.editBlockTime,
       applicable: (s) => s.routines.isNotEmpty,
     ),
     PisarActionSpec(
       kind: PisarActionKind.editSchedule,
-      weight: 0.15,
+      weight: PisarWeights.editSchedule,
       applicable: (s) => s.routines.values.any((r) => r.scheduledAt != null),
     ),
     PisarActionSpec(
       kind: PisarActionKind.editNotice,
-      weight: 0.05,
+      weight: PisarWeights.editNotice,
       applicable: (s) =>
           s.routines.values.any((r) => r.scheduledAt != null && r.noticeSet),
     ),
     PisarActionSpec(
       kind: PisarActionKind.editText,
-      weight: 0.30,
+      weight: PisarWeights.editText,
       applicable: (s) =>
           s.traces.values.any((t) => t.kind == 'text' && t.hasText),
     ),
     PisarActionSpec(
       kind: PisarActionKind.editChecklist,
-      weight: 0.30,
+      weight: PisarWeights.editChecklist,
       applicable: (s) => s.traces.values.any((t) => t.kind == 'checklist'),
     ),
-    // -- Operational. ---------------------------------------------------
+    // -- Operational. --------------------------------------------------
     PisarActionSpec(
       kind: PisarActionKind.applySeriesMonth,
-      weight: 0.05,
-      applicable: (s) => s.routines.isNotEmpty,
+      weight: PisarWeights.applySeriesMonth,
+      applicable: (s) =>
+          s.routines.isNotEmpty && s.seriesMonthsApplied < s.maxSeriesMonths,
     ),
   ];
 
   /// Weighted random pick among currently applicable actions. Returns
   /// null when nothing is applicable, which the executor treats as a
-  /// signal to skip the moment and step the cursor forward. The pick uses
-  /// [rng.nextDouble] times the total weight, so the same seed and the
-  /// same snapshot always produce the same choice.
+  /// signal to skip the moment and step the cursor forward. The pick
+  /// uses [rng.nextDouble] times the total weight, so the same seed and
+  /// the same snapshot always produce the same choice.
   static PisarActionKind? pick(Random rng, PisarPlanState state) {
     var total = 0.0;
     for (final spec in actions) {
@@ -370,8 +418,8 @@ class PisarActionTable {
   static PisarActionSpec byKind(PisarActionKind kind) =>
       actions.firstWhere((s) => s.kind == kind);
 
-  /// Returns the list of kinds currently applicable. Useful for tests and
-  /// diagnostics; the picker does not use it directly.
+  /// Returns the list of kinds currently applicable. Useful for tests
+  /// and diagnostics; the picker does not use it directly.
   static List<PisarActionKind> applicableKinds(PisarPlanState state) => [
     for (final spec in actions)
       if (spec.weight > 0 && spec.applicable(state)) spec.kind,

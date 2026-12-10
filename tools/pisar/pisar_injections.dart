@@ -11,6 +11,10 @@
 // The DLO is written before compaction because compaction may drop source
 // rows protected only by disputed dead letters; capturing after would see
 // orphans. This ordering matches the rule argen learned the hard way.
+//
+// Injection constants (the dangling-target base id and the conflict-name
+// prefix) and the DLO file name come from PisarTuning and PisarArtifacts
+// respectively, so the injector carries no bare numbers or filenames.
 
 import 'dart:convert';
 import 'dart:io';
@@ -25,6 +29,7 @@ import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/export_import/application/dlo_archive.dart';
 
 import 'pisar_config.dart';
+import 'pisar_tuning.dart';
 
 /// One injected failure, as created by [injectFailures]. Carries the
 /// journal row id, the projection it targets, and the failure kind used
@@ -205,7 +210,7 @@ Future<int?> _injectOne({
         type: JournalType.trace,
         flags: flags | JournalFlag.correction,
         body: jsonEncode({
-          'target': 999999 + i,
+          'target': PisarTuning.danglingTargetBase + i,
           'kind': 'text',
           'slot': 'note',
           'text': 'dangling_$i',
@@ -312,7 +317,7 @@ Future<int> injectImportConflicts({
       body: jsonEncode({
         'action': 'rename',
         'routine': source.id,
-        'name': 'conflict_$i',
+        'name': '${PisarTuning.conflictNamePrefix}$i',
       }),
     );
     try {
@@ -337,7 +342,7 @@ Future<String?> writeDlo({
   final failures = await repository.unresolvedProjectionFailures();
   final conflicts = await repository.unresolvedImportConflicts();
   if (failures.isEmpty && conflicts.isEmpty) return null;
-  final file = File(p.join(outDir.path, 'dlo.json'));
+  final file = File(p.join(outDir.path, PisarArtifacts.dloFile));
   file.writeAsStringSync(
     DloArchive.encode(failures: failures, conflicts: conflicts),
   );

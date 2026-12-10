@@ -8,6 +8,10 @@
 // (origin_key, source_path) pair to a path inside the ZIP. Media content
 // lives as files, never in event bodies, matching the application's own
 // export format.
+//
+// File and directory names (the ZIP itself, the loose parts, the state
+// stub, gen-params) come from PisarArtifacts, so a rename touches the
+// tuning file rather than this one.
 
 import 'dart:convert';
 import 'dart:io';
@@ -19,6 +23,8 @@ import 'package:polyrutina/core/data/journal_layer.dart';
 import 'package:polyrutina/core/domain/journal_entry.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
+
+import 'pisar_tuning.dart';
 
 /// Result of an export pass: what was written and where. Null paths mean
 /// that the corresponding artifact was skipped, either because it was
@@ -136,9 +142,12 @@ Future<PisarExportReport> exportJournalCopy({
       if (!seenSourcePaths.add(sourceKey)) continue;
       final fileName = p.basename(path);
       // Include the origin key in the archive path. Within a single pisar
-      // run there is only one origin, but the archive format contract keys
-      // media on (origin_key, source_path). Two origins with the same seq
-      // and basename would otherwise silently overwrite each other.
+      // run there is only one origin, but the archive format contract
+      // keys media on (origin_key, source_path). Two origins with the
+      // same seq and basename would otherwise silently overwrite each
+      // other. The 'media/' prefix is part of the archive layout, not a
+      // filesystem path, so it stays here rather than moving into
+      // PisarArtifacts.
       final archivePath = 'media/${entry.originKey}/${entry.seq}/$fileName';
       if (!seenArchivePaths.add(archivePath)) {
         warnings.add('archive path collision $archivePath');
@@ -189,9 +198,12 @@ Future<PisarExportReport> exportJournalCopy({
 
   // gen-params.json is written earlier by the pipeline; when present it
   // rides along inside the archive so the ZIP is self-describing.
-  final genParamsPath = p.join(exportsDir.path, 'gen-params.json');
+  final genParamsPath = p.join(exportsDir.path, PisarArtifacts.genParamsFile);
   if (File(genParamsPath).existsSync()) {
-    addString('gen-params.json', File(genParamsPath).readAsStringSync());
+    addString(
+      PisarArtifacts.genParamsFile,
+      File(genParamsPath).readAsStringSync(),
+    );
   }
 
   // Media files are copied byte-for-byte. Missing source files are a
@@ -211,7 +223,7 @@ Future<PisarExportReport> exportJournalCopy({
   if (zipBytes == null) {
     throw StateError('ZipEncoder().encode returned null');
   }
-  final zipPath = p.join(exportsDir.path, 'pisar_journal_copy.zip');
+  final zipPath = p.join(exportsDir.path, PisarArtifacts.journalZipFile);
   File(zipPath).writeAsBytesSync(zipBytes);
 
   // -- State data.json stub. -------------------------------------------
@@ -233,7 +245,7 @@ Future<PisarExportReport> exportJournalCopy({
       'fields': <dynamic>[],
       'series': <String, dynamic>{},
     };
-    stateStubPath = p.join(exportsDir.path, 'data.json');
+    stateStubPath = p.join(exportsDir.path, PisarArtifacts.stateStubFile);
     File(
       stateStubPath,
     ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(stub));

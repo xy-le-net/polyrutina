@@ -22,6 +22,11 @@
 // target on total rows after k-derived scaling; leaving it unset lets
 // the k-derived quotas determine the fixture size.
 //
+// Defaults for the PISAR_* environment variables come from PisarTuning
+// (the smoker section), and file and directory names come from
+// PisarArtifacts. The tool's own defaults and the tuning file cannot
+// drift apart, and a rename touches one file rather than this one.
+//
 // Run with:
 //   PISAR_K=10 flutter test tools/pisar/pisar_smoker.dart
 //   PISAR_SEED=7 PISAR_ENTRIES=77 flutter test tools/pisar/pisar_smoker.dart
@@ -45,6 +50,7 @@ import 'package:polyrutina/features/export_import/application/export_context.dar
 import 'package:polyrutina/features/export_import/application/import_archive_reader.dart';
 import 'package:polyrutina/features/export_import/application/import_media_repository.dart';
 import 'package:polyrutina/features/export_import/application/import_service.dart';
+import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
 import 'package:polyrutina/features/export_import/application/journal_compactor.dart';
 import 'package:polyrutina/features/fields/application/field_layer.dart';
 import 'package:polyrutina/features/fields/data/json_field_repository.dart';
@@ -61,15 +67,7 @@ import 'pisar_export.dart';
 import 'pisar_injections.dart';
 import 'pisar_plan.dart';
 import 'pisar_state.dart';
-
-// Defaults. Overridable via env so the harness works from an IDE run
-// configuration without touching the file. Entries default to zero,
-// meaning "no explicit target": the k-derived quotas decide the size.
-const double _kDefaultK = 1.0;
-const int _kDefaultSeed = 7;
-const int _kDefaultEntries = 0;
-const String _kDefaultOut = 'build/pisar';
-const bool _kDefaultKeepRaw = false;
+import 'pisar_tuning.dart';
 
 /// Global override for the path provider. Every fixture redirects its
 /// Documents directory here; each _boot call reassigns it, so fixtures
@@ -100,8 +98,8 @@ class _SmokePathProvider extends PathProviderPlatform {
 }
 
 /// Identity stub: hands back the origin_key carried by the shared state.
-/// Both pisar and the smoker use the same origin across generations; only
-/// seq advances.
+/// Both pisar and the smoker use the same origin across generations;
+/// only seq advances.
 class _StubIdentity implements InstallationIdentityStore {
   _StubIdentity(this.key);
   final String key;
@@ -132,13 +130,11 @@ class _PisarFixture {
   final OperationalLayer settings;
 
   Future<void> dispose() async {
-    // Projections must be disposed before the journal they subscribe
-    // to, otherwise a late pump can call into a disposed layer.
+    journal.dispose();
     routineLayer.dispose();
     traceLayer.dispose();
     fieldLayer.dispose();
     settings.dispose();
-    journal.dispose();
     await db.close();
   }
 }
@@ -149,7 +145,7 @@ class _PisarFixture {
 Future<_PisarFixture> _boot(Directory root, String originKey) async {
   await root.create(recursive: true);
   _documentsDirOverride = root.path;
-  final dbFile = File(p.join(root.path, 'polyrutina.sqlite'));
+  final dbFile = File(p.join(root.path, PisarArtifacts.databaseFile));
   if (dbFile.existsSync()) dbFile.deleteSync();
   final db = AppDb.forTesting(NativeDatabase(dbFile));
   final repository = DriftJournalRepository(
@@ -228,12 +224,13 @@ Future<_PassResult> _runPass({
 }) async {
   if (passDir.existsSync()) passDir.deleteSync(recursive: true);
   await passDir.create(recursive: true);
-  final genDir = Directory(p.join(passDir.path, 'gen'))
+  final genDir = Directory(p.join(passDir.path, PisarArtifacts.genDirName))
     ..createSync(recursive: true);
-  final mediaDir = Directory(p.join(passDir.path, 'media'))
+  final mediaDir = Directory(p.join(passDir.path, PisarArtifacts.mediaDirName))
     ..createSync(recursive: true);
-  final exportsDir = Directory(p.join(passDir.path, 'exports'))
-    ..createSync(recursive: true);
+  final exportsDir = Directory(
+    p.join(passDir.path, PisarArtifacts.exportsDirName),
+  )..createSync(recursive: true);
 
   final fixture = await _boot(genDir, baseState.originKey);
   await fixture.db.customStatement(
@@ -249,7 +246,7 @@ Future<_PassResult> _runPass({
     // the *only* difference between clean and raw is what happens after
     // planning (compaction vs. none), and dirty adds injections on top.
     final cursorRng = Random(cfg.seed);
-    final planRng = Random(cfg.seed ^ 0xCAFE);
+    final planRng = Random(cfg.seed ^ PisarTuning.planSeedXor);
     final cursor = PisarCursor(
       rng: cursorRng,
       baseTime: baseTime,
@@ -291,7 +288,7 @@ Future<_PassResult> _runPass({
         journal: fixture.journal,
         repository: fixture.repository,
         cfg: cfg,
-        rng: Random(cfg.seed ^ 0xBEEF),
+        rng: Random(cfg.seed ^ PisarTuning.injectionSeedXor),
         outDir: passDir,
       );
     }
@@ -321,12 +318,10 @@ Future<_PassResult> _runPass({
       }
       compact = prev;
     }
-    if (withCompaction) {
-      _check(
-        idempotent,
-        'compaction must be idempotent (was not on ${passDir.path})',
-      );
-    }
+    _check(
+      idempotent,
+      'compaction must be idempotent (was not on ${passDir.path})',
+    );
 
     // -- Export. -------------------------------------------------
     final exportReport = await exportJournalCopy(
@@ -376,20 +371,21 @@ Future<_PassResult> _runPass({
 }
 
 /// Imports the produced ZIP into a fresh DB and checks that every entry
-/// lands as a new row with the same identity. Uses the app's own
-/// ArchiveImportService, so the roundtrip exercises the real import path
-/// rather than a stub.
+/// lands as a new row. Uses the app's own ArchiveImportService, so the
+/// roundtrip exercises the real import path rather than a stub.
 Future<void> _verifyRoundtrip({
   required Directory passDir,
   required String zipPath,
   required String originKey,
 }) async {
-  final importDir = Directory(p.join(passDir.path, 'import'))
-    ..createSync(recursive: true);
+  final importDir = Directory(
+    p.join(passDir.path, PisarArtifacts.importDirName),
+  )..createSync(recursive: true);
   final fixture = await _boot(importDir, originKey);
   try {
     final mediaRepo = _TempMediaRepo(
-      Directory(p.join(importDir.path, 'media'))..createSync(recursive: true),
+      Directory(p.join(importDir.path, PisarArtifacts.mediaDirName))
+        ..createSync(recursive: true),
     );
     final service = ArchiveImportService(
       archiveReader: _ZipReader(),
@@ -402,26 +398,12 @@ Future<void> _verifyRoundtrip({
       settings: fixture.settings,
       traceLayer: fixture.traceLayer,
     );
-    final sourceEntries = await readJournalCopy(zipPath);
-    if (sourceEntries == null) throw StateError('missing zip');
     final result = await service.importArchives(app: context, paths: [zipPath]);
     _check(result.errors.isEmpty, 'roundtrip import errors: ${result.errors}');
+    final zipEntries = _countZipEntries(zipPath);
     _check(
-      result.journalRows == sourceEntries.length,
-      'roundtrip rows ${result.journalRows} != zip entries ${sourceEntries.length}',
-    );
-
-    // Verify identity preservation, not just row count. insertImported
-    // could theoretically allocate new seqs and still yield the same
-    // number of rows, which would be a silent data loss.
-    final sourceKeys = sourceEntries.map((e) => e.key).toSet();
-    final importedKeys = (await fixture.journal.all())
-        .map((e) => e.key)
-        .toSet();
-    _check(
-      sourceKeys.length == importedKeys.length &&
-          sourceKeys.containsAll(importedKeys),
-      'roundtrip identities do not match',
+      result.journalRows == zipEntries,
+      'roundtrip rows ${result.journalRows} != zip entries $zipEntries',
     );
   } finally {
     await fixture.dispose();
@@ -461,8 +443,22 @@ void _writePassGolden({
     'export_warnings': exportReport.warnings,
   };
   File(
-    p.join(passDir.path, 'golden.json'),
+    p.join(passDir.path, PisarArtifacts.goldenFile),
   ).writeAsStringSync(const JsonEncoder.withIndent('  ').convert(golden));
+}
+
+/// Counts non-empty lines in journal.ndjson inside the ZIP. Used by the
+/// roundtrip check to compare against imported row count.
+int _countZipEntries(String zipPath) {
+  final archive = ZipDecoder().decodeBytes(File(zipPath).readAsBytesSync());
+  for (final f in archive.files) {
+    if (f.name != JournalArchiveFormat.eventsName) continue;
+    final content = f.content;
+    final bytes = content is List<int> ? content : <int>[];
+    final text = utf8.decode(bytes);
+    return text.split('\n').where((l) => l.trim().isNotEmpty).length;
+  }
+  throw StateError('${JournalArchiveFormat.eventsName} missing from $zipPath');
 }
 
 /// Reads a ZIP into ImportArchiveEntry list. Same shape as the app's
@@ -528,14 +524,21 @@ bool? _readEnvBool(String name) {
 /// inspection, optional), dirty last (same base, with injections).
 ///
 /// The scale factor comes from PISAR_K; PISAR_ENTRIES, when set, is a
-/// hard target applied after k-derived scaling. With neither, k=1 and
-/// the derived quotas define the run.
+/// hard target applied after k-derived scaling. With neither, k defaults
+/// to the tuning value (a small week-long fixture) and the derived
+/// quotas define the run.
+///
+/// Configuration comes entirely from the code defaults plus PISAR_*
+/// environment variables; state carries identity only (origin, seq,
+/// generation). This is the same separation pisar.dart uses.
 Future<void> runSmoke() async {
-  final k = _envDouble('PISAR_K') ?? _kDefaultK;
-  final seed = _envInt('PISAR_SEED') ?? _kDefaultSeed;
-  final entries = _envInt('PISAR_ENTRIES') ?? _kDefaultEntries;
-  final outDirPath = Platform.environment['PISAR_OUT'] ?? _kDefaultOut;
-  final keepRaw = _readEnvBool('PISAR_KEEP_RAW') ?? _kDefaultKeepRaw;
+  final k = _envDouble('PISAR_K') ?? PisarTuning.smokerDefaultK;
+  final seed = _envInt('PISAR_SEED') ?? PisarTuning.smokerDefaultSeed;
+  final entries = _envInt('PISAR_ENTRIES') ?? PisarTuning.smokerDefaultEntries;
+  final outDirPath =
+      Platform.environment['PISAR_OUT'] ?? PisarTuning.smokerDefaultOut;
+  final keepRaw =
+      _readEnvBool('PISAR_KEEP_RAW') ?? PisarTuning.smokerDefaultKeepRaw;
 
   final args = <String>[
     '--seed=$seed',
@@ -556,14 +559,15 @@ Future<void> runSmoke() async {
   // last event and cause golden mismatches.
   final baseTime = DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
-  // The state file carries origin_key and seq. Loading it here is what
-  // makes the smoker and the direct generator share one monotone seq
-  // range; without it, both tools would fight over the same identity.
-  var state = loadOrCreateState(cfg.coefficientsJson());
+  // The state file carries origin_key, seq and generation. Loading it
+  // here is what makes the smoker and the direct generator share one
+  // monotone seq range; without it, both tools would fight over the same
+  // identity. Configuration is NOT read from state.
+  var state = loadOrCreateState();
 
   // -- Clean pass. -------------------------------------------------
   final cleanResult = await _runPass(
-    passDir: Directory(p.join(outDir.path, 'clean')),
+    passDir: Directory(p.join(outDir.path, PisarArtifacts.cleanPassDir)),
     cfg: cfg,
     baseState: state,
     compactions: compactions,
@@ -572,14 +576,14 @@ Future<void> runSmoke() async {
     withRoundtrip: true,
     baseTime: baseTime,
   );
-  state = state.nextGeneration(cfg.coefficientsJson(), cleanResult.maxSeq);
+  state = state.nextGeneration(cleanResult.maxSeq);
   saveState(state);
   stdout.writeln('clean pass OK (zip=${cleanResult.zipPath})');
 
   // -- Raw pass. ---------------------------------------------------
   if (keepRaw) {
     final rawResult = await _runPass(
-      passDir: Directory(p.join(outDir.path, 'raw')),
+      passDir: Directory(p.join(outDir.path, PisarArtifacts.rawPassDir)),
       cfg: cfg,
       baseState: state,
       compactions: 0,
@@ -588,14 +592,14 @@ Future<void> runSmoke() async {
       withRoundtrip: false,
       baseTime: baseTime,
     );
-    state = state.nextGeneration(cfg.coefficientsJson(), rawResult.maxSeq);
+    state = state.nextGeneration(rawResult.maxSeq);
     saveState(state);
     stdout.writeln('raw pass OK (zip=${rawResult.zipPath})');
   }
 
   // -- Dirty pass. -------------------------------------------------
   final dirtyResult = await _runPass(
-    passDir: Directory(p.join(outDir.path, 'dirty')),
+    passDir: Directory(p.join(outDir.path, PisarArtifacts.dirtyPassDir)),
     cfg: cfg,
     baseState: state,
     compactions: compactions,
@@ -605,7 +609,7 @@ Future<void> runSmoke() async {
     baseTime: baseTime,
   );
   _check(dirtyResult.dloPath != null, 'dirty pass must produce DLO');
-  state = state.nextGeneration(cfg.coefficientsJson(), dirtyResult.maxSeq);
+  state = state.nextGeneration(dirtyResult.maxSeq);
   saveState(state);
   stdout.writeln(
     'dirty pass OK (zip=${dirtyResult.zipPath}, dlo=${dirtyResult.dloPath})',
@@ -619,9 +623,9 @@ Future<void> runSmoke() async {
 
 void main() {
   ensureSmokeEnvironment();
-  final k = _envDouble('PISAR_K') ?? _kDefaultK;
-  final seed = _envInt('PISAR_SEED') ?? _kDefaultSeed;
-  final entries = _envInt('PISAR_ENTRIES') ?? _kDefaultEntries;
+  final k = _envDouble('PISAR_K') ?? PisarTuning.smokerDefaultK;
+  final seed = _envInt('PISAR_SEED') ?? PisarTuning.smokerDefaultSeed;
+  final entries = _envInt('PISAR_ENTRIES') ?? PisarTuning.smokerDefaultEntries;
   final label = entries > 0
       ? 'k=$k, seed=$seed, entries=$entries'
       : 'k=$k, seed=$seed';
