@@ -45,7 +45,6 @@ import 'package:polyrutina/features/export_import/application/export_context.dar
 import 'package:polyrutina/features/export_import/application/import_archive_reader.dart';
 import 'package:polyrutina/features/export_import/application/import_media_repository.dart';
 import 'package:polyrutina/features/export_import/application/import_service.dart';
-import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
 import 'package:polyrutina/features/export_import/application/journal_compactor.dart';
 import 'package:polyrutina/features/fields/application/field_layer.dart';
 import 'package:polyrutina/features/fields/data/json_field_repository.dart';
@@ -416,7 +415,9 @@ Future<void> _verifyRoundtrip({
     // could theoretically allocate new seqs and still yield the same
     // number of rows, which would be a silent data loss.
     final sourceKeys = sourceEntries.map((e) => e.key).toSet();
-    final importedKeys = (await fixture.journal.all()).map((e) => e.key).toSet();
+    final importedKeys = (await fixture.journal.all())
+        .map((e) => e.key)
+        .toSet();
     _check(
       sourceKeys.length == importedKeys.length &&
           sourceKeys.containsAll(importedKeys),

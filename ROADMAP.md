@@ -92,6 +92,9 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - Deferred decisions:
   - `trace_layer.dart`: keep soft compatibility (unknown actions are a no-op) or add a strict `throw` for unknown actions; the decision is deferred, and the pisar harness works with the soft path.
   - `deleteSynced` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
+  - `_reloadI18n` recreates `NotificationManager` and `_scheduler` without cancelling queued tasks; check the race under active notifications.
+  - Exercise the real `JournalCompactor.compact` with live layers in the test harness (the current CLI path uses only `reclaimSpace`).
+  - `_wasFirstLaunch` in `OperationalLayer`: the transient flag selects the initial tab (Rubka on the first launch, the calendar afterwards); decide whether the rule is final, whether a cache reset should also re-select the tab, and whether the transient getter stays or the choice derives from `firstRunDone`.
 - Verify function memory state on save failure:
   - inject journal-insert failures into operations that mutate first, including routine rename, flags, and delete, field rename and link changes, and trace edits.
   - after each failure, compare the live model, indexes, cache, and journal.
