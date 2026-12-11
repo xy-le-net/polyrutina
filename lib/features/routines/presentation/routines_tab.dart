@@ -78,32 +78,29 @@ class _RoutineListModel {
   }
 }
 
-// Five display groups plus the deleted tombstones. Ordering is fixed:
-// active, today-scheduled, overdue, other, done, deleted. Empty groups
-// collapse; a divider separates each non-empty boundary.
+// Five display groups. Ordering is fixed: active, today-scheduled,
+// overdue, other, done. Empty groups collapse; a divider separates each
+// non-empty boundary.
 class _RoutineGroups {
   final List<Routine> active = [];
   final List<Routine> today = [];
   final List<Routine> overdue = [];
   final List<Routine> other = [];
   final List<Routine> done = [];
-  final List<Routine> deleted = [];
 
   bool get isEmpty =>
       active.isEmpty &&
       today.isEmpty &&
       overdue.isEmpty &&
       other.isEmpty &&
-      done.isEmpty &&
-      deleted.isEmpty;
+      done.isEmpty;
 
   int get total =>
       active.length +
       today.length +
       overdue.length +
       other.length +
-      done.length +
-      deleted.length;
+      done.length;
 
   // Number of dividers that precede this group in the visible order,
   // given a set of non-empty groups.
@@ -154,8 +151,6 @@ class _RoutineRow extends _NodeRow {
   final Routine routine;
 }
 
-class _TraceListRow extends _NodeRow {}
-
 class RoutinesTab extends ConsumerStatefulWidget {
   const RoutinesTab({super.key});
 
@@ -179,7 +174,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   // Display filters. Routines that do not match stay hidden.
   bool _showCompleted = true;
   bool _showScheduled = true;
-  bool _showDeleted = false;
   bool _initializedTreeState = false;
 
   int _lastMinute = 0;
@@ -495,7 +489,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           },
         ),
     ];
-    if (!r.completed && !running && !r.deleted) {
+    if (!r.completed && !running) {
       subs.add(
         PultSpec(
           id: 'complete_${r.id}',
@@ -831,7 +825,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     final routines = <Routine>[];
     for (final r in readProvider(context, routineLayerProvider).routines) {
-      if (r.deleted) continue;
       if (r.fieldParents.contains(nodeId)) continue;
       routines.add(r);
     }
@@ -976,8 +969,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  // Five fixed groups: active, today, overdue, other, done. Deleted
-  // tombstones form a sixth group only when the deleted filter is on.
+  // Five fixed groups: active, today, overdue, other, done.
   _RoutineGroups _splitRoutines(
     List<Routine> routines,
     int now, {
@@ -993,10 +985,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     for (final r in routines) {
       if (excludedIds.contains(r.id)) continue;
-      if (r.deleted) {
-        if (_showDeleted) groups.deleted.add(r);
-        continue;
-      }
       if (r.completed) {
         if (_showCompleted) groups.done.add(r);
         continue;
@@ -1058,7 +1046,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       final bCompleted = b.completedAt ?? sortPulse(b);
       return bCompleted.compareTo(aCompleted);
     });
-    groups.deleted.sort((a, b) => b.id.compareTo(a.id));
 
     return groups;
   }
