@@ -1,3 +1,4 @@
+// lib/features/settings/application/operational_layer.dart
 // Coordinates persisted preferences, shift state, and time-series history.
 
 import 'dart:async';
@@ -22,7 +23,7 @@ import 'package:polyrutina/features/settings/data/json_time_series_repository.da
 
 /// Coordinates persisted app preferences, shift state, and time-series data.
 class OperationalLayer extends ChangeNotifier implements OperationalAccess {
-  static const int _schemaVersion = 5;
+  static const int _schemaVersion = 6;
 
   final ThemeStore _themes = ThemeStore();
   final BortTime _bortTime = BortTime();
@@ -102,6 +103,8 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   }
 
   String lang = 'ru';
+  // Landing screen for back/escape gestures: 'routines' or 'days'.
+  String mainScreen = 'routines';
   String anchor = 'tl';
   bool labelsButtons = true;
   bool haptics = true;
@@ -134,6 +137,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int selectedFlags = 0;
   int lastExportId = 0;
   int lastRereadId = 0;
+
   /// Unix seconds of the first day of the last month the calendar was
   /// showing. Null means "no record"; the tab falls back to the current
   /// month in that case.
@@ -152,15 +156,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
   Map<String, Map<String, int>> exportCounters = {};
 
-  // Layout dimensions are multipliers of the shared pult side.
-  double kPult = 1.0;
-  double kPultSmall = 0.8889;
+  // Layout dimensions are multipliers of the shared pult side. The pult
+  // size itself is owned by PultState; only secondary offsets live here.
   double kBlockGap = 0.1;
   double kFramePad = 0.1875;
-  double kTitle = 0.4;
-  double kNumber = 0.4;
   double kNumberSmall = 0.3;
-  double kName = 0.5;
   double kRadius = 0.15;
   double kStroke = 0.0075;
 
@@ -393,6 +393,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
       scale = (data['scale'] as num?)?.toDouble() ?? scale;
       lang = data['lang'] as String? ?? lang;
+      mainScreen = data['main_screen'] as String? ?? mainScreen;
       anchor = data['anchor'] as String? ?? anchor;
       labelsButtons = data['labels_buttons'] as bool? ?? labelsButtons;
       haptics = data['haptics'] as bool? ?? haptics;
@@ -422,15 +423,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
         defaultSlots = ds.map((e) => e.toString()).toSet();
       }
 
-      kPult = (data['k_pult'] as num?)?.toDouble() ?? kPult;
-      kPultSmall = (data['k_pult_small'] as num?)?.toDouble() ?? kPultSmall;
       kBlockGap = (data['k_block_gap'] as num?)?.toDouble() ?? kBlockGap;
       kFramePad = (data['k_frame_pad'] as num?)?.toDouble() ?? kFramePad;
-      kTitle = (data['k_title'] as num?)?.toDouble() ?? kTitle;
-      kNumber = (data['k_number'] as num?)?.toDouble() ?? kNumber;
       kNumberSmall =
           (data['k_number_small'] as num?)?.toDouble() ?? kNumberSmall;
-      kName = (data['k_name'] as num?)?.toDouble() ?? kName;
       kRadius = (data['k_radius'] as num?)?.toDouble() ?? kRadius;
       kStroke = (data['k_stroke'] as num?)?.toDouble() ?? kStroke;
     } catch (_) {}
@@ -452,6 +448,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
     scale = (data['scale'] as num?)?.toDouble() ?? scale;
     lang = data['lang'] as String? ?? lang;
+    mainScreen = data['main_screen'] as String? ?? mainScreen;
     anchor = data['anchor'] as String? ?? anchor;
     labelsButtons = data['labels_buttons'] as bool? ?? labelsButtons;
     haptics = data['haptics'] as bool? ?? haptics;
@@ -502,17 +499,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
     lastExportId = (data['last_export_id'] as num?)?.toInt() ?? lastExportId;
     lastRereadId = (data['last_reread_id'] as num?)?.toInt() ?? lastRereadId;
-    lastOpenedCalendarMonth =
-        (data['last_opened_calendar_month'] as num?)?.toInt();
+    lastOpenedCalendarMonth = (data['last_opened_calendar_month'] as num?)
+        ?.toInt();
 
-    kPult = (data['k_pult'] as num?)?.toDouble() ?? kPult;
-    kPultSmall = (data['k_pult_small'] as num?)?.toDouble() ?? kPultSmall;
     kBlockGap = (data['k_block_gap'] as num?)?.toDouble() ?? kBlockGap;
     kFramePad = (data['k_frame_pad'] as num?)?.toDouble() ?? kFramePad;
-    kTitle = (data['k_title'] as num?)?.toDouble() ?? kTitle;
-    kNumber = (data['k_number'] as num?)?.toDouble() ?? kNumber;
     kNumberSmall = (data['k_number_small'] as num?)?.toDouble() ?? kNumberSmall;
-    kName = (data['k_name'] as num?)?.toDouble() ?? kName;
     kRadius = (data['k_radius'] as num?)?.toDouble() ?? kRadius;
     kStroke = (data['k_stroke'] as num?)?.toDouble() ?? kStroke;
 
@@ -807,6 +799,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     blockControl = false;
     lastExportId = 0;
     lastRereadId = 0;
+    mainScreen = 'routines';
     kBlockGap = 0.1;
     kFramePad = 0.1875;
     kRadius = 0.15;
@@ -917,6 +910,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       case 'lang':
         lang = value;
         break;
+      case 'main_screen':
+        mainScreen = value;
+        break;
       case 'anchor':
         anchor = value;
         break;
@@ -1000,29 +996,14 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       case 'map_scale':
         mapScale = int.tryParse(value) ?? mapScale;
         break;
-      case 'k_pult':
-        kPult = double.tryParse(value) ?? kPult;
-        break;
-      case 'k_pult_small':
-        kPultSmall = double.tryParse(value) ?? kPultSmall;
-        break;
       case 'k_block_gap':
         kBlockGap = double.tryParse(value) ?? kBlockGap;
         break;
       case 'k_frame_pad':
         kFramePad = double.tryParse(value) ?? kFramePad;
         break;
-      case 'k_title':
-        kTitle = double.tryParse(value) ?? kTitle;
-        break;
-      case 'k_number':
-        kNumber = double.tryParse(value) ?? kNumber;
-        break;
       case 'k_number_small':
         kNumberSmall = double.tryParse(value) ?? kNumberSmall;
-        break;
-      case 'k_name':
-        kName = double.tryParse(value) ?? kName;
         break;
       case 'k_radius':
         kRadius = double.tryParse(value) ?? kRadius;
@@ -1071,6 +1052,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'theme_auto': _themes.auto,
       'scale': scale,
       'lang': lang,
+      'main_screen': mainScreen,
       'anchor': anchor,
       'labels_buttons': labelsButtons,
       'haptics': haptics,
@@ -1095,14 +1077,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'last_export_id': lastExportId,
       'last_reread_id': lastRereadId,
       'last_opened_calendar_month': lastOpenedCalendarMonth,
-      'k_pult': kPult,
-      'k_pult_small': kPultSmall,
       'k_block_gap': kBlockGap,
       'k_frame_pad': kFramePad,
-      'k_title': kTitle,
-      'k_number': kNumber,
       'k_number_small': kNumberSmall,
-      'k_name': kName,
       'k_radius': kRadius,
       'k_stroke': kStroke,
       'collapsed_blocks': cbOut,
@@ -1138,6 +1115,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['theme_auto'] = _themes.auto.toString();
     out['scale'] = scale.toStringAsFixed(2);
     out['lang'] = lang;
+    out['main_screen'] = mainScreen;
     out['labels_buttons'] = labelsButtons.toString();
     out['haptics'] = haptics.toString();
     out['haptic_intensity'] = hapticIntensity.toString();
@@ -1155,14 +1133,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['mutex_slots'] = mutexSlots.toString();
     out['map_scale'] = mapScale.toString();
     out['mutex_shift'] = mutexShift.toString();
-    out['k_pult'] = kPult.toStringAsFixed(4);
-    out['k_pult_small'] = kPultSmall.toStringAsFixed(4);
     out['k_block_gap'] = kBlockGap.toStringAsFixed(4);
     out['k_frame_pad'] = kFramePad.toStringAsFixed(4);
-    out['k_title'] = kTitle.toStringAsFixed(4);
-    out['k_number'] = kNumber.toStringAsFixed(4);
     out['k_number_small'] = kNumberSmall.toStringAsFixed(4);
-    out['k_name'] = kName.toStringAsFixed(4);
     out['k_radius'] = kRadius.toStringAsFixed(4);
     out['k_stroke'] = kStroke.toStringAsFixed(4);
     return out;
@@ -1174,6 +1147,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'theme_auto': 'bool',
     'scale': 'string',
     'lang': 'string',
+    'main_screen': 'string',
     'labels_buttons': 'bool',
     'haptics': 'bool',
     'left_handed': 'bool',
@@ -1184,14 +1158,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'mutex_shift': 'bool',
     'shift_enabled': 'bool',
     'map_scale': 'string',
-    'k_pult': 'string',
-    'k_pult_small': 'string',
     'k_block_gap': 'string',
     'k_frame_pad': 'string',
-    'k_title': 'string',
-    'k_number': 'string',
     'k_number_small': 'string',
-    'k_name': 'string',
     'k_radius': 'string',
     'k_stroke': 'string',
   };

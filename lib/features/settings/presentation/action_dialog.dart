@@ -14,6 +14,7 @@ import 'package:polyrutina/shared/presentation/widgets/notice_dialog.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
+import 'package:polyrutina/shared/presentation/widgets/wheel_picker.dart';
 
 class _SeriesUi {
   final String labelKey;
@@ -84,20 +85,10 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
     _month = n.month;
   }
 
-  void _shift(int delta) {
+  void _jumpTo(int year, int month) {
     setState(() {
-      var m = _month + delta;
-      var y = _year;
-      while (m < 1) {
-        m += 12;
-        y--;
-      }
-      while (m > 12) {
-        m -= 12;
-        y++;
-      }
-      _year = y;
-      _month = m;
+      _year = year;
+      _month = month;
     });
   }
 
@@ -169,11 +160,91 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
     }
   }
 
+  // The month label opens a wheel picker (two columns: year and
+  // month) in the shared WheelValuePicker — the "листалка" is now a
+  // picker, not a pair of arrows. The arrows next to it remain for a
+  // quick step through adjacent months.
+  Future<void> _openMonthPicker() async {
+    final now = DateTime.now();
+    final startYear = now.year - 5;
+    final endYear = now.year + 1;
+    final i18n = readProvider(context, i18nProvider)!;
+    var pickYear = _year;
+    var pickMonth = _month;
+
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.transparent,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final columns = <WheelColumn>[
+              WheelColumn(
+                label: '—',
+                value: (pickYear - startYear).clamp(0, endYear - startYear),
+                itemCount: endYear - startYear + 1,
+                onChanged: (v) =>
+                    setDialogState(() => pickYear = startYear + v),
+                formatter: (v) => '${startYear + v}',
+              ),
+              WheelColumn(
+                label: '—',
+                value: pickMonth - 1,
+                itemCount: 12,
+                onChanged: (v) => setDialogState(() => pickMonth = v + 1),
+                formatter: (v) => i18n.t('month.${v + 1}'),
+              ),
+            ];
+            final dialogSide = widget.side.clamp(
+              24.0,
+              MediaQuery.sizeOf(context).width / 4.6,
+            );
+            final metrics = BortMetrics.of(context, compact: true);
+            return DialogFrame(
+              onDismiss: () => Navigator.of(ctx).pop(),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    height: dialogSide * BortMetrics.wheelHeightFactor,
+                    child: WheelValuePicker(columns: columns, side: dialogSide),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      LinkText(
+                        text: i18n.t('common.cancel'),
+                        fontSize: metrics.actionFontSize,
+                        padding: metrics.actionPadding,
+                        onTap: () => Navigator.of(ctx).pop(),
+                      ),
+                      LinkText(
+                        text: i18n.t('common.ok'),
+                        fontSize: metrics.actionFontSize,
+                        padding: metrics.actionPadding,
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _jumpTo(pickYear, pickMonth);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bort = readProvider(context, operationalLayerProvider);
     final i18n = readProvider(context, i18nProvider)!;
     final side = widget.side;
+    final metrics = BortMetrics.of(context, compact: true);
 
     final ui = _ui[widget.seriesKey];
     if (ui == null) {
@@ -209,6 +280,8 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
             ),
           ),
           SizedBox(height: side * bort.kFramePad * 0.5),
+          // Pults and the month label share the standard pult side, so
+          // they line up with every other control in the interface.
           Center(
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -219,21 +292,28 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
                     icon: Directionality.of(context) == TextDirection.rtl
                         ? Icons.chevron_right
                         : Icons.chevron_left,
-                    onTap: () => _shift(-1),
+                    onTap: () => _jumpTo(
+                      _month == 1 ? _year - 1 : _year,
+                      _month == 1 ? 12 : _month - 1,
+                    ),
                   ),
                   fg: bort.fg,
                   bg: bort.bg,
                   signal: bort.fgsignal,
-                  overrideSize: side * bort.kPultSmall,
+                  overrideSize: side,
                 ),
                 SizedBox(width: side * 0.3),
-                Text(
-                  _monthTitle(),
-                  style: TextStyle(
-                    color: bort.fg,
-                    fontSize: BortMetrics.of(
-                      context,
-                    ).textSize(BortTextRole.base),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openMonthPicker,
+                  child: Text(
+                    _monthTitle(),
+                    style: TextStyle(
+                      color: bort.fg,
+                      fontSize: BortMetrics.of(
+                        context,
+                      ).textSize(BortTextRole.base),
+                    ),
                   ),
                 ),
                 SizedBox(width: side * 0.3),
@@ -243,12 +323,15 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
                     icon: Directionality.of(context) == TextDirection.rtl
                         ? Icons.chevron_left
                         : Icons.chevron_right,
-                    onTap: () => _shift(1),
+                    onTap: () => _jumpTo(
+                      _month == 12 ? _year + 1 : _year,
+                      _month == 12 ? 1 : _month + 1,
+                    ),
                   ),
                   fg: bort.fg,
                   bg: bort.bg,
                   signal: bort.fgsignal,
-                  overrideSize: side * bort.kPultSmall,
+                  overrideSize: side,
                 ),
               ],
             ),
@@ -301,7 +384,7 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
                   fg: keys.isEmpty ? bort.mid : bort.fg,
                   bg: bort.bg,
                   signal: bort.fgsignal,
-                  overrideSize: side * bort.kPultSmall,
+                  overrideSize: side,
                 ),
                 SizedBox(width: side * 0.3),
                 Pult(
@@ -313,14 +396,14 @@ class _TimeHistoryDialogState extends State<_TimeHistoryDialog> {
                   fg: keys.isEmpty ? bort.mid : bort.fg,
                   bg: bort.bg,
                   signal: bort.fgsignal,
-                  overrideSize: side * bort.kPultSmall,
+                  overrideSize: side,
                 ),
                 SizedBox(width: side * 0.3),
               ],
               LinkText(
                 text: i18n.t('common.ok'),
-                fontSize: BortMetrics.of(context, compact: true).actionFontSize,
-                padding: BortMetrics.of(context, compact: true).actionPadding,
+                fontSize: metrics.actionFontSize,
+                padding: metrics.actionPadding,
                 onTap: () => Navigator.of(context).pop(),
               ),
             ],

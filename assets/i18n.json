@@ -76,6 +76,8 @@
 
     "lang.ru": "Русский",
     "lang.en": "English",
+    "lang.la": "Latina",
+    "lang.zh": "中文",
 
     "bort.bg": "тьма",
     "bort.bgdim": "бумага",
@@ -84,6 +86,7 @@
     "bort.signal": "огонь",
     "bort.scale": "масштаб",
     "bort.lang": "язык",
+    "bort.main_screen": "главный экран",
     "bort.labels_buttons": "подписи",
     "bort.haptics": "вибрация",
     "haptics.level.0": "мягко",
@@ -101,14 +104,9 @@
     "bort.mutex_shift": "смена",
     "bort.permissions": "разрешения",
 
-    "bort.k_pult": "размер пульта",
-    "bort.k_pult_small": "малый пульт",
     "bort.k_block_gap": "промежуток блоков",
     "bort.k_frame_pad": "отбивка рамки",
-    "bort.k_title": "кегль надписи",
-    "bort.k_number": "кегль числа",
     "bort.k_number_small": "кегль числа малый",
-    "bort.k_name": "кегль имени",
     "bort.k_radius": "радиус рамки",
     "bort.k_stroke": "толщина обводки",
 
@@ -269,6 +267,7 @@
     "help.theme.auto": "следовать яркости системы; несовместимо с ночью.",
     "help.bort.scale": "общий масштаб интерфейса.",
     "help.bort.lang": "язык надписей.",
+    "help.bort.main_screen": "экран, к которому возвращают жесты возврата и escape.",
     "help.bort.labels_buttons": "показывать подписи у пультов.",
     "help.bort.haptics": "нажмите, чтобы включить/выключить; долгое нажатие — выбрать интенсивность.",
     "help.bort.left_handed": "зеркально расположить интерфейс для левой руки.",
@@ -369,6 +368,8 @@
 
     "lang.ru": "Русский",
     "lang.en": "English",
+    "lang.la": "Latina",
+    "lang.zh": "中文",
 
     "bort.bg": "background",
     "bort.bgdim": "soft background",
@@ -377,6 +378,7 @@
     "bort.signal": "signal text",
     "bort.scale": "scale",
     "bort.lang": "language",
+    "bort.main_screen": "main screen",
     "bort.labels_buttons": "labels",
     "bort.haptics": "haptics",
     "haptics.level.0": "soft",
@@ -394,14 +396,9 @@
     "bort.mutex_shift": "shift",
     "bort.permissions": "permissions",
 
-    "bort.k_pult": "pult size",
-    "bort.k_pult_small": "small pult",
     "bort.k_block_gap": "block gap",
     "bort.k_frame_pad": "frame pad",
-    "bort.k_title": "title size",
-    "bort.k_number": "number size",
     "bort.k_number_small": "small number",
-    "bort.k_name": "name size",
     "bort.k_radius": "corner radius",
     "bort.k_stroke": "stroke width",
 
@@ -562,6 +559,7 @@
     "help.theme.auto": "follow the system brightness; incompatible with night.",
     "help.bort.scale": "global interface scale.",
     "help.bort.lang": "language of labels.",
+    "help.bort.main_screen": "screen that back and escape gestures return to.",
     "help.bort.labels_buttons": "show pult labels.",
     "help.bort.haptics": "tap to toggle haptics; long-press to choose intensity.",
     "help.bort.left_handed": "mirror interface layout for left-handed use.",

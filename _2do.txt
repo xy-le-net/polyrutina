@@ -1,0 +1,1 @@
+journal_archive_format.dart отвергает повторы origin_key.seq и origin_key.source_id, но повторы position (числового поля) не отвергает — это как раз пункт из «Далее: проверить прежде изменения» в ROADMAP_ru.md, подтверждён кодом.

@@ -96,6 +96,11 @@ class _TraceFieldState extends ConsumerState<TraceField>
   String get _key =>
       OperationalLayer.traceDraftKey(widget.objectId, widget.slot);
 
+  // A text trace that has already been saved becomes read-only. The
+  // first input locks the trace; later edits go through the journal
+  // as corrections, not through this field.
+  bool get _locked => _traceId != -1 && _lastSent.trim().isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -234,7 +239,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
     if (mounted) setState(() {});
   }
 
-  bool _canSend() => _currentText != _lastSent;
+  bool _canSend() => !_locked && _currentText != _lastSent;
 
   Future<void> _send() async {
     // Unfocusing triggers _autoSend through onCommit.
@@ -335,7 +340,8 @@ class _TraceFieldState extends ConsumerState<TraceField>
     final bort = ref.watch(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
     final canSend = _canSend();
-    final pultSide = widget.side * bort.kPultSmall;
+    final locked = _locked;
+    final pultSide = widget.side;
 
     // A selected checklist pult means every non-empty item is checked.
     final counts = _checklistCounts();
@@ -351,7 +357,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
     final bool isEmpty = _currentText.trim().isEmpty;
     final int maxLines;
     final int minLines;
-    if (_isFocused || !isEmpty) {
+    if (_isFocused || !isEmpty || locked) {
       final mediaInsets = MediaQuery.of(context).viewInsets.bottom;
       final viewInsets = MediaQueryData.fromView(
         View.of(context),
@@ -391,7 +397,9 @@ class _TraceFieldState extends ConsumerState<TraceField>
         key: _fieldKey,
         initial: _currentText,
         fg: widget.fg,
-        readOnly: false,
+        // Once the trace is saved, the field is read-only; further
+        // changes go through the journal, not through the field.
+        readOnly: locked,
         previewWhenUnfocused: true,
         minLines: minLines,
         maxLines: maxLines,
@@ -458,7 +466,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
           TraceMediaRow(
             files: files,
             side: widget.side,
-            fontSize: metrics.textSize(BortTextRole.base),
+            fontSize: metrics.textSize(BortTextRole.caption),
             onOpen: _openMediaViewer,
           ),
         ],
@@ -529,7 +537,7 @@ class TraceFieldActions extends ConsumerWidget {
       }
     }
     final unchecked = total - done;
-    final pultSide = side * bort.kPultSmall;
+    final pultSide = side;
 
     return AnimatedBuilder(
       animation: controller,

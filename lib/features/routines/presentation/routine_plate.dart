@@ -96,19 +96,24 @@ class RoutinePlate extends ConsumerWidget {
     }
 
     final nameSize = metrics.textSize(BortTextRole.base);
+    // Trace chips share the caption size with the block rows, so a
+    // counter on the plate matches the symbols inside a slot.
     final dateSize = metrics.textSize(BortTextRole.caption);
     final numberSize = metrics.textSize(BortTextRole.caption);
-    final pultSide = side * bort.kPultSmall;
+    final pultSide = side;
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
     final framePad = side * bort.kFramePad * 0.6;
     final hasTicker = routine.hasTicker;
+    // Completed routines paint their ticker in the soft colour so the
+    // active rows stand out in the list.
+    final tickerColor = routine.completed ? textSoft : textMain;
 
     // Collect non-empty traces and group media by kind for the plate chips.
     final nonEmptyTraces = <Trace>[];
     final mediaByKind = <String, List<({Trace trace, int index})>>{};
+    var openChecklist = 0;
     var hasNonEmptyChecklist = false;
-    var hasIncompleteChecklist = false;
     for (final trace in traceLayer.attachedTo(routine.id)) {
       var nonEmpty = false;
       if (trace.kind == TraceKind.text && trace.text.trim().isNotEmpty) {
@@ -120,7 +125,7 @@ class RoutinePlate extends ConsumerWidget {
         if (items.isNotEmpty) {
           nonEmpty = true;
           hasNonEmptyChecklist = true;
-          if (items.any((it) => !it.done)) hasIncompleteChecklist = true;
+          openChecklist += items.where((it) => !it.done).length;
         }
       }
       if (nonEmpty) nonEmptyTraces.add(trace);
@@ -132,18 +137,24 @@ class RoutinePlate extends ConsumerWidget {
       }
     }
 
-    // Traces chip reflects the checklist state by both icon and color.
+    // Trace chip signals only while a checklist still has open items;
+    // the count is the number of open checks. A closed checklist and a
+    // plain text trace stay neutral.
     final IconData traceIcon;
     final Color traceChipBg;
-    if (hasIncompleteChecklist) {
+    final String traceCount;
+    if (openChecklist > 0) {
       traceIcon = Icons.pending_outlined;
       traceChipBg = accent;
+      traceCount = '$openChecklist';
     } else if (hasNonEmptyChecklist) {
       traceIcon = Icons.check_box_outlined;
       traceChipBg = textMain;
+      traceCount = '${nonEmptyTraces.length}';
     } else {
       traceIcon = Icons.edit_note;
       traceChipBg = textMain;
+      traceCount = '${nonEmptyTraces.length}';
     }
 
     final frame = borderFor(
@@ -191,7 +202,7 @@ class RoutinePlate extends ConsumerWidget {
       id: 'list_complete_${routine.id}',
       value: routine.completed,
       binary: true,
-      fg: textMain,
+      fg: tickerColor,
       bg: plateBg,
       signal: accent,
       overrideSize: pultSide,
@@ -210,7 +221,7 @@ class RoutinePlate extends ConsumerWidget {
               onTap: pulseTap,
               onLongPress: onLongPress,
             ),
-            fg: textMain,
+            fg: tickerColor,
             bg: plateBg,
             signal: accent,
             overrideSize: pultSide,
@@ -256,7 +267,31 @@ class RoutinePlate extends ConsumerWidget {
           )
         : null;
 
-    // Pointer chips: one for non-empty traces, one per media kind.
+    // First line: ticker pult with its time on the left. Second line:
+    // one row of trace and media signs. The row order is fixed, so the
+    // plate keeps a stable height across routines.
+    final tickerRow = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        rightControl,
+        if (hasTicker) ...[
+          SizedBox(width: dateSize * 0.4),
+          TimerText(
+            seconds: routine.totalSeconds,
+            running: running,
+            fg: tickerColor,
+            dim: textSoft,
+            numberSize: numberSize,
+            colonVisible: ticker.colonVisible,
+            t: i18n.t,
+            ticker: ticker,
+          ),
+        ],
+      ],
+    );
+
+    // Pointer chips: one for traces, one per media kind.
     final chips = <Widget>[];
     if (nonEmptyTraces.isNotEmpty) {
       chips.add(
@@ -264,7 +299,7 @@ class RoutinePlate extends ConsumerWidget {
           icon: traceIcon,
           iconColor: plateBg,
           chipBg: traceChipBg,
-          count: '${nonEmptyTraces.length}',
+          count: traceCount,
           dateSize: dateSize,
           radiusW: radiusW,
           onTap: onTap,
@@ -286,6 +321,23 @@ class RoutinePlate extends ConsumerWidget {
         ),
       );
     }
+
+    final trailing = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        tickerRow,
+        if (chips.isNotEmpty) ...[
+          SizedBox(height: dateSize * 0.35),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: dateSize * 0.35,
+            runSpacing: dateSize * 0.25,
+            children: chips,
+          ),
+        ],
+      ],
+    );
 
     final body = IntrinsicHeight(
       child: Row(
@@ -343,48 +395,7 @@ class RoutinePlate extends ConsumerWidget {
             ),
           ),
           SizedBox(width: side * 0.15),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Column(
-                key: ValueKey('routine-control-${routine.id}'),
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  rightControl,
-                  if (hasTicker)
-                    Padding(
-                      padding: EdgeInsets.only(top: dateSize * 0.25),
-                      child: TimerText(
-                        seconds: routine.totalSeconds,
-                        running: running,
-                        fg: textMain,
-                        dim: textSoft,
-                        numberSize: numberSize,
-                        colonVisible: ticker.colonVisible,
-                        t: i18n.t,
-                        ticker: ticker,
-                      ),
-                    ),
-                ],
-              ),
-              if (chips.isNotEmpty) ...[
-                SizedBox(width: side * 0.15),
-                Column(
-                  key: ValueKey('routine-traces-${routine.id}'),
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (var i = 0; i < chips.length; i++) ...[
-                      if (i > 0) SizedBox(height: side * 0.08),
-                      chips[i],
-                    ],
-                  ],
-                ),
-              ],
-            ],
-          ),
+          trailing,
         ],
       ),
     );

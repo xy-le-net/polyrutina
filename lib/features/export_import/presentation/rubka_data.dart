@@ -22,6 +22,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
+import 'package:polyrutina/shared/application/downloads.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
@@ -73,6 +74,36 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     final gb = mb / 1024;
     final v = gb.round();
     return '${v < 1 ? 1 : v} ${t('size.gb')}';
+  }
+
+  // Save the raw SQLite file to Downloads, so the user can inspect or
+  // hand it off. This is the file the journal lives in, not a snapshot.
+  Future<void> _openJournalFile() async {
+    final i18n = ref.read(i18nProvider)!;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File(p.join(dir.path, 'polyrutina.sqlite'));
+      if (!await file.exists()) {
+        await showNotice(context, title: i18n.t('media.save_failed'));
+        return;
+      }
+      final saved = await saveFileToDownloads(file);
+      if (mounted) {
+        await showNotice(
+          context,
+          title: i18n.t('media.saved'),
+          subtitle: saved.name,
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        await showNotice(
+          context,
+          title: i18n.t('media.save_failed'),
+          subtitle: '$error',
+        );
+      }
+    }
   }
 
   Future<void> _showMediaList() async {
@@ -959,60 +990,131 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     final fgsignal = bort.fgsignal;
     final side = PultScope.of(context).smallSide;
     final strokeW = side * bort.kStroke;
+    final metrics = BortMetrics.of(context, compact: true);
 
     Widget divider() => Padding(
       padding: EdgeInsets.symmetric(vertical: side * 0.3),
       child: Container(height: strokeW, color: mid),
     );
 
+    // Journal size in brackets next to the label, as a LinkText that
+    // saves the raw SQLite file to Downloads. The buttons that used to
+    // sit next to the size are now explicit rows below: DLO inspection,
+    // conflict review and DLO export.
+    final journalRow = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HelpLabel(
+              helpKey: 'bort.journal',
+              text: i18n.t('bort.journal'),
+              style: TextStyle(color: fg),
+              textAlign: TextAlign.end,
+            ),
+            Text(
+              ' (',
+              style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+            ),
+            LinkText(
+              text: _fmtSize(_journalBytes, i18n.t),
+              fontSize: metrics.numberFontSize,
+              fontFamily: 'monospace',
+              onTap: _openJournalFile,
+            ),
+            Text(
+              ')',
+              style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+            ),
+          ],
+        ),
+        controls: const SizedBox.shrink(),
+      ),
+    );
+
+    final dloRow = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: HelpLabel(
+          helpKey: 'bort.dlo',
+          text: i18n.t('bort.dlo'),
+          style: TextStyle(color: failures.isNotEmpty ? fgsignal : fg),
+          textAlign: TextAlign.end,
+        ),
+        controls: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (failures.isNotEmpty)
+              Text(
+                '${failures.length}',
+                style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+              ),
+            SizedBox(width: side * 0.15),
+            Pult(
+              spec: PultSpec(
+                id: 'journal-dlo',
+                icon: Icons.warning_amber_outlined,
+                subsBuilder: () => [
+                  PultSpec(
+                    id: 'dlo-projection',
+                    icon: Icons.broken_image_outlined,
+                    label: '${i18n.t('bort.dlo.damaged')} (${failures.length})',
+                    onTap: _showProjectionFailures,
+                  ),
+                  PultSpec(
+                    id: 'dlo-conflicts',
+                    icon: Icons.compare_arrows,
+                    label:
+                        '${i18n.t('import.conflicts_prefix')} '
+                        '($_importConflictCount)',
+                    onTap: _reviewImportConflicts,
+                  ),
+                  PultSpec(
+                    id: 'dlo-export',
+                    icon: Icons.archive_outlined,
+                    label: i18n.t('bort.dlo.export'),
+                    onTap: _exportDlo,
+                  ),
+                ],
+              ),
+              fg: fgsignal,
+              bg: bg,
+              signal: fgsignal,
+              overrideSize: side,
+            ),
+          ],
+        ),
+      ),
+    );
+
     final group1 = <Widget>[
+      journalRow,
       _valueRow(
-        helpKey: 'bort.journal',
-        label: i18n.t('bort.journal'),
-        value: _fmtSize(_journalBytes, i18n.t),
+        helpKey: 'bort.media',
+        label: i18n.t('bort.media'),
+        value: _fmtSize(_mediaBytes, i18n.t),
         fg: fg,
+        onTap: _showMediaList,
         trailing: Pult(
           spec: PultSpec(
-            id: 'journal-dlo',
-            icon: Icons.warning_amber_outlined,
-            subsBuilder: () => [
-              PultSpec(
-                id: 'dlo-projection',
-                icon: Icons.broken_image_outlined,
-                label:
-                    '${i18n.t('bort.dlo.damaged')} '
-                    '(${ref.read(journalLayerProvider).projectionFailures.length})',
-                onTap: _showProjectionFailures,
-              ),
-              PultSpec(
-                id: 'dlo-conflicts',
-                icon: Icons.compare_arrows,
-                label:
-                    '${i18n.t('import.conflicts_prefix')} '
-                    '($_importConflictCount)',
-                onTap: _reviewImportConflicts,
-              ),
-              PultSpec(
-                id: 'dlo-export',
-                icon: Icons.archive_outlined,
-                label: i18n.t('bort.dlo.export'),
-                onTap: _exportDlo,
-              ),
-            ],
+            id: 'shake',
+            icon: Icons.cleaning_services,
+            confirm: true,
+            onTap: _shakeOrphans,
           ),
-          fg: fgsignal,
+          fg: fg,
           bg: bg,
           signal: fgsignal,
           overrideSize: side,
         ),
       ),
+      dloRow,
       if (failures.isNotEmpty) ...[
-        _valueRow(
-          helpKey: 'bort.dlo',
-          label: i18n.t('bort.dlo'),
-          value: failures.length.toString(),
-          fg: fgsignal,
-        ),
         for (final failure in failures) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1051,6 +1153,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           ),
         ],
       ],
+      divider(),
       _pultRow(
         helpKey: 'bort.reload',
         label: i18n.t('bort.reload'),
@@ -1100,51 +1203,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           bg: bg,
           signal: fgsignal,
           overrideSize: side,
-        ),
-      ),
-      divider(),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: RubkaColumns(
-          side: side,
-          leftHanded: ref.read(operationalLayerProvider).leftHanded,
-          content: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              HelpLabel(
-                helpKey: 'bort.media',
-                text: i18n.t('bort.media'),
-                style: TextStyle(color: fg),
-                textAlign: TextAlign.end,
-              ),
-              Text(
-                ' (',
-                style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
-              ),
-              LinkText(
-                text: _fmtSize(_mediaBytes, i18n.t),
-                fontSize: BortMetrics.of(context, compact: true).numberFontSize,
-                fontFamily: 'monospace',
-                onTap: _showMediaList,
-              ),
-              Text(
-                ')',
-                style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
-              ),
-            ],
-          ),
-          controls: Pult(
-            spec: PultSpec(
-              id: 'shake',
-              icon: Icons.cleaning_services,
-              confirm: true,
-              onTap: _shakeOrphans,
-            ),
-            fg: fg,
-            bg: bg,
-            signal: fgsignal,
-            overrideSize: side,
-          ),
         ),
       ),
       divider(),

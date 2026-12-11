@@ -2,8 +2,12 @@
 
 import 'package:material_ui/material_ui.dart';
 
+/// Row that starts after the root pult and reserves its width. The row
+/// height is a lower bound, not a fixed box: a taller child (a shift
+/// pult at the standard size, for instance) grows the row instead of
+/// being clipped to the root pult's height.
 class ControlRow extends StatelessWidget {
-  // Declared root-pult width.
+  // Reserved width for the root pult.
   final double rootSide;
   // Match the root pult's screen offset.
   final double rootPad;
@@ -23,8 +27,6 @@ class ControlRow extends StatelessWidget {
     this.alignment = Alignment.center,
   });
 
-  // The root pult is 25% smaller than the standard pult side.
-  static const double rootSizeFactor = 0.6;
   // Default offset shared by the root pult placement.
   static const double defaultRootPad = 6.0;
 
@@ -35,17 +37,19 @@ class ControlRow extends StatelessWidget {
     double gap = 4.0,
   }) => rootPad + rootSide + gap;
 
-  // Top padding that clears the root pult for a given standard pult side.
-  static double topReserveFor(double standardSide, {double gap = 4.0}) =>
-      defaultRootPad + standardSide * rootSizeFactor + gap;
+  // Top padding that clears the root pult for a given pult side.
+  static double topReserveFor(double side, {double gap = 4.0}) =>
+      defaultRootPad + side + gap;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       // Align with the root pult; callers should not add top padding.
       margin: EdgeInsetsDirectional.only(start: rootPad, top: rootPad),
-      // Constrain the row to the root pult's height.
-      constraints: BoxConstraints.tightFor(height: rootSide),
+      // Lower bound rather than a fixed height: taller children are not
+      // squeezed. This is what fixes vertically flattened shift and
+      // calendar pults that exceed the root pult's side.
+      constraints: BoxConstraints(minHeight: rootSide),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [

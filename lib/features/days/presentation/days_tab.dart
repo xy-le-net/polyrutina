@@ -35,6 +35,10 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   int _currentPage = _centerPage;
   bool _animating = false;
 
+  // Fixed width of the middle label, computed from the longest month
+  // name so the navigation pults do not jitter between months.
+  double _monthLabelWidth = 0;
+
   @override
   void initState() {
     super.initState();
@@ -73,9 +77,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     if (rounded != _currentPage) {
       setState(() => _currentPage = rounded);
       final m = _monthOf(rounded);
-      ref.read(operationalLayerProvider).setLastOpenedCalendarMonth(
-        m.millisecondsSinceEpoch ~/ 1000,
-      );
+      ref
+          .read(operationalLayerProvider)
+          .setLastOpenedCalendarMonth(m.millisecondsSinceEpoch ~/ 1000);
     }
   }
 
@@ -198,6 +202,29 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
+  // Widest month name in the current language at the caption size,
+  // with parentheses. Cached in state so the middle label keeps a
+  // constant width across month changes and the pults never shift.
+  double _measureMonthLabelWidth(BuildContext context, I18n i18n) {
+    final metrics = BortMetrics.of(context);
+    final style = TextStyle(
+      color: metrics.bort.mid,
+      fontSize: metrics.textSize(BortTextRole.caption),
+    );
+    var widest = 0.0;
+    for (var m = 1; m <= 12; m++) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: '(${i18n.t('month.$m').toLowerCase()})',
+          style: style,
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      if (painter.width > widest) widest = painter.width;
+    }
+    return widest;
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
@@ -206,7 +233,14 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     final i18n = ref.watch(i18nProvider)!;
     final side = PultScope.of(context).smallSide;
 
+    // Measure once per language and cache.
+    _monthLabelWidth = _measureMonthLabelWidth(context, i18n);
+
     final vm = _visibleMonth;
+    final monthName = i18n.t('month.${vm.month}').toLowerCase();
+    final monthLabelSize = BortMetrics.of(
+      context,
+    ).textSize(BortTextRole.caption);
 
     return Column(
       children: [
@@ -239,6 +273,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Year and month number stay at the header size.
                         Text(
                           '${vm.year}.'
                           '${vm.month.toString().padLeft(2, '0')}',
@@ -252,17 +287,22 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                         ),
-                        Text(
-                          '(${i18n.t('month.${vm.month}')})',
-                          style: TextStyle(
-                            color: bort.mid,
-                            fontSize: BortMetrics.of(
-                              context,
-                            ).textSize(BortTextRole.header),
+                        // Month name is caption-sized and lowercase; its
+                        // width is pinned to the widest month name, so
+                        // the pults above never shift when the month
+                        // changes.
+                        SizedBox(
+                          width: _monthLabelWidth,
+                          child: Text(
+                            '($monthName)',
+                            style: TextStyle(
+                              color: bort.mid,
+                              fontSize: monthLabelSize,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
                         ),
                       ],
                     ),

@@ -57,7 +57,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     for (final k in RoutineBlock.kinds) {
       _blockKeys[k] = GlobalKey();
     }
-    _blockKeys['summary'] = GlobalKey();
     final now = DateTime.now();
     _lastMinute = now.millisecondsSinceEpoch ~/ 60000;
     _lastSecond = now.millisecondsSinceEpoch ~/ 1000;
@@ -159,7 +158,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
   bool _shouldShowSlot(Routine r, String kind) {
     if (_showAllSlots) return true;
     if (kind == 'note') return true;
-    if (kind == 'summary') return true;
 
     final bort = ref.read(operationalLayerProvider);
     if (bort.defaultSlots.contains(kind)) return true;
@@ -181,7 +179,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
   void _toggleExpanded(String kind) {
     if (kind == 'summary') return;
     final expandedKinds = <String>{
-      for (final slot in ['note', ...RoutineBlock.kinds, 'summary'])
+      for (final slot in ['note', ...RoutineBlock.kinds])
         if (_isExpanded(slot)) slot,
     };
     ref
@@ -416,70 +414,70 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     for (final k in RoutineBlock.kinds) {
       if (_shouldShowSlot(r, k)) shown.add(k);
     }
-    if (_shouldShowSlot(r, 'summary')) shown.add('summary');
 
     final blocks = <Widget>[];
 
-    Widget blockOf(String kind, String title, {bool isNote = false}) {
-      final b = isNote ? null : r.blockOf(kind);
-      final parity = shown.indexOf(kind).clamp(0, shown.length);
+    // The note slot now carries the totals and the summary pults, so
+    // the card no longer emits a separate summary block. The slot is
+    // still collapsible through the same flags.
+    Widget noteBlock() {
+      final parity = shown.indexOf('note').clamp(0, shown.length);
       return RoutineBlockView(
-        key: _blockKeys[kind],
+        key: _blockKeys['note'],
         routine: r,
-        kind: kind,
-        traceActionsController: kind == 'summary'
-            ? null
-            : _traceActionController(kind),
-        title: title,
-        running: b?.isRunning ?? false,
-        seconds: isNote
-            ? 0
-            : (kind == 'summary'
-                  ? r.totalSeconds
-                  : (b?.secondsNowAt(now) ?? 0)),
-        showPulse: !isNote && kind != 'summary',
-        showCompletion: kind == 'summary',
-        timeEdited: kind == 'summary' ? anyEdited : (b?.timeEdited ?? false),
-        collapsed: kind == 'summary' ? false : !_isExpanded(kind),
+        kind: 'note',
+        traceActionsController: _traceActionController('note'),
+        title: i18n.t('routine.block.note'),
+        running: false,
+        seconds: r.totalSeconds,
+        showPulse: false,
+        timeEdited: anyEdited,
+        collapsed: !_isExpanded('note'),
         showAllSlots: _showAllSlots,
-        onToggleCollapsed: () => _toggleExpanded(kind),
-        onStartEdit: (!isNote && kind != 'summary')
-            ? () => _startEdit(r, kind)
-            : null,
-        onToggleCompleted: (kind == 'summary')
-            ? () => _toggleCompleted(r)
-            : null,
-        onExport: (kind == 'summary') ? () => _exportOne(r) : null,
-        onDelete: (kind == 'summary') ? () => _deleteRoutine(r) : null,
-        onMove: (kind == 'summary') ? () => _moveRoutine(r) : null,
+        onToggleCollapsed: () => _toggleExpanded('note'),
+        onStartEdit: null,
+        onToggleCompleted: () => _toggleCompleted(r),
+        onExport: () => _exportOne(r),
+        onDelete: () => _deleteRoutine(r),
+        onMove: () => _moveRoutine(r),
         onToggleShowAll: () => setState(() => _showAllSlots = !_showAllSlots),
         parity: parity,
         scheduledActive: r.scheduledAt != null,
-        onPickDate: kind == 'note'
-            ? () => _pickSchedule(r, title: i18n.t('routine.block.$kind'))
-            : null,
-        onClearDate: kind == 'note' ? () => _clearSchedule(r) : null,
+        onPickDate: () => _pickSchedule(r, title: i18n.t('routine.block.note')),
+        onClearDate: () => _clearSchedule(r),
         // Show notice controls only for scheduled routines.
-        onPickNotice: (kind == 'note' && r.scheduledAt != null)
-            ? () => _pickNotice(r)
-            : null,
-        onClearNotice: (kind == 'note' && r.noticeSet)
-            ? () => _clearNotice(r)
-            : null,
+        onPickNotice: r.scheduledAt != null ? () => _pickNotice(r) : null,
+        onClearNotice: r.noticeSet ? () => _clearNotice(r) : null,
       );
     }
 
     if (_shouldShowSlot(r, 'note')) {
-      blocks.add(blockOf('note', '', isNote: true));
+      blocks.add(noteBlock());
     }
 
     for (final k in RoutineBlock.kinds) {
       if (!_shouldShowSlot(r, k)) continue;
-      blocks.add(blockOf(k, i18n.t('routine.block.$k')));
-    }
-
-    if (_shouldShowSlot(r, 'summary')) {
-      blocks.add(blockOf('summary', i18n.t('routine.summary')));
+      final b = r.blockOf(k);
+      final parity = shown.indexOf(k).clamp(0, shown.length);
+      blocks.add(
+        RoutineBlockView(
+          key: _blockKeys[k],
+          routine: r,
+          kind: k,
+          traceActionsController: _traceActionController(k),
+          title: i18n.t('routine.block.$k'),
+          running: b?.isRunning ?? false,
+          seconds: b?.secondsNowAt(now) ?? 0,
+          showPulse: true,
+          timeEdited: b?.timeEdited ?? false,
+          collapsed: !_isExpanded(k),
+          showAllSlots: _showAllSlots,
+          onToggleCollapsed: () => _toggleExpanded(k),
+          onStartEdit: () => _startEdit(r, k),
+          onToggleShowAll: () => setState(() => _showAllSlots = !_showAllSlots),
+          parity: parity,
+        ),
+      );
     }
 
     return Scaffold(

@@ -22,6 +22,12 @@ import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 
 /// Renders one routine block with its timer, trace inputs, and controls.
+///
+/// The `note` slot is now the merged "description + total" slot: it
+/// shows the note field, the per-block time totals, and the summary
+/// pults (export, move, delete, completion tick). The `summary` slot
+/// no longer renders on its own; its data stays in the journal and is
+/// simply folded into `note` here.
 class RoutineBlockView extends ConsumerWidget {
   final Routine routine;
   final String kind;
@@ -29,7 +35,6 @@ class RoutineBlockView extends ConsumerWidget {
   final bool running;
   final int seconds;
   final bool showPulse;
-  final bool showCompletion;
   final bool timeEdited;
   final bool collapsed;
   final bool showAllSlots;
@@ -57,7 +62,6 @@ class RoutineBlockView extends ConsumerWidget {
     required this.running,
     required this.seconds,
     required this.showPulse,
-    required this.showCompletion,
     required this.timeEdited,
     required this.collapsed,
     required this.showAllSlots,
@@ -133,7 +137,13 @@ class RoutineBlockView extends ConsumerWidget {
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
     final numberSize = metrics.textSize(BortTextRole.base);
-    final pultSide = side * bort.kPultSmall;
+    final pultSide = side;
+
+    // The merged slot also carries the summary pults and the
+    // completion tick, so treat `note` as "summary-bearing".
+    final bool showSummaryPults = kind == 'note' || kind == 'summary';
+    final bool showFlags = kind == 'note';
+    final bool showTotals = kind == 'note' || kind == 'summary';
 
     Widget? cornerTop;
     if (showPulse) {
@@ -174,7 +184,9 @@ class RoutineBlockView extends ConsumerWidget {
         );
       }
       cornerTop = pulse;
-    } else if (showCompletion) {
+    } else if (showTotals && onToggleCompleted != null) {
+      // Header for the merged slot: total time on the left, the
+      // completion tick on the right.
       cornerTop = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -213,19 +225,10 @@ class RoutineBlockView extends ConsumerWidget {
       );
     }
 
-    if (showCompletion && timeEdited && cornerTop != null) {
-      cornerTop = Container(
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: dim, width: strokeW * 2),
-          ),
-        ),
-        child: cornerTop,
-      );
-    }
-
-    Widget? body;
-    if (kind == 'summary') {
+    // Per-block totals ride along inside the merged slot, above the
+    // note field, so the reader sees the timings and the text at once.
+    Widget? totalsBody;
+    if (showTotals) {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final rows = <Widget>[];
       for (final b in routine.blocks) {
@@ -246,14 +249,22 @@ class RoutineBlockView extends ConsumerWidget {
           );
         }
       }
-      body = rows.isEmpty
-          ? SizedBox(height: pultSide + side * 0.15)
+      totalsBody = rows.isEmpty
+          ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: rows,
             );
+    }
+
+    Widget body;
+    if (kind == 'summary') {
+      // Kept for backward compatibility: a summary block renders the
+      // timings only. The card no longer emits it, but the widget stays
+      // usable in tests.
+      body = totalsBody ?? SizedBox(height: pultSide + side * 0.15);
     } else {
-      body = TraceField(
+      final traceBody = TraceField(
         objectId: routine.id,
         slot: kind,
         fg: fg,
@@ -269,11 +280,19 @@ class RoutineBlockView extends ConsumerWidget {
         showControls: false,
         actionsController: traceActionsController,
       );
+      body = totalsBody == null
+          ? traceBody
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                totalsBody,
+                SizedBox(height: side * 0.1),
+                traceBody,
+              ],
+            );
     }
 
     final bool canCollapse = kind != 'summary';
-    final bool showFlags = kind == 'note';
-    final bool showSummaryPults = kind == 'summary';
 
     // Trace actions share the side column with the other pults.
     final Widget? traceActions = traceActionsController == null
@@ -441,8 +460,10 @@ class RoutineBlockView extends ConsumerWidget {
       }
     }
 
-    // Arrange pults vertically; if more than four, use a two-column
-    // mosaic so the column does not grow too tall.
+    // The side column stays a vertical stack while it fits in four
+    // pults; beyond that it becomes a mosaic filled left to right,
+    // top to bottom. The mosaic width is two pult columns; if it does
+    // not fit, it wraps onto more rows and the slot grows in height.
     Widget? bodyTrailing;
     if (bodyPults.isNotEmpty) {
       if (bodyPults.length > 4) {
@@ -469,7 +490,6 @@ class RoutineBlockView extends ConsumerWidget {
       }
     }
 
-    // Header carries only the primary pulse or completion control.
     final headerPults = cornerTop;
 
     return Block(

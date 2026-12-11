@@ -254,7 +254,9 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
     final side = PultScope.of(context).smallSide;
 
     final metrics = BortMetrics.of(context, compact: true);
-    final pultSide = side * bort.kPultSmall;
+    // Ticks and inputs share the standard side, so a mark lines up
+    // with a pult in a routine slot.
+    final pultSide = side;
     final measureStyle = bortInputTextStyle(
       context,
       color: bort.fg,

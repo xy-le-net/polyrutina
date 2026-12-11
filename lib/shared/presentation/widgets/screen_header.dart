@@ -35,8 +35,6 @@ class ScreenHeader extends ConsumerWidget {
     final titleSize = metrics.textSize(BortTextRole.caption);
     final primarySize = metrics.textSize(BortTextRole.header);
 
-    final pultSide = side * bort.kPultSmall;
-
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: 8, end: 6),
       child: ControlRow(
@@ -84,6 +82,9 @@ class ScreenHeader extends ConsumerWidget {
                       ],
                     ),
             ),
+            // Exit control matches every other pult in size: the row
+            // itself is already aligned with the root pult, so an
+            // additional shrink factor would make it look stunted.
             if (onExit != null &&
                 (exitLongSubs != null || exitCenterText != null))
               Pult(
@@ -98,7 +99,7 @@ class ScreenHeader extends ConsumerWidget {
                 fg: bort.fg,
                 bg: bort.bg,
                 signal: bort.fgsignal,
-                overrideSize: pultSide,
+                overrideSize: side,
               ),
           ],
         ),

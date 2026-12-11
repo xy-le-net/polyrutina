@@ -72,6 +72,10 @@ class Block extends StatelessWidget {
     this.reserveBottom = 0,
   });
 
+  // The side column may claim no more than a third of the body width;
+  // the rest is reserved for the body itself.
+  static const double trailingWidthFactor = 1 / 3;
+
   @override
   Widget build(BuildContext context) {
     final isCollapsed = canCollapse && collapsed;
@@ -144,19 +148,33 @@ class Block extends StatelessWidget {
                 if (!isCollapsed &&
                     (child != null || bodyTrailing != null)) ...[
                   SizedBox(height: pad * 0.5),
-                  if (bodyTrailing == null)
-                    child!
-                  else if (child == null)
-                    bodyTrailing!
-                  else
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: child!),
-                        SizedBox(width: gap * 1.5),
-                        bodyTrailing!,
-                      ],
-                    ),
+                  // The body and its side column share a row. The
+                  // trailing column is capped at one third of the body
+                  // width; it stays top-aligned and is never stretched
+                  // to the body height, so a tall text field grows the
+                  // block instead of pulling the pults apart.
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final trailingMaxWidth =
+                          constraints.maxWidth * trailingWidthFactor;
+                      if (bodyTrailing == null) {
+                        return child!;
+                      }
+                      final trailing = ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: trailingMaxWidth),
+                        child: bodyTrailing!,
+                      );
+                      if (child == null) return trailing;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: child!),
+                          SizedBox(width: gap * 1.5),
+                          trailing,
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ],
             ),
