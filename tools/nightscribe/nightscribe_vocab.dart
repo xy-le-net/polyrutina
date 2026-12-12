@@ -16,7 +16,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-/// Note length tier, matching the pisar convention.
+/// Note length tier: short, medium, and long note texts by slot.
 enum NoteLength { short, medium, long }
 
 /// Plot archetype: which family of story the thread belongs to. Used to

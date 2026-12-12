@@ -19,13 +19,12 @@ Current work plan and overall project state. State reviewed: 2026-12-09.
 - `resolveImportConflict` writes `resolved_at = NULL` for `dead_letter` resolutions and a concrete timestamp otherwise.
 - `RubkaData._compress` surfaces compaction errors instead of declaring the journal already optimal.
 - Recent UI work: left-handed layout, routine expansion controls, running-routine filter, Rubka and media presentation, and haptic and input refinements.
-- Deterministic test-data generator replaced twice over: `tools/argen.dart` (pipeline runner) and `tools/argen_smoker.dart` (session generator and two-pass harness) replaced the removed `tool/generate_test_journal.dart`, and argen was later replaced in turn by pisar; the argen files are removed.
-- pisar, the current test-data generator: a ten-file scaffold under `tools/pisar/` (configuration, state, vocabulary, cursor, action table, executor, injections, export, pipeline, and smoke harness). The `k` scale factor grows the horizon and the density log-linearly, with `journalEntries` as the final row cap. Generator and smoke harness share `tools/pisar/pisar_state.json` (`origin_key`, `seq`), so passes reserve non-overlapping ranges; the Roadside Picnic vocabulary is embedded in `pisar_vocab.dart` with plot threads and slot-keyed notes in three lengths; the `shift`/`off` cursor state machine walks the historical window; the action table pairs each action kind with a weight and an applicability predicate. The pipeline self-validates import on a fresh database (row counts, non-empty routine names, trace presence) and resolves injected import conflicts as `keep_existing` once the DLO document (`dlo.json`) has captured them, so compaction is not blocked. Content balance: trace creation 2.50, routine completion 1.00, text/checklist edits 0.30, checkbox close 95%; the horizon is anchored to `DateTime.now()`, and `baseTime` is captured once for the three smoke passes. Zones beyond argen's coverage mirror: `OperationalLayer` with shift and series, import-conflict resolution (`keep_existing`, `choose_new`, `merge`, `dead_letter`), import with media layout, and projection rebuild from an empty cache.
+- nightscribe, the current test-data generator: a ten-file scaffold under `tools/nightscribe/` (configuration, state, vocabulary, cursor, action table, executor, injections, export, pipeline, and smoke harness). Every run parameter lives in `nightscribe_config.json` — `seed`, `k` (horizon in months), `d` (density, target rows per day is `d * 10`), `compactions`, `out`, `keep_raw`, `locale`, and `base_time`; no environment variables are read. Generator and smoke harness share `nightscribe_state.json` (`origin_key`, `seq`), so passes reserve non-overlapping ranges; the Night Watch vocabulary is embedded in `nightscribe_vocab.dart` with twelve plot threads across five archetypes, routine names and checklist sets by archetype, and slot-keyed notes in three lengths; the `shift`/`off` cursor state machine walks the historical window with an hour multiplier; the action table pairs each action kind with a base weight and an adaptive multiplier. Injections roll inline in the plan cycle and survive compaction with their `origin_key` and `seq`; the pipeline self-validates import on a fresh database (row counts, non-empty routine names, trace presence). Coverage mirrors the app: `OperationalLayer` with shift and series, import-conflict resolution (`keep_existing`, `choose_new`, `merge`, `dead_letter`), import with media layout, and projection rebuild from an empty cache.
 - Piece 3, first slice: the root pult reduced by a quarter and consolidated to a single multiplier (`ControlRow.rootSizeFactor`); the plate carries separate pointer chips — an icon and a count — for non-empty traces and for each media kind, the media chip opening the viewer at the last file of its kind; an unclosed checklist signals through the traces chip by both icon and color; the first launch opens Rubka with the control and interface sections expanded while later launches open the calendar, and a cache reset restores the first-launch layout; photo series defaults to off; `dataRefreshTickProvider` introduced with the `bumpDataRefresh` helper — the incoming-archive import handler bumps it after a root-level import and the Rubka data panel refreshes its size and conflict-count views; import, export, and delete-all run behind a progress dialog.
 
 ## In progress
 
-- Strengthening the pisar harness: reconcile the destruction of injections by mid-run compactions with the dirty-pass expectation that DLO is non-empty (either defer one injection past the last compaction or relax the check according to `plan.golden.failuresByProjection`).
+- Strengthening the nightscribe harness: reconcile the destruction of injections by mid-run compactions with the dirty-pass expectation that DLO is non-empty (either defer one injection past the last compaction or relax the check according to `plan.golden.failuresByProjection`).
 - Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Incoming paths are consumed by the app-root handler regardless of whether Rubka's data section is expanded. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully. The current APK still needs to be installed and checked for both cold and warm start on a device.
 - Serializing `reclaimSpace` against an active `JournalLayer` pump and a concurrent transaction. `DriftJournalRepository.reclaimSpace` runs `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; `JournalLayer.reclaimSpace` delegates without a maintenance lock. A `_maintenance` flag or an operation queue in `JournalLayer` is intended.
 - `JournalCompactor.compact` should surface a clear error instead of returning to `_compress` with `result == null` when `clearEntries` refuses due to unresolved DLO. `_compress` now surfaces the error through `showNotice`, but the guard inside `compact` remains open.
@@ -65,7 +64,7 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 
 **Piece 4 — routine list (unstarted).**
 - Routine view toggles: completed, scheduled, possibly further views.
-- Remove the “disputable” flag from routine flag controls; the journal bit remains for DLO and pisar.
+- Remove the “disputable” flag from routine flag controls; the journal bit remains for DLO and nightscribe.
 - A “running only” pult in the bottom-right corner when running routines exist: shows fields (in “all” mode) and parent branches of running routines, ordered by last action.
 - Five-group sorting in `routines_tab.dart` — running, scheduled for today, overdue, other, completed — with `BortTime.dayStartBefore(now)` as the operational day boundary and separators between non-empty groups.
 - Open questions: whether “today” is operational or calendar, and where running-and-overdue belongs.
@@ -87,10 +86,17 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - Auto-start: after the default slots in Rubka, add an “auto-start” check with a sub-pult from the slot list to choose the target, off by default. When enabled, creating a routine starts the chosen slot.
 - Check: after collapsing an arbitrary slot, the show-all-slots pult does not respond.
 
+**Suggested by the usage scenarios.**
+- A “repeat” flag with an interval, replacing the manual duplication-plus-uncheck workaround.
+- A routine template preset: one set of blocks and checklists for installer, gardener, and tutor work.
+- Grouped checklist items: shopping lists and installation checklists have no sub-category grouping.
+- A routine-to-trace link in the calendar: days show routines but not traces, while photo dating needs the day of the shot.
+- A pinned field or a quick field switch for field workers; the active field is currently chosen by tapping the header.
+
 ## Next: verify before changing
 
 - Deferred decisions:
-  - `trace_layer.dart`: keep soft compatibility (unknown actions are a no-op) or add a strict `throw` for unknown actions; the decision is deferred, and the pisar harness works with the soft path.
+  - `trace_layer.dart`: keep soft compatibility (unknown actions are a no-op) or add a strict `throw` for unknown actions; the decision is deferred, and the nightscribe harness works with the soft path.
   - `deleteSynced` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
   - `_reloadI18n` recreates `NotificationManager` and `_scheduler` without cancelling queued tasks; check the race under active notifications.
   - Exercise the real `JournalCompactor.compact` with live layers in the test harness (the current CLI path uses only `reclaimSpace`).
@@ -111,6 +117,10 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
   - measure cold replay, cache and index rebuild, routine-list rebuild, and compaction on repeatable small, typical, and large journals.
   - record entry and object counts and elapsed time; determine an acceptable startup and interaction budget before setting thresholds.
 - Investigate the deferred `routine_plate_test.dart` hang as a separate follow-up; it is deliberately excluded from focused runs, but its existing tests are preserved.
+- nightscribe first-run caveats:
+  - the `journal.importEntry` contract may require `force: true` for the installation's own origin records; then every disputed row lands in `preserveErrors` with `conflict`, and the change reduces to a single row.
+  - the `_isInjectionArtifact` pattern in the smoke harness is heuristic; if importer messages carry no markers, the dirty pass fails verification and prints the error texts, and the pattern is then refined.
+  - `factsCounts` shows only the accumulation since the last report, because `_writeReport` clears the categories; a full per-pass count needs a separate counter in the plan.
 
 ## Archive and compaction boundaries
 

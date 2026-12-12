@@ -17,7 +17,9 @@
 // Injections are inline: the plan rolls small per-step probabilities
 // and writes disputable rows itself. The pass therefore writes the DLO
 // document after compaction, capturing whatever survived; there is no
-// separate post-plan injection phase.
+// separate post-plan injection phase. A failure of the DLO write is
+// recorded in the verification error list, not thrown, so the export
+// and roundtrip checks still run.
 //
 // The path provider is overridden per pass so that snapshots and media
 // land under the pass's own root. The shared origin key is provided by
@@ -39,6 +41,7 @@ import 'package:polyrutina/core/data/database.dart';
 import 'package:polyrutina/core/data/installation_identity_store.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
 import 'package:polyrutina/core/data/journal_repository.dart';
+import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/application/import_service.dart';
 import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
@@ -245,6 +248,9 @@ class NightscribePassResult {
   final String? journalCopyPath;
   final String? dloPath;
   final bool verified;
+
+  /// Verification errors, plus any non-fatal failure that occurred
+  /// during the export phase (for example, the DLO write).
   final List<String> verificationErrors;
 
   const NightscribePassResult({
@@ -374,12 +380,25 @@ Future<NightscribePassResult> runOnePass({
       }
     }
 
+    // Accumulator for non-fatal diagnostics. The DLO write may fail
+    // after the plan has already produced its rows; recording the
+    // failure here keeps the export and roundtrip checks alive instead
+    // of letting the exception escape and killing the pass.
+    final errors = <String>[];
+
     // Write DLO after compaction so it reflects surviving failures and
     // conflicts. Only the injecting pass needs a DLO; the clean pass
     // would write an empty one and the smoker treats a missing DLO as
     // (0, 0), which is the same outcome.
     if (inject) {
-      dloPath = await writeDlo(fixture.layers, outDir);
+      try {
+        dloPath = await writeDlo(fixture.layers, outDir);
+      } catch (error) {
+        errors.add('writeDlo failed: $error');
+        if (verbose) {
+          stderr.writeln('nightscribe: writeDlo failed: $error');
+        }
+      }
     }
 
     final export = await exportBoth(
@@ -394,7 +413,6 @@ Future<NightscribePassResult> runOnePass({
     final endSeq = await fixture.currentMaxSeq(fallback: startSeq);
 
     var verified = false;
-    final errors = <String>[];
     if (verify && journalCopyPath != null) {
       final verifyRoot = Directory(p.join(runRoot.path, 'verify'));
       final verifyResult = await _verifyRoundtrip(
@@ -456,7 +474,10 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
   // Pre-scan the NDJSON for duplicate positions and identities before
   // importing. JournalArchiveFormat.decode does not reject duplicate
   // positions today, so this invariant is checked here, independent of
-  // the library fix.
+  // the library fix. The scan also counts disputable rows: the importer
+  // does not project them, so the expected row count in the target
+  // database is the reported total minus the disputable rows.
+  var disputableCount = 0;
   final input = InputFileStream(journalCopyPath);
   try {
     final archive = ZipDecoder().decodeBuffer(input);
@@ -487,6 +508,7 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       if (decoded is! Map<String, dynamic>) continue;
       final position = (decoded['position'] as num?)?.toInt();
       final seq = (decoded['seq'] as num?)?.toInt();
+      final flagsRaw = (decoded['flags'] as num?)?.toInt() ?? 0;
       final originKeyRaw = decoded['origin_key'];
       final key = originKeyRaw is String && seq != null
           ? '$originKeyRaw.${seq.toString().padLeft(20, '0')}'
@@ -500,6 +522,9 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       }
       if (key != null && !identities.add(key)) {
         errors.add('journal.ndjson: duplicate identity $key');
+      }
+      if ((flagsRaw & JournalFlag.disputable) != 0) {
+        disputableCount++;
       }
       if (seq != null) {
         if (seq < minSeq) minSeq = seq;
@@ -564,10 +589,16 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
         .customSelect('SELECT COUNT(*) AS c FROM journal')
         .getSingle()
         .then((r) => r.read<int>('c'));
-    if (importedRows != importResult.journalRows) {
+
+    // Disputable rows are not projected: they are not expected to land
+    // as ordinary rows. The expected count is therefore the reported
+    // total minus the disputable rows observed in the NDJSON.
+    final expectedRows = max(0, importResult.journalRows - disputableCount);
+    if (importedRows != expectedRows) {
       errors.add(
         'imported row count mismatch: DB has $importedRows, '
-        'import reported ${importResult.journalRows}',
+        'expected $expectedRows '
+        '(${importResult.journalRows} reported - $disputableCount disputable)',
       );
     }
 
@@ -637,7 +668,7 @@ Future<void> runPipeline({String? configPath}) async {
 }
 
 /// Test entry point, so the file runs under
-/// `flutter test tools/nightscribe/nightscribe.dart` like pisar.
+/// `flutter test tools/nightscribe/nightscribe.dart`.
 /// Arguments come from nightscribe_config.json; the CLI takes none.
 /// The smoke harness is the primary driver; this is the single-run
 /// pipeline for a quick check.

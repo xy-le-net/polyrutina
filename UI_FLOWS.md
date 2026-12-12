@@ -140,3 +140,47 @@ Relevant code: [`rubka_tab.dart`](lib/features/export_import/presentation/rubka_
 [`rubka_interface.dart`](lib/features/settings/presentation/rubka_interface.dart),
 [`rubka_control.dart`](lib/features/settings/presentation/rubka_control.dart),
 [`rubka_appearance.dart`](lib/features/settings/presentation/rubka_appearance.dart).
+
+## Typical usage by activity type
+
+The scenarios below are collected from working notes and describe ordinary use
+of the current interface; they promise no new controls.
+
+- The supports of every scenario: a field is the context and may have several
+  parents; a routine is the unit of work with a timer, not a category; blocks
+  are independent phase counters rather than a mandatory route; a trace is the
+  evidence and the memory; a due date with a notice is external memory; flags
+  carry priority; the shift is counted apart from routine timers; and an
+  evening review completes, clears flags, and moves unfinished work forward.
+- Low-voltage installer: fields for sites, shifts, and tools; one routine per
+  site with preparation, travel, execution, idle, and completion blocks; a
+  checklist for line testing, marking, and before/after photos; a panel photo,
+  a cable-route video, and a geotag at the entrance; idle time caused by the
+  client is written down as a later argument.
+- Estate gardener: an estate root with zone branches and a separate seasons
+  root, so the same work hangs by zone and by season; repeating work is made by
+  duplicating a routine, unchecking completion, and setting a new date; weather
+  windows are set as a date with a notice a day ahead.
+- Household planning: home, school, and people fields; shopping lives as a
+  checklist with a due date, school lives on dates and notices, and gifts are
+  long routines without a timer, carrying only traces and a checklist.
+- Courier: a routine is a shift or a route; the checklist is the address list;
+  a geotag and a photo at the door are the delivery proof; the travel block
+  shows the total distance.
+- Plumber or repair worker: order, service, and parts fields; a routine is a
+  request; before/after photos and a geotag are mandatory; the disputed flag
+  covers disputed volumes and non-payment.
+- Tutor or student: student, subject, and group fields, or courses and
+  projects; a routine is a lesson or a chapter; traces are notes, handouts, and
+  audio; due dates carry tests and exams.
+- Event organizer: an events field with venue, contractors, guests, budget, and
+  program branches; a routine is a preparation stage; checklists are contractor
+  and item lists.
+- Home and pets: short feeding, walking, and watering routines with a checklist
+  of what was done; recurring care (vaccination, maintenance) is set as a date
+  and duplicated for the next time.
+
+Limitations to keep in mind: there is no automatic repeatability (a repeat is
+made by duplication or by unchecking completion), there is no server
+synchronization (only the ZIP archive), and a routine has no "in progress" or
+"waiting" status — the state is derived from timers, the due date, and flags.

@@ -20,8 +20,8 @@
 | **Проекция / projection** | In-memory feature state built by applying the journal entries registered to that feature. |
 | **Снимок / snapshot** | A JSON cache of a projection and its last processed journal ID; it accelerates startup but can be rebuilt from the journal. |
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
-| **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `pisar`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
-| **Писарь / pisar** | The test-data generator and harness (`tools/pisar/`) that generates synthetic journals, simulates user actions, injects failures and import conflicts, exports the DLO, and checks export, compaction, and import. |
+| **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `nightscribe`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
+| **Найтскрайб / nightscribe** | The test-data generator and harness (`tools/nightscribe/`) that generates synthetic journals, simulates user actions, rolls inline failures and import conflicts, exports the DLO, and checks export, compaction, and import. |
 | **Рубка / Rubka** | The settings and data interface, including appearance/interface controls and export/import functions. |
 | **Борт / Bort** | The operational-settings layer and its persisted preferences/state. This is an implementation term, not a separate user account or server. |
 
@@ -48,7 +48,7 @@
 | `lib/features/<feature>/data/` | Repository implementations and integrations. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Cross-feature UI and helpers. |
-| `tools/` | Developer-only entry points and test harnesses (e.g., `pisar`). |
+| `tools/` | Developer-only entry points and test harnesses (e.g., `nightscribe`). |
 | `test/` | Tests following the source feature/module structure. |
 | `_polyx/` | Private product notes, drafts, and work plans; consult as context, but verify claims against code before treating them as current behavior. |
 

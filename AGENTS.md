@@ -24,6 +24,8 @@ before changing code, the documents describing the touched area are to be read:
 - `ADR.md` — architecture decision records: retrospective rationale for decisions visible in the current implementation.
 - `EXAMPLES.md` — illustrative inputs and expected results reflecting current serialized contracts.
 - `GLOSSARY.md` — project glossary; the domain terms listed there are used with the meanings recorded there.
+- `agent-code-protocol.md` — the code-delivery protocol: code is given only on explicit request, one file per message, with the comment discipline described in the conventions.
+- `genprox-text-protocol.md` — the text-generation protocol applied to all non-code generation and to the house style of the Russian documentation.
 - feature-specific documentation when present.
 
 documents that have a Russian counterpart (`*_ru.md`) are updated together: a change to the primary file requires the matching `_ru.md` update in the same change.
@@ -60,7 +62,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 **persistence and data flow.**
 
 - for journal-backed data the normal flow is: a user action calls an application-layer operation; the operation appends a typed JSON entry; `JournalLayer` pumps new entries to registered projections; the owning feature layer applies its registered types, updates its in-memory model, and notifies listeners; the UI rebuilds.
-- `JournalLayer.log()` accepts an optional `time` parameter; when provided, it overrides the wall-clock timestamp in the journal row. Production code omits it; test harnesses (like pisar) pass their own historical cursor.
+- `JournalLayer.log()` accepts an optional `time` parameter; when provided, it overrides the wall-clock timestamp in the journal row. Production code omits it; test harnesses (like nightscribe) pass their own historical cursor.
 - the mutating operations of `FieldLayer`, `RoutineLayer`, `TraceLayer`, and `OperationalLayer`, and `ImportService`, accept an optional `at` parameter threaded to `journal.log(time: at)`; production code omits it, and test harnesses pass historical timestamps through it.
 - `RoutineLayer.duplicateRoutine()` accepts an optional `createdAt`; it defaults to the wall clock.
 - `JournalLayer` tracks a cursor per registered projection; transactions defer the journal pump until the outer transaction completes.
@@ -84,7 +86,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
-- `tools/pisar/` hosts the `pisar` test-data generator, which replaced the removed argen: configuration, state, vocabulary, cursor, action table, executor, injections, export, the pipeline (`pisar.dart`), and the smoke harness (`pisar_smoker.dart`; clean, raw, and dirty passes). The `k` scale factor grows the horizon and the density log-linearly; `journalEntries` caps the row count. Generator and smoke harness share `tools/pisar/pisar_state.json`, which stores `origin_key` and `seq`. The Roadside Picnic vocabulary is embedded in `pisar_vocab.dart`. Environment variables include `PISAR_SEED`, `PISAR_K`, `PISAR_ENTRIES`, `PISAR_COMPACTIONS`, `PISAR_OUT`, `PISAR_KEEP_RAW`, `PISAR_RESET_STATE`, and `PISAR_ARGS`.
+- `tools/nightscribe/` hosts the `nightscribe` test-data generator: configuration, state, vocabulary, cursor, action table, executor, injections, export, the pipeline (`nightscribe.dart`), and the smoke harness (`nightscribe_smoker.dart`; clean, raw, and dirty passes). Every run parameter lives in `tools/nightscribe/nightscribe_config.json` — `seed`, `k` (horizon in months), `d` (density, target rows per day is `d * 10`), `compactions`, `out`, `keep_raw`, `locale`, and `base_time`; no environment variables are read. The generator and the smoke harness share `tools/nightscribe/nightscribe_state.json`, which stores `origin_key` and `seq`; deleting that file resets the state. The vocabulary is embedded in `nightscribe_vocab.dart`.
 
 **checks before finishing.**
 
@@ -93,7 +95,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
 - for journal, identity, DLO, or compaction changes, the focused tests named in `ROADMAP.md` are run.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
-- `flutter test tools/pisar/pisar_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
+- `flutter test tools/nightscribe/nightscribe_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
 
 **constraints.**
 

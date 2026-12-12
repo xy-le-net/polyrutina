@@ -19,7 +19,9 @@ formally approved on the date shown.
   ownership. Local use remains independent of network availability.
 - **Consequences:** Journal replay and snapshot compatibility are data
   integrity concerns. Compaction must preserve the state required to rebuild
-  projections. This does not imply server synchronization.
+  projections. The journal ingest path refreshes projected state regardless of
+  where a row came from, so it does not preclude a later source of rows; server
+  synchronization itself remains outside the scope of this decision.
 
 ## ADR-002: Organize application code by feature and layer
 
@@ -78,6 +80,9 @@ formally approved on the date shown.
 - **Consequences:** The source key prevents duplicate imports but does not
   merge edits or resolve conflicts. Exchange is manual; server sync and
   real-time collaboration remain separate future decisions.
+- **Note:** the archive is expected to serve server synchronization as well:
+  the archive carries the structured dataset, while the accompanying media
+  follow it afterwards, without affecting integrity or slowing the transfer.
 
 ## ADR-006: Give journal entries a database-lineage identity
 
@@ -136,7 +141,7 @@ formally approved on the date shown.
   event's timestamp in the journal. Production UI code omits this parameter
   and defaults to the wall clock. Similarly, `RoutineLayer.duplicateRoutine()`
   accepts an optional `createdAt` to set the new routine's creation time.
-- **Rationale:** Test harnesses (like `pisar`) need to simulate a linear,
+- **Rationale:** Test harnesses (like `nightscribe`) need to simulate a linear,
   historical flow of events over a long horizon. Injecting the historical
   time at the application layer allows accurate testing of compaction, replay,
   and DLO scenarios without altering the production behavior.

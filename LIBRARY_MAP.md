@@ -769,8 +769,8 @@ last modified: 2026-12-05 21:00.
 
 `TraceLayer extends ChangeNotifier implements TraceAccess` — journal projection
 for traces (type `trace`). `_applyEntry` replays create/attach_file/update_items
-and rejects unknown actions explicitly (dead letter instead of silent empty
-trace). Indexes: by object (`attachedTo`), by field (`attachedToField`,
+and treats unknown actions as a no-op (forward compatibility) instead of
+throwing a dead letter. Indexes: by object (`attachedTo`), by field (`attachedToField`,
 `traceCountForField`), by slot (`findFirstBySlot`, `findFirstByKindSlot`), media
 names (`attachedMediaNames`). Mutators: `createText`, `createChecklist`,
 `updateText`, `updateItems`, `attachFile` (media file saved through repository,
@@ -1086,144 +1086,103 @@ formatter), static `WheelValuePicker.showDurationWheelPicker` and
 
 ## `tools/`
 
-Developer-only Dart entry points; not shipped with the app. The folder is not
-committed, so modification times are its only change history.
+Developer-only Dart entry points; not shipped with the app. The folder holds
+`nightscribe`, the test-data generator. Every run parameter
+lives in `tools/nightscribe/nightscribe_config.json`; no environment variables
+are read.
 
-**[`tools/pisar/pisar.dart`](tools/pisar/pisar.dart)** — Entry point and pipeline of the pisar test-data generator.
+**[`tools/nightscribe/nightscribe.dart`](tools/nightscribe/nightscribe.dart)** — Pipeline entry point and the reusable per-pass runner.
 
-last modified: 2026-12-09 00:12.
+last modified: 2026-12-12 08:50.
 
-Boots the layers, walks the historical cursor through them, injects failures,
-records DLO, compacts, exports, and verifies that the exported ZIP imports
-cleanly into a fresh database. Run with `flutter test tools/pisar/pisar.dart`;
-arguments come from `PISAR_ARGS`.
-`runGenerator(args)` — the pipeline; `resolveArgs()` — reads `PISAR_ARGS`.
-`_verifyImport({zipPath, originKey, verifyDir, verbose})` — imports the ZIP
-through `ArchiveImportService` into a fresh database and fails the run on
-import errors, a row count that disagrees with the ZIP, an empty routine
-name, or an empty trace projection. `_PisarPathProvider` — per-run documents
-directory; `_StubIdentity` — identity stub carrying the shared origin key;
-`_ZipReader`, `_TempMediaRepo` — inlined import ports; `_buildGenParams`,
-`_buildGolden`, `_buildReport`, `_countZipEntries`, `_looksLikePisarOutput` —
-report and output helpers.
+A pass boots a fresh in-memory database and documents directory, seeds the
+sequence from the shared state, runs the plan, optionally compacts, writes the
+DLO after compaction, exports both ZIPs, and verifies a clean import.
+Injections are inline: the plan rolls per-step probabilities and writes
+disputable rows itself, so there is no separate post-plan injection phase.
 
-**[`tools/pisar/pisar_smoker.dart`](tools/pisar/pisar_smoker.dart)** — Three-pass smoke harness for pisar.
+**[`tools/nightscribe/nightscribe_smoker.dart`](tools/nightscribe/nightscribe_smoker.dart)** — Three-pass smoke harness.
 
-last modified: 2026-12-09 00:13.
+last modified: 2026-12-12 07:56.
 
-Passes: `clean` (no injections; compaction and roundtrip through the app's
-`ArchiveImportService`), `raw` (same plan, no compaction, ZIP kept for
-inspection; optional via `PISAR_KEEP_RAW`), and `dirty` (with injections;
-checks that DLO is produced and compaction does not abort on disputed
-failures). Run with `flutter test tools/pisar/pisar_smoker.dart`; parameters
-`PISAR_SEED`, `PISAR_K`, `PISAR_ENTRIES`, `PISAR_COMPACTIONS`, `PISAR_OUT`,
-`PISAR_KEEP_RAW`. State is shared with `pisar.dart` through
-`pisar_state.json`, so passes reserve non-overlapping `seq` windows.
-`runSmoke()` — driver; `_boot(root, originKey)` — fixture factory: a fresh
-database over a private SQLite file, a stub identity, and the production
-layer wiring (`_PisarFixture` keeps the concrete layers; no `journal.start()`,
-the plan drives every write synchronously). `_runPass(...)` — boot, reserve
-`seq`, plan, save snapshots, optionally inject, optionally compact, export,
-write `golden.json`, and optionally verify; `_verifyRoundtrip(...)` — imports
-the ZIP into a fresh database and checks that every entry lands as a new row;
-`_writePassGolden(...)` — the per-pass reference file.
+Passes: `clean` (no injections, one mid-run compaction, roundtrip through
+`ArchiveImportService`), `raw` (same plan, no compaction, ZIP kept when
+`keep_raw`), and `dirty` (inline injections scattered through the history;
+DLO non-empty; conflicts resolvable through all four resolutions). All three
+passes share the seed and `base_time`; the pass summary carries the plan
+counters, including unknown actions and injected dead letters.
 
-**[`tools/pisar/pisar_config.dart`](tools/pisar/pisar_config.dart)** — Coefficient configuration for the generator.
+**[`tools/nightscribe/nightscribe_config.dart`](tools/nightscribe/nightscribe_config.dart)** — Typed configuration parsed from JSON.
 
-last modified: 2026-12-08 23:01.
+last modified: 2026-12-12 07:38.
 
-`PisarConfig` — the scale factor `k` (log-linear over 1, 10, 100, 1000)
-drives both the horizon (`timeSpanDays`) and the density quotas (field roots,
-branches, and depth; routines; traces by type; injected failures by type;
-media; import conflicts; DLO failures; compaction cycles); `journalEntries`,
-when positive, caps the total row count. Also carries the time-machine
-cadence (`userTapSec`, `userShiftMin`, `userOffMin`), export toggles,
-`locale`, and run flags. `estimatePisarEntries(cfg)` — a coarse row estimate;
-`scaleConfigToTarget(cfg, target)` — scales the quotas to a target row count
-while preserving `k`.
+`k` is the horizon in months, `d` the density (target rows per day is `d * 10`),
+and `base_time` the unix seconds of the horizon's end, where `null` falls back
+to the midnight following the current local date. Keys present in the file
+override the recommended defaults recorded in the header; derived quotas scale
+from `d`, routines being `20d`.
 
-**[`tools/pisar/pisar_state.dart`](tools/pisar/pisar_state.dart)** — Persistent state shared by the generator and the smoke harness.
+**[`tools/nightscribe/nightscribe_state.dart`](tools/nightscribe/nightscribe_state.dart)** — Persistent state shared by the pipeline and the harness.
 
-last modified: 2026-12-08 19:04.
+last modified: 2026-12-11 06:10.
 
-`PisarState` — `originKey`, `seq` (last consumed sequence value),
-`coefficients` (the map behind the last generation), and `generation`;
-`nextGeneration(...)` advances the sequence, so runs and passes never share a
-`seq` window. `stateFile()` — `tools/pisar/pisar_state.json`, resolved against
-the current working directory; `loadOrCreateState(...)` — loads it or writes
-a fresh one (`PISAR_RESET_STATE=1` forces a fresh state); `saveState(...)` —
-atomic write through a temporary file.
+One origin key and a monotonic `seq` cursor, so runs and passes reserve
+non-overlapping `seq` windows. `nightscribe_state.json` lives next to the
+config; deleting the file resets the state.
 
-**[`tools/pisar/pisar_vocab.dart`](tools/pisar/pisar_vocab.dart)** — Vocabulary for the generator: Roadside Picnic themed and embedded in Dart rather than loaded from JSON.
+**[`tools/nightscribe/nightscribe_cursor.dart`](tools/nightscribe/nightscribe_cursor.dart)** — Historical cursor and shift/off state machine.
 
-last modified: 2026-12-08 19:06.
+last modified: 2026-12-11 06:12.
 
-`NoteLength {short, medium, long}` and `PisarVocab` — root zone names
-(`roots`), slot-keyed note texts in three length tiers (`slotTextsShort`,
-`slotTextsMedium`, `slotTextsLong`), and plot threads that map each slot to a
-list of beats; `pickNote(rng, slot, length)` and
-`pickPlotNote(rng, plot, slot)` draw from them.
+Walks from `baseTime - k * 30 days` to `baseTime`, emitting steps with an hour
+multiplier that biases density toward night hours. `deterministicBaseTime()`
+returns the midnight following the current local date, so a run begun at any
+hour of the same day is reproducible.
 
-**[`tools/pisar/pisar_cursor.dart`](tools/pisar/pisar_cursor.dart)** — Historical cursor and shift/off state machine.
+**[`tools/nightscribe/nightscribe_actions.dart`](tools/nightscribe/nightscribe_actions.dart)** — Action table: every action kind, its base weight, and its adaptive multiplier.
 
-last modified: 2026-12-09 00:10.
+last modified: 2026-12-12 07:36.
 
-`PisarCursor` — walks the window from `baseTime - spanDays` days to
-`baseTime`: `start()` places it at the start and opens the first shift;
-`next()` returns a `CursorMoment` (`at`, `phase`, `shiftStarted`,
-`shiftEnding`) or null once the horizon is exhausted. Taps are spaced
-1..`tapSec` seconds, shifts last up to `shiftMin` minutes, offs up to
-`offMin` minutes; timestamps are strictly increasing.
-`deterministicBaseTime(seed)` — the horizon end, taken from the current wall
-clock so that a generated history ends today.
+Multipliers are read from the plan state: `grow` carries a floor and tails off
+above the target, `shrink` is capped at one, thread and write multipliers
+favour the active beat. A kind that is physically impossible carries weight
+zero; every other kind keeps a floor.
 
-**[`tools/pisar/pisar_actions.dart`](tools/pisar/pisar_actions.dart)** — Action table: every action kind, its weight, and the predicate that decides whether it is currently applicable.
+**[`tools/nightscribe/nightscribe_plan.dart`](tools/nightscribe/nightscribe_plan.dart)** — Executor: drives one full generation against the live layers.
 
-last modified: 2026-12-08 23:32.
+last modified: 2026-12-12 07:47.
 
-`PisarActionKind` — structural (fields, routines, traces), temporal (blocks,
-completion, schedule, notices), and edit actions; `PlanRoutine`, `PlanTrace`,
-`PisarPlanState` — the plan snapshot the predicates read; `PisarActionSpec` —
-one row (kind, weight, predicate); `PisarActionTable` — weights are relative
-and renormalized across applicable kinds; `hasRunningRoutine(state)` —
-whether at least one routine is mid-flight.
+Routine selection is probabilistic: the five nearest past and the five nearest
+future routines carry decaying weight, advancing actions favour near routines
+and editing actions favour distant ones. Threads advance on matching beats,
+failures and import conflicts roll inline, and `injectionsEnabled` gates the
+whole injection block.
 
-**[`tools/pisar/pisar_plan.dart`](tools/pisar/pisar_plan.dart)** — Executor: drives one full generation against a set of live layers.
+**[`tools/nightscribe/nightscribe_injections.dart`](tools/nightscribe/nightscribe_injections.dart)** — Failure, dead-letter, and import-conflict injections.
 
-last modified: 2026-12-09 00:12.
+last modified: 2026-12-12 07:42.
 
-`PisarPlan` — `run()` seeds the field roots and walks the cursor to the
-horizon end. Each action kind has one executor branch, which calls the
-matching application-layer mutator with the historical timestamp and updates
-`PisarPlanState`, so the table's preconditions stay accurate. The executor
-takes concrete layers because some actions (`startBlock`, `createNode`,
-`createChecklist`) live only on the implementations.
+`injectOneFailure`, `recordDeadLetter`, and `injectOneConflict` are the inline
+entry points used by the plan cycle; `runInjections` is the batch path retained
+for a post-plan pass; `writeDlo` captures unresolved failures and conflicts and
+is called after compaction.
 
-**[`tools/pisar/pisar_injections.dart`](tools/pisar/pisar_injections.dart)** — Failure, dead-letter, import-conflict, and DLO injections.
+**[`tools/nightscribe/nightscribe_vocab.dart`](tools/nightscribe/nightscribe_vocab.dart)** — Vocabulary embedded in Dart rather than loaded from JSON.
 
-last modified: 2026-12-08 22:53.
+last modified: 2026-12-12 07:40.
 
-`injectFailures(...)` — one disputable journal row per unit of
-`errorsByType`; `recordDeadLetters(...)` — dead letters for the first
-`dloFailureCount` injected failures (an idempotent upsert);
-`injectImportConflicts(...)` — clones an existing row's identity with a
-divergent body through `insertImported`, so the repository records a
-conflict; `writeDlo(...)` — `dlo.json` with unresolved projection failures
-and import conflicts, written before compaction; `runInjections(...)` — the
-whole pass, which then resolves the injected conflicts as `keep_existing` so
-that compaction is not blocked. `InjectedFailure`, `PisarInjectionReport` —
-result types.
+Night Watch themed: root and branch names, routine names and checklist sets by
+archetype, notes in three length tiers by slot, twelve plot threads distributed
+across five archetypes, and minimal valid media payloads.
 
-**[`tools/pisar/pisar_export.dart`](tools/pisar/pisar_export.dart)** — Export pass of the generator.
+**[`tools/nightscribe/nightscribe_export.dart`](tools/nightscribe/nightscribe_export.dart)** — Export pass of the generator.
 
-last modified: 2026-12-08 23:49.
+last modified: 2026-12-12 07:51.
 
-`PisarExportReport` — paths of the written artifacts, null where skipped;
-`exportJournalCopy(...)` — writes the journal-copy ZIP (manifest, NDJSON
-events, media index, media files, and `gen-params.json` when present) with
-loose copies alongside for inspection, plus the state `data.json` stub when
-requested; `readJournalCopy(zipPath)` — reads a ZIP back through the
-application's strict decoder: null when missing, throws when malformed.
+Writes the state ZIP and the journal-copy ZIP through the application encoders,
+with no UI-layer involvement. Both exporters return the number of files
+actually added to the archive, so the report carries real counts rather than a
+directory scan.
 
 ## Where to start
 
@@ -1238,5 +1197,5 @@ application's strict decoder: null when missing, throws when malformed.
 - For overall boundaries and journal/data flow, use
   [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - To generate a test journal for manual validation, run
-  [`tools/pisar/pisar_smoker.dart`](tools/pisar/pisar_smoker.dart); see its header for
-  parameters.
+  [`tools/nightscribe/nightscribe_smoker.dart`](tools/nightscribe/nightscribe_smoker.dart);
+  see its header for parameters.

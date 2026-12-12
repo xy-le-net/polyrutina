@@ -72,6 +72,21 @@ release was published.
   run behind a progress dialog, with indeterminate phases for import and
   delete-all.
 
+- Added inline injections to the nightscribe plan: the cycle rolls a per-step
+  failure and conflict probability and writes the disputable rows itself,
+  `injectionsEnabled` gates the whole block, and the clean and raw passes stay
+  free of injections by construction rather than by an empty DLO.
+- Added `base_time` to `nightscribe_config.json` and `NightscribeConfig`
+  (`null` means the current day); the routine quota rose from `2 * d` to
+  `20 * d` and the `scheduleRoutine` base weight from 15 to 150.
+- Added thread archetypes to the nightscribe vocabulary (`ThreadArchetype`:
+  inspection, chase, interrogation, incident, routine shift): twelve threads,
+  twenty routine names, and eleven checklist sets grouped by archetype.
+- Added disputed-row preservation to compaction: `CompactResult` carries
+  `preservedEntries` and `preserveErrors`, and every `disputable` row is
+  re-inserted through `journal.importEntry` with its original `origin_key` and
+  `seq`.
+
 ### Changed
 
 - Unified routine-slot and Rubka control layouts, including expansion
@@ -106,6 +121,18 @@ release was published.
   (`journal.start()` removed from the fixtures), so the `pump`/`dispose` race
   no longer breaks teardown or leaves dangling futures.
 - Compaction goes through the single `JournalCompactor.compact` path.
+- Nightscribe routine selection became probabilistic: the five nearest past and
+  the five nearest future routines carry decaying weight with a 0.3 multiplier
+  on the future, advancing actions favour near routines and edits favour
+  distant ones.
+- The nightscribe exporters return the number of files actually added to each
+  archive, and `exportBoth` no longer scans the output directory by the
+  `media_` prefix, which reported zeros.
+- `grow` takes a `floor` parameter (default 0.1, 0.02 for structural creations)
+  and `shrink` is capped at one, so both match their documented behavior.
+- The smoke harness checks zero `failures`, `conflicts`, and
+  `injectedDeadLetters` for the clean and raw passes, skips injection artifacts
+  in the dirty pass, and fails on a non-zero `unknownActions` counter.
 
 ### Fixed
 
@@ -142,6 +169,12 @@ release was published.
 - Fixed duplicated media paths on export. The journal copy collects each
   media file once per (`origin_key`, `source_path`) pair; routine copies skip
   repeated paths and suffix colliding file names.
+- Replaced the empty `catch` blocks around `startBlock`, `toggleBlockMutex`,
+  and `respondToCall` with counters and a verbose log, and added a `default`
+  branch to the plan executor.
+- `_updateChecklistItems` now decrements `closeCount` by at most two items
+  instead of closing the whole list at once, and `flagPortalBusted` sets
+  `JournalFlag.busted` rather than `complexOp`.
 
 ### In progress
 

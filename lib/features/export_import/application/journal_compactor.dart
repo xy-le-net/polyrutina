@@ -267,8 +267,15 @@ class JournalCompactor {
     // 6. Reread the journal. Rebuilds projections from the rewritten
     // journal; preserved disputable entries fail their projections
     // again, and the repository records fresh dead letters. No
-    // separate failure preservation is required.
-    await journal.reread();
+    // separate failure preservation is required. A throw here happens
+    // after the transaction has committed, so the compaction is
+    // already durable; log and continue rather than discard a
+    // successful rebuild.
+    try {
+      await journal.reread();
+    } catch (error) {
+      preserveErrors.add('reread: $error');
+    }
     onProgress?.call(0.75);
 
     // 7. Reset marks.

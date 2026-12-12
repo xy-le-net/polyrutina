@@ -27,7 +27,7 @@ implemented.
 | `lib/features/<feature>/data/` | Implementations of feature-owned persistence and external-service ports. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Reusable UI, layout, formatting, navigation, and presentation helpers. |
-| `tools/` | Developer-only Dart entry points (e.g., the `pisar` test-data generator); not shipped with the app. |
+| `tools/` | Developer-only Dart entry points (e.g., the `nightscribe` test-data generator); not shipped with the app. |
 | `test/` | Unit and widget tests, organized around the source modules. |
 
 For a file-by-file inventory of the current `lib/` tree, see
