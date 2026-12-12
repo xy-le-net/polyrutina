@@ -690,7 +690,23 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
 /// driver.
 Future<void> runPipeline({String? configPath}) async {
   final config = await NightscribeConfig.load(configPath);
+
+  // Read the shared state first so the sequence cursor is captured
+  // before any destructive filesystem action. The state file lives
+  // outside `out`, but taking the snapshot here keeps the pipeline
+  // correct even if that layout ever changes.
   final state = await loadOrCreateState();
+  stderr.writeln(
+    'nightscribe: resuming from seq ${state.seq}; wiping ${config.out.path}',
+  );
+
+  // Fresh output directory for this run: delete `out` entirely, then
+  // recreate it. Any prior zips, DLO, and reports are discarded; the
+  // new ones are written into the empty directory during the pass.
+  if (await config.out.exists()) {
+    await config.out.delete(recursive: true);
+  }
+  await config.out.create(recursive: true);
 
   final stamp = DateTime.now().millisecondsSinceEpoch;
   final runRoot = Directory(p.join(config.out.path, 'run_$stamp'));

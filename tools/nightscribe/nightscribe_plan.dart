@@ -289,18 +289,51 @@ class NightscribePlan {
   ) async {
     final date = DateTime.fromMillisecondsSinceEpoch(at * 1000);
     final wall = DateTime.now().difference(wallStart).inSeconds;
-    final progress = ((at - startTime) / totalSpan * 100).toStringAsFixed(0);
+    final pct = ((at - startTime) / totalSpan * 100).toStringAsFixed(0);
     final rows = await _safeCount();
+
+    // Section 1 — timeline: progress, historical and wall time, shift
+    // position, portal state. Independent of plan action counts.
     stderr.writeln(
-      'nightscribe: [$progress%] $date '
-      '(${wall}s wall) rows=$rows routines=${state.routines.length} '
-      'scheduled=${state.scheduledCount} '
+      'nightscribe [timeline] $pct% hist=$date wall=${wall}s '
+      'shifts=$_shiftEndsSeen/$_totalShiftEnds '
+      'phase=${state.shiftPhase} '
+      'portal=${state.portalOpen ? "open" : "closed"}'
+      '(${state.portalAgeSteps})',
+    );
+
+    // Section 2 — actions: what the executor has dispatched so far.
+    stderr.writeln(
+      'nightscribe [actions] executed=$actionsExecuted '
+      'unknown=$unknownActions '
+      'blocks ok=$blocksSucceeded '
+      'attempt=$blocksAttempted '
+      'fail=$blocksFailed',
+    );
+
+    // Section 3 — state: journal, routines, threads, Others, media,
+    // facts, totals, and the injection counters. The densest line.
+    stderr.writeln(
+      'nightscribe [state] rows=$rows '
+      'routines total=${state.routines.length} '
       'open=${state.openCount} '
-      'portal=${state.portalOpen ? "open" : "closed"} '
-      'threads=${state.threads.length} '
-      'inject(fail=$injectedFailures,conflict=$injectedConflicts,'
-      'dead=$injectedDeadLetters) '
-      'blocks(ok=$blocksSucceeded,fail=$blocksFailed)',
+      'done=${state.completedCount} '
+      'sched=${state.scheduledCount} '
+      'run=${state.runningCount} '
+      'threads=${state.threads.length}/${state.targetThreads} '
+      'others=${state.others.length}/${state.targetOthers} '
+      'media ph=${state.mediaPhotos} au=${state.mediaAudios} '
+      'vi=${state.mediaVideos} ge=${state.mediaGeos} '
+      'fi=${state.mediaFiles} '
+      'facts p=${facts['portals']!.length} '
+      'l=${facts['licenses']!.length} '
+      'a=${facts['apprehensions']!.length} '
+      'totals p=${state.totalPortals} '
+      'l=${state.totalLicenses} '
+      'a=${state.totalApprehensions} '
+      'inject fail=$injectedFailures '
+      'conflict=$injectedConflicts '
+      'dead=$injectedDeadLetters',
     );
   }
 
@@ -640,15 +673,19 @@ class NightscribePlan {
 
     // Completion is soft on scheduled work. A routine scheduled within
     // the next five days is almost never completed; a routine scheduled
-    // further out is 10x protected; only unscheduled routines complete
-    // at the full rate. This preserves the scheduled population against
-    // completion pressure.
+    // further out is 10x protected; unscheduled routines complete at
+    // the full rate; overdue-scheduled routines complete at 30%, so a
+    // passed deadline lingers visibly instead of being swept away at
+    // the unscheduled rate. This keeps the population of scheduled
+    // routines present across the now-to-horizon window.
     const fiveDays = 5 * 86400;
     final weights = <PlanRoutine, double>{};
     for (final r in candidates) {
       final sched = r.scheduledAt;
-      if (sched == null || sched < at) {
+      if (sched == null) {
         weights[r] = 1.0;
+      } else if (sched < at) {
+        weights[r] = 0.3;
       } else if (sched <= at + fiveDays) {
         weights[r] = 0.01;
       } else {
@@ -701,10 +738,28 @@ class NightscribePlan {
     if (pool.isEmpty) return;
     final pr = _pickRoutineWeighted(pool: pool, advancing: false);
     if (pr == null) return;
-    // Clamp the due date so it never points past the horizon; otherwise
-    // the layer may silently drop a schedule whose due is out of range.
-    final rawDue = at + 86400 + rng.nextInt(config.schedulingDepthSec);
-    final due = min(rawDue, _baseTime);
+    // Sample uniformly over the truly available future window,
+    // skipping the first six days. The earlier formula drew
+    // [at+1d, at+1d+schedulingDepthSec] and clamped at baseTime, so
+    // ~51% of draws landed exactly at baseTime and the rest skewed
+    // toward it; combined with the suppressed completion weight in
+    // [at, at+5d], schedules piled up at "now" at end of run. Mixing
+    // near [at+6d, at+30d] with far [at+30d, baseTime] keeps the
+    // distribution smooth and pushes everything past the quiet zone.
+    final windowStart = at + 6 * 86400;
+    if (windowStart >= _baseTime) return;
+    final nearEnd = min(windowStart + 24 * 86400, _baseTime);
+    final farStart = nearEnd;
+    int due;
+    if (rng.nextDouble() < 0.4 || farStart >= _baseTime) {
+      final span = nearEnd - windowStart;
+      due = span <= 0
+          ? windowStart
+          : windowStart + (rng.nextDouble() * span).floor();
+    } else {
+      final span = _baseTime - farStart;
+      due = span <= 0 ? farStart : farStart + (rng.nextDouble() * span).floor();
+    }
     if (due <= at) return;
     await layers.routineLayer.setSchedule(
       layers.journal,

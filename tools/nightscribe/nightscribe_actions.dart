@@ -371,7 +371,7 @@ class NightscribeActionTable {
       ),
       NightscribeActionSpec(
         kind: ActionKind.completeRoutine,
-        base: 10,
+        base: 5,
         adaptive: (s) => min(3.0, s.openCount.toDouble() / 2.0),
       ),
       NightscribeActionSpec(
@@ -413,27 +413,27 @@ class NightscribeActionTable {
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagUrgent,
-        base: 0.5,
+        base: 0.25,
         adaptive: (_) => 1.0,
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagImportant,
-        base: 0.6,
-        adaptive: (_) => 1.0,
-      ),
-      NightscribeActionSpec(
-        kind: ActionKind.flagEmergency,
-        base: 0.2,
-        adaptive: (_) => 1.0,
-      ),
-      NightscribeActionSpec(
-        kind: ActionKind.flagComplex,
         base: 0.3,
         adaptive: (_) => 1.0,
       ),
       NightscribeActionSpec(
-        kind: ActionKind.flagBusted,
+        kind: ActionKind.flagEmergency,
         base: 0.1,
+        adaptive: (_) => 1.0,
+      ),
+      NightscribeActionSpec(
+        kind: ActionKind.flagComplex,
+        base: 0.15,
+        adaptive: (_) => 1.0,
+      ),
+      NightscribeActionSpec(
+        kind: ActionKind.flagBusted,
+        base: 0.05,
         adaptive: (_) => 1.0,
       ),
 

@@ -236,7 +236,22 @@ Future<List<PassSummary>> runSmoke({
   required Directory outDir,
   bool verbose = false,
 }) async {
+  // Snapshot the sequence cursor before wiping the output directory.
+  // The state file lives outside `out`, so the wipe does not touch it;
+  // the snapshot guarantees the cursor survives even if that layout
+  // changes.
+  final startSeq = initialState.seq;
+  if (verbose) {
+    stderr.writeln(
+      'nightscribe: smoke starting from seq $startSeq; '
+      'wiping ${outDir.path}',
+    );
+  }
+  if (await outDir.exists()) {
+    await outDir.delete(recursive: true);
+  }
   await outDir.create(recursive: true);
+
   final summaries = <PassSummary>[];
   var state = initialState;
 
