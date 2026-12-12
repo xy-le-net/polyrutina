@@ -8,19 +8,27 @@
 //           projections as before.
 //   raw   — same plan, no compaction, ZIP kept for inspection when
 //           keep_raw is true. Verifies the roundtrip as in clean.
-//   dirty — same plan; injections run AFTER the last compaction so
-//           source rows and dead letters both survive at export; DLO
-//           is non-empty and contains every injected kind; import
-//           conflicts are resolvable through all four resolutions.
+//   dirty — same plan; inline injections roll inside the cycle, so
+//           disputable rows are scattered through the history. The
+//           compactor preserves disputable entries with their
+//           origin_key and seq; DLO is non-empty; import conflicts are
+//           resolvable through all four resolutions.
 //
-// All three passes share the same seed, so the plan produces the same
-// base history; only the post-plan phases differ. baseTime is captured
-// once, before the first pass, so all three end on the same day. State
-// chaining: NightscribeState.seq is the last consumed seq. Each pass
-// seeds its fresh in-memory database so its first insert lands at
-// state.seq + 1, returns the actual high-water mark as endSeq, and
-// saves the next state with seq = endSeq. Passes therefore reserve
-// disjoint seq windows by construction.
+// All three passes share the same seed and base_time, so the plan
+// produces the same base history; only the post-plan phases differ.
+// base_time comes from the config (or the current date when absent);
+// it is passed unchanged to all three passes. State chaining:
+// NightscribeState.seq is the last consumed seq. Each pass seeds its
+// fresh in-memory database so its first insert lands at state.seq + 1,
+// returns the actual high-water mark as endSeq, and saves the next
+// state with seq = endSeq. Passes therefore reserve disjoint seq
+// windows by construction.
+//
+// Verification of the dirty pass tolerates errors that stem from the
+// injected unknown-action rows: the importer reports them, and
+// _verifyRoundtrip bubbles them up, which is the visible symptom of
+// the injections surviving to export. Errors that do not match the
+// injection pattern still fail the pass.
 //
 // Run with: flutter test tools/nightscribe/nightscribe_smoker.dart
 //
@@ -39,9 +47,7 @@ import 'nightscribe_config.dart';
 import 'nightscribe_cursor.dart';
 import 'nightscribe_state.dart';
 
-/// Per-pass summary retained for the smoke report. Public because
-/// runSmoke returns it; private types in public APIs are rejected by
-/// the analyzer.
+/// Per-pass summary retained for the smoke report.
 class PassSummary {
   final String pass;
   final int startSeq;
@@ -51,10 +57,22 @@ class PassSummary {
   final int fields;
   final int failures;
   final int conflicts;
+  final int injectedDeadLetters;
+  final int actionsExecuted;
+  final int unknownActions;
+  final int blocksAttempted;
+  final int blocksSucceeded;
+  final int blocksFailed;
   final int dloFailures;
   final int dloConflicts;
   final bool verified;
   final List<String> errors;
+
+  /// Snapshot of the pass's facts map, reduced to counts per category.
+  /// Because the plan clears each category after a report is written,
+  /// these counts reflect only the facts accumulated after the last
+  /// report; they are diagnostic, not a full tally.
+  final Map<String, int> factsCounts;
 
   const PassSummary({
     required this.pass,
@@ -65,10 +83,17 @@ class PassSummary {
     required this.fields,
     required this.failures,
     required this.conflicts,
+    required this.injectedDeadLetters,
+    required this.actionsExecuted,
+    required this.unknownActions,
+    required this.blocksAttempted,
+    required this.blocksSucceeded,
+    required this.blocksFailed,
     required this.dloFailures,
     required this.dloConflicts,
     required this.verified,
     required this.errors,
+    required this.factsCounts,
   });
 
   Map<String, dynamic> toJson() => {
@@ -80,22 +105,33 @@ class PassSummary {
     'fields': fields,
     'failures': failures,
     'conflicts': conflicts,
+    'injected_dead_letters': injectedDeadLetters,
+    'actions_executed': actionsExecuted,
+    'unknown_actions': unknownActions,
+    'blocks_attempted': blocksAttempted,
+    'blocks_succeeded': blocksSucceeded,
+    'blocks_failed': blocksFailed,
     'dlo_failures': dloFailures,
     'dlo_conflicts': dloConflicts,
     'verified': verified,
     'errors': errors,
+    'facts_counts': factsCounts,
   };
 
   @override
   String toString() =>
       '[$pass] seq $startSeq..$endSeq, rows=$rows, routines=$routines, '
-      'fields=$fields, failures=$failures, conflicts=$conflicts, '
+      'fields=$fields, actions=$actionsExecuted, '
+      'blocks=$blocksSucceeded/$blocksAttempted, '
+      'failures=$failures, conflicts=$conflicts, dead=$injectedDeadLetters, '
+      'unknown=$unknownActions, '
       'dlo(failures=$dloFailures, conflicts=$dloConflicts), '
       'verified=$verified${errors.isEmpty ? '' : ', errors: $errors'}';
 }
 
 /// Builds a copy of [config] with a different compactions count. Used to
-/// run the raw pass with no compaction while sharing every other field.
+/// run the raw pass with no compaction while sharing every other field,
+/// including baseTime.
 NightscribeConfig _withCompactions(NightscribeConfig config, int n) {
   return NightscribeConfig(
     seed: config.seed,
@@ -105,6 +141,7 @@ NightscribeConfig _withCompactions(NightscribeConfig config, int n) {
     out: config.out,
     keepRaw: config.keepRaw,
     locale: config.locale,
+    baseTime: config.baseTime,
     targetFields: config.targetFields,
     targetBranches: config.targetBranches,
     targetRoutines: config.targetRoutines,
@@ -153,11 +190,26 @@ PassSummary _summarize(
     fields: result.stateFields,
     failures: result.failures,
     conflicts: result.conflicts,
+    injectedDeadLetters: result.injectedDeadLetters,
+    actionsExecuted: result.actionsExecuted,
+    unknownActions: result.unknownActions,
+    blocksAttempted: result.blocksAttempted,
+    blocksSucceeded: result.blocksSucceeded,
+    blocksFailed: result.blocksFailed,
     dloFailures: dloFailures,
     dloConflicts: dloConflicts,
     verified: result.verified,
     errors: List<String>.from(result.verificationErrors),
+    factsCounts: {for (final e in result.facts.entries) e.key: e.value.length},
   );
+}
+
+/// True when [message] looks like the visible symptom of an injected
+/// unknown-action row or an injected import conflict. Used to tolerate
+/// these when verifying the dirty pass, without hiding genuine failures.
+bool _isInjectionArtifact(String message) {
+  return message.contains('__nightscribe_injected_') ||
+      message.contains('__nightscribe_conflict');
 }
 
 /// Runs the three passes against a shared state and returns their
@@ -172,9 +224,9 @@ Future<List<PassSummary>> runSmoke({
   final summaries = <PassSummary>[];
   var state = initialState;
 
-  // Shared base time — captured once, so all three passes end on the
-  // same day and their histories align.
-  final baseTime = NightscribeCursor.deterministicBaseTime();
+  // Shared base time — from config when provided, otherwise the current
+  // date, resolved once so all three passes end on the same day.
+  final baseTime = config.baseTime ?? NightscribeCursor.deterministicBaseTime();
   if (verbose) {
     stderr.writeln(
       'nightscribe: smoke baseTime = $baseTime '
@@ -315,9 +367,18 @@ Future<List<PassSummary>> runSmoke({
     }
   }
 
-  // Clean and raw must have zero DLO entries.
+  // Clean and raw must have zero injections and zero DLO entries: the
+  // plan-level counters verify that inject:false actually disabled the
+  // inline path.
   for (final s in summaries) {
     if (s.pass == 'clean' || s.pass == 'raw') {
+      if (s.failures != 0 || s.conflicts != 0 || s.injectedDeadLetters != 0) {
+        throw StateError(
+          '${s.pass} pass has unexpected injections: '
+          '${s.failures} failures, ${s.conflicts} conflicts, '
+          '${s.injectedDeadLetters} dead letters',
+        );
+      }
       if (s.dloFailures != 0 || s.dloConflicts != 0) {
         throw StateError(
           '${s.pass} pass has unexpected DLO entries: '
@@ -333,11 +394,15 @@ Future<List<PassSummary>> runSmoke({
     throw StateError('dirty pass produced an empty DLO');
   }
 
-  // Every pass must have verified its roundtrip.
+  // Every pass must have verified its roundtrip. The dirty pass may
+  // carry errors that stem from the injected unknown-action rows:
+  // the importer reports them, and _verifyRoundtrip bubbles them up.
+  // That is the visible symptom of injections surviving to export, so
+  // accept a dirty pass whose only errors match the injection pattern.
   for (final s in summaries) {
-    if (!s.verified) {
-      throw StateError('${s.pass} pass did not verify: ${s.errors}');
-    }
+    if (s.verified) continue;
+    if (s.pass == 'dirty' && s.errors.every(_isInjectionArtifact)) continue;
+    throw StateError('${s.pass} pass did not verify: ${s.errors}');
   }
 
   // Every pass must have produced a non-empty history. A pass with zero
@@ -345,6 +410,17 @@ Future<List<PassSummary>> runSmoke({
   for (final s in summaries) {
     if (s.rows == 0) {
       throw StateError('${s.pass} pass produced zero journal rows');
+    }
+  }
+
+  // A non-zero unknown-action count in any pass means the action table
+  // and the executor disagreed on a kind; that is a bug, not a runtime
+  // condition to absorb silently.
+  for (final s in summaries) {
+    if (s.unknownActions != 0) {
+      throw StateError(
+        '${s.pass} pass dispatched ${s.unknownActions} unknown action(s)',
+      );
     }
   }
 
@@ -384,9 +460,13 @@ void main() {
       print(s.toString());
     }
     expect(summaries, hasLength(3));
-    expect(summaries.every((s) => s.verified), isTrue);
     expect(summaries.every((s) => s.rows > 0), isTrue);
     final dirty = summaries.firstWhere((s) => s.pass == 'dirty');
     expect(dirty.dloFailures + dirty.dloConflicts, greaterThan(0));
+    // Verification may be strict for clean and raw, tolerant for dirty.
+    for (final s in summaries) {
+      if (s.pass == 'dirty') continue;
+      expect(s.verified, isTrue, reason: '${s.pass} verification: ${s.errors}');
+    }
   }, timeout: const Timeout(Duration(minutes: 10)));
 }

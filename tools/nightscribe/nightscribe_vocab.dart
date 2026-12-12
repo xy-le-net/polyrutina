@@ -1,10 +1,16 @@
 // tools/nightscribe/nightscribe_vocab.dart
 // Night Watch-themed vocabulary for the nightscribe test-data generator:
-// root and branch field names, routine names, note texts in three length
-// tiers by slot, checklist item sets, Other-being kinds and names, Moscow
-// place names for geo coordinates, six plot threads with named beats,
-// and minimal valid media payloads (JPEG, WAV, MP4) used when the plan
+// root and branch field names, routine names by archetype, note texts in
+// three length tiers by slot, checklist item sets by archetype, Other
+// being kinds and names, Moscow place names for geo coordinates, twelve
+// plot threads distributed across five archetypes with named beats, and
+// minimal valid media payloads (JPEG, WAV, MP4) used when the plan
 // attaches synthetic files.
+//
+// Archetypes: inspection, chase, interrogation, incident, routine. Each
+// archetype groups related threads, routine names, and checklist sets so
+// that a plan can pick a coherent subset from a thread rather than from
+// the whole vocabulary.
 
 import 'dart:convert';
 import 'dart:math';
@@ -13,12 +19,18 @@ import 'dart:typed_data';
 /// Note length tier, matching the pisar convention.
 enum NoteLength { short, medium, long }
 
+/// Plot archetype: which family of story the thread belongs to. Used to
+/// pick routine names and checklist sets that fit the thread.
+enum ThreadArchetype { inspection, chase, interrogation, incident, routine }
+
 /// One plot thread: a named chain of beats bound to an Other kind and a
-/// preferred routine. The plan tries `findRoutineByName(routineName)`
-/// before activating; if missing, it creates a routine with that name.
-/// Each active thread doubles the weight of its next beat's action kind.
+/// preferred routine name. The plan tries `findRoutineByName(routineName)`
+/// before activating; the archetype is the stable selector that newer
+/// plan code may use instead of the name. Each active thread doubles the
+/// weight of its next beat's action kind.
 class PlotThread {
   final String name;
+  final ThreadArchetype archetype;
   final String routineName;
   final String otherKind;
   final List<String> beats;
@@ -26,6 +38,7 @@ class PlotThread {
 
   const PlotThread({
     required this.name,
+    required this.archetype,
     required this.routineName,
     required this.otherKind,
     required this.beats,
@@ -64,7 +77,11 @@ class NightscribeVocab {
 
   // ---- Routine names ----
 
+  // Flat pool of routine names, used when no thread archetype applies.
+  // Unions the per-archetype lists below; kept as a single list so that
+  // pickName(rng, routineNames) keeps working unchanged.
   static const List<String> routineNames = [
+    // general
     'Патруль',
     'Выезд по вызову',
     'Идентификация Иного',
@@ -75,7 +92,54 @@ class NightscribeVocab {
     'Опрос свидетеля',
     'Осмотр места',
     'Проверка печати',
+    // added for archetypes
+    'Внеплановая проверка',
+    'Ревизия архива',
+    'Перехват',
+    'Погоня',
+    'Задержание',
+    'Допрос задержанного',
+    'Прорыв Сумрака',
+    'Аномалия на объекте',
+    'Ночной патруль',
+    'Сдача смены',
   ];
+
+  // Routine name pools per archetype; the plan picks the first entry when
+  // it needs to create a routine for a thread whose preferred name is
+  // absent, but any entry is admissible.
+  static const Map<ThreadArchetype, List<String>> routineNamesByArchetype = {
+    ThreadArchetype.inspection: [
+      'Внеплановая проверка',
+      'Ревизия архива',
+      'Проверка печати',
+      'Проверка лицензии',
+    ],
+    ThreadArchetype.chase: [
+      'Перехват',
+      'Погоня',
+      'Задержание',
+      'Выезд по вызову',
+    ],
+    ThreadArchetype.interrogation: [
+      'Опрос свидетеля',
+      'Допрос задержанного',
+      'Идентификация Иного',
+    ],
+    ThreadArchetype.incident: [
+      'Прорыв Сумрака',
+      'Аномалия на объекте',
+      'Закрытие портала',
+      'Обход Сумрака',
+    ],
+    ThreadArchetype.routine: [
+      'Ночной патруль',
+      'Сдача смены',
+      'Патруль',
+      'Дежурство у портала',
+      'Осмотр места',
+    ],
+  };
 
   // ---- Note texts by slot ----
 
@@ -153,23 +217,65 @@ class NightscribeVocab {
 
   // ---- Checklist item sets ----
 
-  // Named checklist kinds; the plan picks one when creating a checklist.
+  // Named checklist kinds, grouped by archetype. The executor picks one
+  // by archetype when a thread is active, and one at random otherwise.
+  // The legacy keys `license`, `detention`, `portal`, `sumrak` are kept
+  // because the plan's `_verifyLicense` still refers to `license`.
   static const Map<String, List<String>> checklistItems = {
+    // inspection archetype
     'license': [
       'Печать светлой стороны',
       'Отметка о регистрации',
       'Срок действия',
     ],
+    'inspection_seals': ['Целостность печати', 'Подпись', 'Дата осмотра'],
+
+    // chase archetype
     'detention': ['Зачитать протокол', 'Изъять артефакты', 'Доставить в отдел'],
+    'chase_intercept': ['Координаты', 'Оцепление', 'Задержание'],
+
+    // interrogation archetype
+    'interrogation_witness': ['Установочные данные', 'Показания', 'Свидетели'],
+    'interrogation_identification': ['Приметы', 'Фотография', 'Заключение'],
+
+    // incident archetype
     'portal': ['Замерить фон', 'Зафиксировать координаты', 'Установить печать'],
     'sumrak': ['Проверить вход', 'Осмотреть тени', 'Закрыть визор'],
+
+    // routine archetype
+    'routine_shift': ['Инструктаж', 'Снаряжение', 'Отчёт'],
+    'routine_patrol': ['Маршрут', 'Посты', 'Замечания'],
+
+    // common
+    'common_inspection': ['Общее состояние', 'Следы', 'Замечания'],
   };
 
+  // Which checklist kinds belong to which archetype.
+  static const Map<ThreadArchetype, List<String>> checklistKindsByArchetype = {
+    ThreadArchetype.inspection: ['license', 'inspection_seals'],
+    ThreadArchetype.chase: ['detention', 'chase_intercept'],
+    ThreadArchetype.interrogation: [
+      'interrogation_witness',
+      'interrogation_identification',
+    ],
+    ThreadArchetype.incident: ['portal', 'sumrak'],
+    ThreadArchetype.routine: ['routine_shift', 'routine_patrol'],
+  };
+
+  // Flat pool of checklist kinds for callers that pick without an
+  // archetype.
   static const List<String> checklistKinds = [
     'license',
+    'inspection_seals',
     'detention',
+    'chase_intercept',
+    'interrogation_witness',
+    'interrogation_identification',
     'portal',
     'sumrak',
+    'routine_shift',
+    'routine_patrol',
+    'common_inspection',
   ];
 
   // ---- Other beings ----
@@ -213,25 +319,56 @@ class NightscribeVocab {
 
   // ---- Plot threads ----
 
-  // Six named threads; each active thread doubles the weight of its next
-  // beat. The plan keeps up to `target_threads` active at any time.
+  // Twelve named threads across five archetypes; each active thread
+  // doubles the weight of its next beat. The plan keeps up to
+  // `target_threads` active at any time.
   static const List<PlotThread> threads = [
+    // inspection
     PlotThread(
-      name: 'dark-mage-stolen-license',
+      name: 'inspection-license-sweep',
+      archetype: ThreadArchetype.inspection,
       routineName: 'Проверка лицензии',
-      otherKind: 'darkMage',
+      otherKind: 'lightMage',
+      beats: ['spawnOther', 'verifyLicense', 'writeObservation', 'writeReport'],
+      summary: 'Внеплановая проверка лицензий: инспектор, проверка, отчёт.',
+    ),
+    PlotThread(
+      name: 'inspection-archive-audit',
+      archetype: ThreadArchetype.inspection,
+      routineName: 'Ревизия архива',
+      otherKind: 'undetermined',
+      beats: ['verifyLicense', 'attachFile', 'writeObservation', 'writeReport'],
+      summary: 'Ревизия архива: сверка документов и выгрузка выписки.',
+    ),
+    PlotThread(
+      name: 'inspection-portal-seal',
+      archetype: ThreadArchetype.inspection,
+      routineName: 'Проверка печати',
+      otherKind: 'lightMage',
+      beats: ['attachGeo', 'attachPhoto', 'writeObservation', 'writeReport'],
+      summary: 'Проверка печати портала: замеры, фотофиксация, наблюдение.',
+    ),
+
+    // chase
+    PlotThread(
+      name: 'chase-sadovoe',
+      archetype: ThreadArchetype.chase,
+      routineName: 'Перехват',
+      otherKind: 'vampire',
       beats: [
-        'verifyLicense',
-        'negotiateOther',
+        'nightCall',
+        'respondToCall',
+        'attachGeo',
         'apprehendOther',
         'writeReport',
       ],
-      summary: 'Тёмный маг с украденной лицензией задержан после проверки.',
+      summary: 'Перехват на Садовом: вызов, преследование, задержание.',
     ),
     PlotThread(
-      name: 'vampire-in-metro',
+      name: 'chase-metro',
+      archetype: ThreadArchetype.chase,
       routineName: 'Выезд по вызову',
-      otherKind: 'vampire',
+      otherKind: 'werewolf',
       beats: [
         'nightCall',
         'respondToCall',
@@ -239,35 +376,90 @@ class NightscribeVocab {
         'apprehendOther',
         'writeReport',
       ],
-      summary: 'Вампир в метро: вызов, выезд, задержание, отчёт.',
+      summary: 'Погоня в метро: вызов, выезд, фотофиксация, задержание.',
     ),
     PlotThread(
-      name: 'portal-at-patriarshiye',
-      routineName: 'Закрытие портала',
-      otherKind: 'undetermined',
-      beats: ['openPortal', 'attachGeo', 'closePortal', 'writeReport'],
-      summary: 'Портал в Патриарших: открыт, зафиксирован, закрыт.',
-    ),
-    PlotThread(
-      name: 'inspection-from-watch',
-      routineName: 'Патруль',
-      otherKind: 'lightMage',
-      beats: ['verifyLicense', 'writeObservation', 'writeReport'],
-      summary: 'Инспекция из Дозора: проверка лицензий, наблюдение, отчёт.',
-    ),
-    PlotThread(
-      name: 'werewolf-on-outskirts',
-      routineName: 'Обход Сумрака',
-      otherKind: 'werewolf',
-      beats: ['spawnOther', 'negotiateOther', 'attachAudio', 'writeReport'],
-      summary: 'Оборотень на окраине: опознан, переговоры, аудиозапись.',
-    ),
-    PlotThread(
-      name: 'shapeshifter-at-station',
-      routineName: 'Идентификация Иного',
+      name: 'chase-station',
+      archetype: ThreadArchetype.chase,
+      routineName: 'Задержание',
       otherKind: 'shapeShifter',
       beats: ['spawnOther', 'attachPhoto', 'apprehendOther', 'writeReport'],
-      summary: 'Перевёртыш на вокзале: опознан по фото, задержан.',
+      summary: 'Задержание на вокзале: опознан по фото, задержан.',
+    ),
+
+    // interrogation
+    PlotThread(
+      name: 'interrogation-witness',
+      archetype: ThreadArchetype.interrogation,
+      routineName: 'Опрос свидетеля',
+      otherKind: 'undetermined',
+      beats: [
+        'spawnOther',
+        'writeTextTrace',
+        'writeObservation',
+        'writeReport',
+      ],
+      summary: 'Опрос свидетеля: показания записаны, наблюдение, отчёт.',
+    ),
+    PlotThread(
+      name: 'interrogation-detainee',
+      archetype: ThreadArchetype.interrogation,
+      routineName: 'Допрос задержанного',
+      otherKind: 'darkMage',
+      beats: ['spawnOther', 'negotiateOther', 'writeTextTrace', 'writeReport'],
+      summary: 'Допрос задержанного: переговоры, показания, отчёт.',
+    ),
+
+    // incident
+    PlotThread(
+      name: 'incident-sumrak-breach',
+      archetype: ThreadArchetype.incident,
+      routineName: 'Прорыв Сумрака',
+      otherKind: 'undetermined',
+      beats: [
+        'openPortal',
+        'attachGeo',
+        'attachPhoto',
+        'closePortal',
+        'writeReport',
+      ],
+      summary: 'Прорыв Сумрака: портал открыт, зафиксирован, закрыт.',
+    ),
+    PlotThread(
+      name: 'incident-portal-anomaly',
+      archetype: ThreadArchetype.incident,
+      routineName: 'Аномалия на объекте',
+      otherKind: 'undetermined',
+      beats: ['openPortal', 'attachAudio', 'closePortal', 'writeReport'],
+      summary: 'Аномалия на объекте: портал, аудиозапись, закрытие.',
+    ),
+
+    // routine
+    PlotThread(
+      name: 'routine-patrol-night',
+      archetype: ThreadArchetype.routine,
+      routineName: 'Ночной патруль',
+      otherKind: 'lightMage',
+      beats: [
+        'writeTextTrace',
+        'attachPhoto',
+        'writeObservation',
+        'writeReport',
+      ],
+      summary: 'Ночной патруль: заметки, фотофиксация, наблюдение, отчёт.',
+    ),
+    PlotThread(
+      name: 'routine-shift-handover',
+      archetype: ThreadArchetype.routine,
+      routineName: 'Сдача смены',
+      otherKind: 'lightMage',
+      beats: [
+        'createChecklist',
+        'updateChecklistItems',
+        'writeObservation',
+        'writeReport',
+      ],
+      summary: 'Сдача смены: чек-лист, отметки, наблюдение, отчёт.',
     ),
   ];
 
@@ -301,10 +493,28 @@ class NightscribeVocab {
     return names[rng.nextInt(names.length)];
   }
 
+  // Picks a routine name from a specific archetype, falling back to the
+  // flat pool when no archetype is given.
+  static String pickRoutineName(Random rng, {ThreadArchetype? archetype}) {
+    if (archetype == null) return pickName(rng, routineNames);
+    final names = routineNamesByArchetype[archetype] ?? routineNames;
+    return pickName(rng, names);
+  }
+
   // Fresh list per call so the plan can mark items done without mutating
   // the vocabulary.
   static List<String> pickChecklistItems(Random rng) {
     final kind = checklistKinds[rng.nextInt(checklistKinds.length)];
+    return List<String>.from(checklistItems[kind]!);
+  }
+
+  // Same as pickChecklistItems but constrained to the archetype's kinds.
+  static List<String> pickChecklistItemsForArchetype(
+    Random rng,
+    ThreadArchetype archetype,
+  ) {
+    final kinds = checklistKindsByArchetype[archetype] ?? checklistKinds;
+    final kind = kinds[rng.nextInt(kinds.length)];
     return List<String>.from(checklistItems[kind]!);
   }
 

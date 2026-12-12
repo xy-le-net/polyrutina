@@ -3,13 +3,16 @@
 // multiplier read from the current plan state. There are no hard "only
 // if" gates — a kind that is physically impossible (close a portal
 // that does not exist, pause a block that is not running) has weight
-// zero; every other kind keeps a floor of 0.1 so editing, supplementing,
-// and planning always remain possible. Weights are relative and are
+// zero; every other kind keeps a floor so editing, supplementing, and
+// planning always remain possible. Weights are relative and are
 // renormalized across applicable kinds at each cursor step.
 //
 // Multipliers:
-//   grow(current, target)  — 1 below target, tails to 0.1 above.
-//   shrink(current, target) — 1 at target, grows to 1 above, floors 0.1.
+//   grow(current, target, floor) — 1 below target, tails to floor above.
+//                                  The default floor is 0.1; structural
+//                                  creations use a lower floor so the
+//                                  graph does not outrun its quota.
+//   shrink(current, target) — 1 at target, capped at 1 above, floors 0.1.
 //   threadMult(kind)       — 2.0 when an active thread's next beat is
 //                            this kind, else 1.0.
 //   writeObsMult           — 2.0 for a thread beat, 0.2 for a routine
@@ -273,14 +276,14 @@ class NightscribeActionSpec {
       base * adaptive(s) * hourMult;
 }
 
-double _grow(int current, int target) {
+double _grow(int current, int target, {double floor = 0.1}) {
   if (target <= 0) return 1.0;
-  return max(0.1, (target - current) / target);
+  return max(floor, (target - current) / target);
 }
 
 double _shrink(int current, int target) {
   if (target <= 0) return 1.0;
-  return max(0.1, current / target);
+  return min(1.0, max(0.1, current / target));
 }
 
 double _threadMult(NightscribePlanState s, String kind) {
@@ -307,11 +310,13 @@ class NightscribeActionTable {
   /// The default table, encoding the full plan from the design notes.
   factory NightscribeActionTable.standard() {
     return NightscribeActionTable([
-      // Block 1 — structural.
+      // Block 1 — structural. The graph grows with a lower floor so
+      // that it does not outrun the derived quota; renames and deletes
+      // keep the ordinary floor so they are always possible.
       NightscribeActionSpec(
         kind: ActionKind.createFieldNode,
         base: 20,
-        adaptive: (s) => _grow(s.fields, s.targetFields),
+        adaptive: (s) => _grow(s.fields, s.targetFields, floor: 0.02),
       ),
       NightscribeActionSpec(
         kind: ActionKind.renameFieldNode,
@@ -321,7 +326,7 @@ class NightscribeActionTable {
       NightscribeActionSpec(
         kind: ActionKind.attachNode,
         base: 10,
-        adaptive: (s) => _grow(s.branches, s.targetBranches),
+        adaptive: (s) => _grow(s.branches, s.targetBranches, floor: 0.02),
       ),
       NightscribeActionSpec(
         kind: ActionKind.detachNode,
@@ -366,10 +371,13 @@ class NightscribeActionTable {
         adaptive: (s) => _shrink(s.completedCount, s.targetRoutines),
       ),
 
-      // Block 3 — schedule and flags.
+      // Block 3 — schedule and flags. Scheduling is deliberately heavy:
+      // the executor spreads schedule assignments across all incomplete
+      // routines, so a heavier base raises the count of scheduled
+      // routines by an order of magnitude without concentrating on one.
       NightscribeActionSpec(
         kind: ActionKind.scheduleRoutine,
-        base: 15,
+        base: 150,
         adaptive: (s) => _grow(s.scheduledCount, s.routines.length),
       ),
       NightscribeActionSpec(

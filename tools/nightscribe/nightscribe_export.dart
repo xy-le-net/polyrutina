@@ -8,6 +8,10 @@
 // added under the format's archive paths. Missing files on disk are
 // logged and skipped; a broken reference is a test surface, not an
 // export failure.
+//
+// Both exporters return the number of files actually added to their
+// archive, so the report carries real counts rather than a directory
+// scan that could not see inside the ZIP.
 
 import 'dart:convert';
 import 'dart:io';
@@ -29,8 +33,14 @@ class NightscribeExportReport {
   final String? journalCopyPath;
   final int stateRoutines;
   final int stateFields;
+
+  /// Files actually added to the state ZIP under media/.
   final int stateMedia;
+
+  /// Entries recovered by reading the journal-copy ZIP back.
   final int journalEntries;
+
+  /// Files actually added to the journal-copy ZIP under media/.
   final int journalMedia;
 
   const NightscribeExportReport({
@@ -59,10 +69,11 @@ class _MediaFile {
 }
 
 /// Writes a state ZIP to [outDir]/[name] through ReportJson. Returns the
-/// ZIP path. The ZIP contains data.json with schema, fields, series, and
-/// routines, plus media/<name> files, matching what ArchiveImportService
-/// reads in its `_importZip` branch.
-Future<String> exportStateZip({
+/// ZIP path and the number of media files actually added. The ZIP
+/// contains data.json with schema, fields, series, and routines, plus
+/// media/<name> files, matching what ArchiveImportService reads in its
+/// `_importZip` branch.
+Future<({String path, int media})> exportStateZip({
   required NightscribeLayers layers,
   required Directory outDir,
   required String name,
@@ -137,14 +148,15 @@ Future<String> exportStateZip({
     encoder.close();
     if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
   }
-  return zipPath;
+  return (path: zipPath, media: media.length);
 }
 
 /// Writes a journal-copy ZIP to [outDir]/[name] through
-/// JournalArchiveFormat. Returns the ZIP path. The ZIP contains the
-/// manifest, NDJSON events, media index, and media files under the
-/// archive paths declared in the index.
-Future<String> exportJournalCopy({
+/// JournalArchiveFormat. Returns the ZIP path and the number of media
+/// files actually added. The ZIP contains the manifest, NDJSON events,
+/// media index, and media files under the archive paths declared in the
+/// index.
+Future<({String path, int media})> exportJournalCopy({
   required NightscribeLayers layers,
   required Directory outDir,
   required String name,
@@ -222,7 +234,7 @@ Future<String> exportJournalCopy({
     encoder.close();
     if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
   }
-  return zipPath;
+  return (path: zipPath, media: mediaFiles.length);
 }
 
 /// Reads a journal-copy ZIP back through JournalArchiveFormat.decode.
@@ -263,35 +275,33 @@ Future<({int entries, int media})?> readJournalCopy(String zipPath) async {
 
 /// Convenience: writes both artifacts and returns a combined report. The
 /// caller supplies distinct names so passes do not overwrite each other.
+/// Media counts are taken from the lists actually added to each archive,
+/// not from a directory scan.
 Future<NightscribeExportReport> exportBoth({
   required NightscribeLayers layers,
   required Directory outDir,
   required String stateName,
   required String copyName,
 }) async {
-  final stateZip = await exportStateZip(
+  final stateResult = await exportStateZip(
     layers: layers,
     outDir: outDir,
     name: stateName,
   );
-  final copyZip = await exportJournalCopy(
+  final copyResult = await exportJournalCopy(
     layers: layers,
     outDir: outDir,
     name: copyName,
   );
-  final copyStats = await readJournalCopy(copyZip);
+  final copyStats = await readJournalCopy(copyResult.path);
 
   return NightscribeExportReport(
-    stateZipPath: stateZip,
-    journalCopyPath: copyZip,
+    stateZipPath: stateResult.path,
+    journalCopyPath: copyResult.path,
     stateRoutines: layers.routineLayer.routines.length,
     stateFields: layers.fieldLayer.nodes.length,
-    stateMedia: Directory(p.join(outDir.path))
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((f) => p.basename(f.path).startsWith('media_'))
-        .length,
+    stateMedia: stateResult.media,
     journalEntries: copyStats?.entries ?? 0,
-    journalMedia: copyStats?.media ?? 0,
+    journalMedia: copyResult.media,
   );
 }

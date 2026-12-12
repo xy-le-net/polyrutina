@@ -14,6 +14,11 @@
 // is needed: the DB is in-memory and destroyed after each pass, so
 // passes cannot overlap in storage; the state file only orders passes.
 //
+// Injections are inline: the plan rolls small per-step probabilities
+// and writes disputable rows itself. The pass therefore writes the DLO
+// document after compaction, capturing whatever survived; there is no
+// separate post-plan injection phase.
+//
 // The path provider is overridden per pass so that snapshots and media
 // land under the pass's own root. The shared origin key is provided by
 // a stub identity store; the SQLite database never touches the
@@ -50,9 +55,8 @@ import 'package:polyrutina/features/traces/data/json_trace_repository.dart';
 
 import 'nightscribe_actions.dart' show NightscribePlanState;
 import 'nightscribe_config.dart';
-import 'nightscribe_cursor.dart';
 import 'nightscribe_export.dart';
-import 'nightscribe_injections.dart';
+import 'nightscribe_injections.dart' show writeDlo;
 import 'nightscribe_plan.dart';
 import 'nightscribe_state.dart';
 
@@ -96,9 +100,8 @@ class _NightscribeFixture {
   });
 
   /// Boots a fresh fixture. When [seedNextSeq] is non-null, the local
-  /// origin's next_seq is set to that value immediately after init, so
-  /// the first insert allocates seedNextSeq - 1 + 1 = seedNextSeq - 1?
-  /// No: the insert runs `UPDATE next_seq = next_seq + 1 RETURNING
+  /// origin's next_seq is set to that value immediately after init.
+  /// The insert runs `UPDATE next_seq = next_seq + 1 RETURNING
   /// next_seq - 1`, so a seed of `S` produces an allocation of `S`.
   /// The caller passes `startSeq + 1`, so the first entry has
   /// `seq = startSeq + 1`.
@@ -217,8 +220,27 @@ class NightscribePassResult {
   final int journalMedia;
   final int stateRoutines;
   final int stateFields;
+
+  /// Number of injected failures written through the plan's inline path.
   final int failures;
+
+  /// Number of injected import conflicts written through the plan.
   final int conflicts;
+
+  /// Number of explicit dead letters written for lenient or absent
+  /// projections. Automatic dead letters are not counted here.
+  final int injectedDeadLetters;
+
+  final int actionsExecuted;
+  final int unknownActions;
+  final int blocksAttempted;
+  final int blocksSucceeded;
+  final int blocksFailed;
+
+  /// Facts accumulated by the plan: portals, licenses, apprehensions.
+  /// Snapshot of the plan's map at pass end.
+  final Map<String, List<String>> facts;
+
   final String? stateZipPath;
   final String? journalCopyPath;
   final String? dloPath;
@@ -235,6 +257,13 @@ class NightscribePassResult {
     required this.stateFields,
     required this.failures,
     required this.conflicts,
+    required this.injectedDeadLetters,
+    required this.actionsExecuted,
+    required this.unknownActions,
+    required this.blocksAttempted,
+    required this.blocksSucceeded,
+    required this.blocksFailed,
+    required this.facts,
     required this.stateZipPath,
     required this.journalCopyPath,
     required this.dloPath,
@@ -252,6 +281,13 @@ class NightscribePassResult {
     'state_fields': stateFields,
     'failures': failures,
     'conflicts': conflicts,
+    'injected_dead_letters': injectedDeadLetters,
+    'actions_executed': actionsExecuted,
+    'unknown_actions': unknownActions,
+    'blocks_attempted': blocksAttempted,
+    'blocks_succeeded': blocksSucceeded,
+    'blocks_failed': blocksFailed,
+    'facts': facts,
     'state_zip': stateZipPath,
     'journal_copy': journalCopyPath,
     'dlo': dloPath,
@@ -263,12 +299,15 @@ class NightscribePassResult {
   String toString() =>
       'NightscribePassResult($passName, seq $startSeq..$endSeq, '
       'rows=$journalRows, routines=$stateRoutines, fields=$stateFields, '
+      'actions=$actionsExecuted, blocks=$blocksSucceeded/$blocksAttempted, '
       'failures=$failures, conflicts=$conflicts, verified=$verified)';
 }
 
 /// Runs one full pass against a fresh fixture and returns its result.
 /// [state] carries the last consumed seq from prior passes; the first
-/// insert of this pass lands at state.seq + 1.
+/// insert of this pass lands at state.seq + 1. When [inject] is true,
+/// the plan enables inline injections; the DLO is written after
+/// compaction and captures whatever survived.
 Future<NightscribePassResult> runOnePass({
   required String passName,
   required NightscribeConfig config,
@@ -296,7 +335,6 @@ Future<NightscribePassResult> runOnePass({
   String? stateZipPath;
   String? journalCopyPath;
   String? dloPath;
-  NightscribeInjectionReport? injectionReport;
 
   try {
     final rng = Random(config.seed);
@@ -319,6 +357,8 @@ Future<NightscribePassResult> runOnePass({
       state: planState,
       rng: rng,
       mediaDir: mediaDir,
+      injectionsEnabled: inject,
+      verbose: verbose,
     );
     await plan.run();
 
@@ -334,15 +374,12 @@ Future<NightscribePassResult> runOnePass({
       }
     }
 
+    // Write DLO after compaction so it reflects surviving failures and
+    // conflicts. Only the injecting pass needs a DLO; the clean pass
+    // would write an empty one and the smoker treats a missing DLO as
+    // (0, 0), which is the same outcome.
     if (inject) {
-      final injectionConfig = NightscribeInjectionConfig.forK(config.k);
-      injectionReport = await runInjections(
-        layers: fixture.layers,
-        config: injectionConfig,
-        at: NightscribeCursor.deterministicBaseTime(),
-        outDir: outDir,
-      );
-      dloPath = injectionReport.dloPath;
+      dloPath = await writeDlo(fixture.layers, outDir);
     }
 
     final export = await exportBoth(
@@ -379,8 +416,17 @@ Future<NightscribePassResult> runOnePass({
       journalMedia: export.journalMedia,
       stateRoutines: export.stateRoutines,
       stateFields: export.stateFields,
-      failures: injectionReport?.failures.length ?? 0,
-      conflicts: injectionReport?.conflicts.length ?? 0,
+      failures: plan.injectedFailures,
+      conflicts: plan.injectedConflicts,
+      injectedDeadLetters: plan.injectedDeadLetters,
+      actionsExecuted: plan.actionsExecuted,
+      unknownActions: plan.unknownActions,
+      blocksAttempted: plan.blocksAttempted,
+      blocksSucceeded: plan.blocksSucceeded,
+      blocksFailed: plan.blocksFailed,
+      facts: {
+        for (final e in plan.facts.entries) e.key: List<String>.from(e.value),
+      },
       stateZipPath: stateZipPath,
       journalCopyPath: journalCopyPath,
       dloPath: dloPath,

@@ -1,24 +1,27 @@
 {
-  "_comment": "Run parameters for the nightscribe generator. No environment variables are read; every setting lives here. To reset the shared state, delete tools/nightscribe/nightscribe_state.json. Derived quotas scale from d: fields and branches = d, routines = 2d, traces = 6d, media photo 4d / audio 2d / video d / geo 2d / file d, Others = d, threads = 1 + floor(d/3).",
+  "_comment": "Run parameters for the nightscribe generator. No environment variables are read; every setting lives here. Values in this file override the recommended defaults noted in each comment; the recommended default applies only when a key is absent. Derived quotas scale from d: fields and branches = d, routines = 20d, traces = 6d, media photo 4d / audio 2d / video d / geo 2d / file d, Others = d, threads = 1 + floor(d/3). To reset the shared state, delete tools/nightscribe/nightscribe_state.json.",
 
-  "_seed_comment": "Deterministic RNG seed; the whole run derives from this value.",
+  "_seed_comment": "Recommended default 2024. Determined RNG seed; the whole run derives from this value. Value here matches the recommended default.",
   "seed": 2024,
 
-  "_k_comment": "Horizon in months: past window and scheduling depth. Default 3.",
-  "k": 3,
+  "_k_comment": "Recommended default 3. Horizon in months: past window and scheduling depth. Value here overrides the recommended default.",
+  "k": 10,
 
-  "_d_comment": "Density coefficient: target journal rows per day is d * 10. Default 3.",
-  "d": 3,
+  "_d_comment": "Recommended default 3. Density coefficient: target journal rows per day is d * 10. Value here overrides the recommended default.",
+  "d": 2,
 
-  "_compactions_comment": "How many mid-run compactions the pipeline performs after the plan finishes. Default 1.",
+  "_compactions_comment": "Recommended default 1. How many mid-run compactions the pipeline performs after the plan finishes. Value here matches the recommended default.",
   "compactions": 1,
 
-  "_out_comment": "Output directory for ZIPs, DLO, and reports, relative to the working directory or absolute.",
+  "_out_comment": "Recommended default tools/nightscribe/out. Output directory for ZIPs, DLO, and reports, relative to the working directory or absolute. Value here matches the recommended default.",
   "out": "tools/nightscribe/out",
 
-  "_keep_raw_comment": "Keep the raw (uncompacted) ZIP of the raw smoke pass for inspection. Default false.",
+  "_keep_raw_comment": "Recommended default false. Keep the raw (uncompacted) ZIP of the raw smoke pass for inspection. Value here matches the recommended default.",
   "keep_raw": false,
 
-  "_locale_comment": "Report locale tag. Default ru.",
-  "locale": "ru"
+  "_locale_comment": "Recommended default ru. Report locale tag. Value here matches the recommended default.",
+  "locale": "ru",
+
+  "_base_time_comment": "Recommended default: absent, meaning the midnight following the current local date is used. Explicit unix seconds for the horizon's end; setting this value makes runs reproducible between calendar days.",
+  "base_time": null
 }

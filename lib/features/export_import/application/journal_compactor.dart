@@ -1,4 +1,17 @@
 // Rebuilds journal entries from current feature projections and time series.
+//
+// The rebuild replaces intermediate operation rows with state snapshots,
+// which is how compaction frees space. Rows that carry identity —
+// entries flagged disputable and the projection failures hanging off
+// them — are captured before clearEntries() and re-imported after the
+// snapshots are written, preserving their origin_key and seq. Gaps in
+// the local seq sequence are tolerated: the cursor state that the
+// generator keeps only requires monotonicity, not contiguity.
+//
+// The transaction cannot partially fail: if any preservation re-import
+// returns a conflict, the fact is recorded in CompactResult.preserveErrors
+// rather than aborting, because the alternative — leaving the compaction
+// half-applied — would be worse.
 
 import 'dart:convert';
 import 'dart:io';
@@ -9,6 +22,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'package:polyrutina/features/fields/application/field_access.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
+import 'package:polyrutina/core/data/journal_repository.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/settings/application/operational_access.dart';
 import 'package:polyrutina/features/routines/application/routine_access.dart';
@@ -20,17 +34,35 @@ class CompactResult {
   final int bytesBefore;
   final int bytesAfter;
 
+  /// Number of disputable entries that survived the rebuild with their
+  /// origin_key and seq intact.
+  final int preservedEntries;
+
+  /// Preservation errors; empty on the happy path. A non-empty list does
+  /// not invalidate the compaction, it only records what could not be
+  /// kept.
+  final List<String> preserveErrors;
+
   const CompactResult({
     required this.entriesBefore,
     required this.entriesAfter,
     required this.bytesBefore,
     required this.bytesAfter,
+    this.preservedEntries = 0,
+    this.preserveErrors = const [],
   });
 
   int get entriesDropped => entriesBefore - entriesAfter;
   int get bytesFreed => bytesBefore - bytesAfter;
 
   bool get unchanged => entriesDropped <= 0 && bytesFreed <= 0;
+
+  @override
+  String toString() =>
+      'CompactResult(before=$entriesBefore, after=$entriesAfter, '
+      'dropped=$entriesDropped, freed=$bytesFreed, '
+      'preserved=$preservedEntries'
+      '${preserveErrors.isEmpty ? '' : ', errors: $preserveErrors'})';
 }
 
 class JournalCompactor {
@@ -94,7 +126,18 @@ class JournalCompactor {
     }
     onProgress?.call(0.22);
 
+    // 4.5. Capture rows that must survive the rebuild. Disputable
+    // entries are the explicit surviving category; their projection
+    // failures regenerate after reread() and need no separate capture.
+    final allBefore = await journal.repository.all();
+    final disputable = allBefore
+        .where((e) => (e.flags & JournalFlag.disputable) != 0)
+        .toList();
+
     onProgress?.call(0.25);
+
+    var preservedEntries = 0;
+    final preserveErrors = <String>[];
 
     // 5. Single transaction.
     await journal.transaction(() async {
@@ -199,12 +242,32 @@ class JournalCompactor {
           }),
         );
       }
+
+      // 5.5. Re-import the preserved entries. importEntry carries their
+      // origin_key and seq; a clean insert is expected because
+      // clearEntries removed them. A conflict means the mechanism did
+      // not preserve — record and continue, do not abort.
+      for (final e in disputable) {
+        try {
+          final result = await journal.importEntry(e);
+          if (result.status == JournalImportStatus.conflict) {
+            preserveErrors.add('preserve: ${e.originKey}.${e.seq} -> conflict');
+          } else {
+            preservedEntries++;
+          }
+        } catch (error) {
+          preserveErrors.add('preserve: ${e.originKey}.${e.seq} -> $error');
+        }
+      }
     });
     onProgress?.call(0.55);
 
     onProgress?.call(0.65);
 
-    // 6. Reread the journal.
+    // 6. Reread the journal. Rebuilds projections from the rewritten
+    // journal; preserved disputable entries fail their projections
+    // again, and the repository records fresh dead letters. No
+    // separate failure preservation is required.
     await journal.reread();
     onProgress?.call(0.75);
 
@@ -230,6 +293,8 @@ class JournalCompactor {
       entriesAfter: entriesAfter,
       bytesBefore: bytesBefore,
       bytesAfter: bytesAfter,
+      preservedEntries: preservedEntries,
+      preserveErrors: preserveErrors,
     );
   }
 

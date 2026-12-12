@@ -13,15 +13,29 @@
 // to the next action's predicate. Threads advance when an action whose
 // kind matches the thread's next beat is executed.
 //
+// Routine selection is probabilistic. Each routine gets a proximity
+// score from its last touch (past) and scheduled time (future); the
+// five nearest past and five nearest future routines carry decaying
+// weight, and future carries a 0.3 multiplier. Advancing actions (block
+// start/pause, traces, media, checklists) favour near routines; editing
+// actions (rename, delete, schedule, flags) favour distant ones. Every
+// routine keeps a floor so any event can land on any object.
+//
+// Injections are inline: the cycle rolls a small probability each step
+// and, when it fires, writes a disputable row through injectOneFailure
+// (or an import conflict through injectOneConflict). The plan also
+// writes the explicit dead letters for lenient and absent projections.
+//
+// Status messages are emitted on ten distributed shift-end moments over
+// the horizon; each reports model date, elapsed wall time, journal row
+// count, live routine count, portal state, active threads, and the
+// running counters for injections, conflicts, dead letters, and block
+// failures.
+//
 // Shift phase transitions come from the cursor (phaseStarted/phaseEnded)
 // and are applied directly, bypassing the action table; the table's
 // startShift/stopShift rows are filtered out by the picker for this
 // reason.
-//
-// Plan-state tracking is minimal: only checklists keep per-trace open
-// item counts in state.traces, because updateChecklistItems needs them.
-// Text and media traces live only in the live layer; removeTrace picks
-// candidates from there.
 
 import 'dart:convert';
 import 'dart:io';
@@ -42,6 +56,7 @@ import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'nightscribe_actions.dart';
 import 'nightscribe_config.dart';
 import 'nightscribe_cursor.dart';
+import 'nightscribe_injections.dart';
 import 'nightscribe_vocab.dart';
 
 /// Bag of concrete layers the plan drives.
@@ -69,8 +84,10 @@ class NightscribePlan {
     required this.state,
     required this.rng,
     required this.mediaDir,
+    required this.injectionsEnabled,
     this.onProgress,
     this.onStep,
+    this.verbose = false,
   });
 
   final NightscribeLayers layers;
@@ -85,16 +102,50 @@ class NightscribePlan {
   /// Per-step callback, called with the action kind and the timestamp.
   final void Function(String kind, int at)? onStep;
 
+  /// Print status lines and error diagnostics to stderr.
+  final bool verbose;
+
+  /// When true, the cycle rolls inline injections; when false, the plan
+  /// writes no failure or conflict of its own.
+  final bool injectionsEnabled;
+
   final NightscribeActionTable _table = NightscribeActionTable.standard();
 
-  /// Facts accumulated for the closeout report.
-  final Map<String, List<String>> _facts = {
+  /// Public facts accumulated for the closeout report.
+  final Map<String, List<String>> facts = {
     'portals': [],
     'licenses': [],
     'apprehensions': [],
   };
 
+  // ---- Counters reported by the pass ----
+
+  int actionsExecuted = 0;
+  int unknownActions = 0;
+  int blocksAttempted = 0;
+  int blocksSucceeded = 0;
+  int blocksFailed = 0;
+  int injectedFailures = 0;
+  int injectedDeadLetters = 0;
+  int injectedConflicts = 0;
+
+  // ---- Internal tracking ----
+
   int _mediaCounter = 0;
+  final Map<int, int> _routineLastTouch = {};
+  final Map<int, int> _routineScheduledAt = {};
+  int _currentAt = 0;
+
+  // Status cadence, computed once at run start.
+  int _totalShiftEnds = 0;
+  int _shiftEndsPerLog = 1;
+  int _shiftEndsSeen = 0;
+
+  /// Inline-injection probabilities per cursor step. Deliberately small
+  /// so failures are rare and scattered; both scale with k so the total
+  /// burst stays proportional to horizon length.
+  double get _failureProbability => 0.003;
+  double get _conflictProbability => 0.0008;
 
   Future<void> run() async {
     await mediaDir.create(recursive: true);
@@ -118,7 +169,8 @@ class NightscribePlan {
     );
     _syncRoutines();
 
-    final baseTime = NightscribeCursor.deterministicBaseTime();
+    final baseTime =
+        config.baseTime ?? NightscribeCursor.deterministicBaseTime();
     final cursor = NightscribeCursor.forHorizon(
       baseTime: baseTime,
       k: config.k,
@@ -127,9 +179,27 @@ class NightscribePlan {
     final startTime = baseTime - config.k * 30 * 86400;
     final totalSpan = baseTime - startTime;
 
+    // Ten status lines, distributed across shift ends over the horizon.
+    _totalShiftEnds =
+        (totalSpan /
+                (NightscribeCursor.shiftLengthSec +
+                    NightscribeCursor.offLengthSec))
+            .floor();
+    _shiftEndsPerLog = max(1, _totalShiftEnds ~/ 10);
+
+    if (verbose) {
+      stderr.writeln(
+        'nightscribe: plan base=$baseTime, shift ends=$_totalShiftEnds, '
+        'log every $_shiftEndsPerLog',
+      );
+    }
+
+    final wallStart = DateTime.now();
+
     while (true) {
       final moment = cursor.next();
       if (moment == null) break;
+      _currentAt = moment.at;
 
       // Shift phase transitions come from the cursor, not the table.
       if (moment.phaseStarted) {
@@ -138,6 +208,10 @@ class NightscribePlan {
       } else if (moment.phaseEnded) {
         await _stopShift(moment.at);
         state.shiftPhase = 'off';
+        _shiftEndsSeen++;
+        if (_shiftEndsSeen % _shiftEndsPerLog == 0) {
+          await _logStatus(moment.at, wallStart, totalSpan, startTime);
+        }
       }
 
       _syncRoutines();
@@ -147,6 +221,18 @@ class NightscribePlan {
           rng.nextDouble() < 0.02) {
         await _tryCreateThread(moment.at);
         _syncRoutines();
+      }
+
+      // Inline injections. Failures roll first, conflicts second; both
+      // are rare and stamped with the current cursor time. Skipped when
+      // the plan was not asked to inject, so clean and raw passes stay
+      // free of failures and conflicts.
+      if (injectionsEnabled) {
+        if (rng.nextDouble() < _failureProbability) {
+          await _inlineFailure(moment.at);
+        } else if (rng.nextDouble() < _conflictProbability) {
+          await _inlineConflict(moment.at);
+        }
       }
 
       final kind = _pick(moment.hourMultiplierValue);
@@ -159,13 +245,15 @@ class NightscribePlan {
       onStep?.call(kind, moment.at);
       try {
         await _execute(kind, moment.at);
+        actionsExecuted++;
       } catch (error, stackTrace) {
-        // Log but do not abort the run: a single failed action is a
-        // test surface, not a plan failure.
-        stderr.writeln(
-          'nightscribe: action "$kind" at ${moment.at} failed: $error',
-        );
-        stderr.writeln(stackTrace);
+        // A single failed action is a test surface, not a plan failure.
+        if (verbose) {
+          stderr.writeln(
+            'nightscribe: action "$kind" at ${moment.at} failed: $error',
+          );
+          stderr.writeln(stackTrace);
+        }
       }
 
       _creditThread(kind);
@@ -177,6 +265,68 @@ class NightscribePlan {
       onProgress?.call(elapsed / totalSpan);
     }
     onProgress?.call(1.0);
+  }
+
+  // ---- Inline injections ----
+
+  Future<void> _inlineFailure(int at) async {
+    try {
+      final failure = await injectOneFailure(layers, rng, at);
+      if (failure == null) return;
+      injectedFailures++;
+      // Trace and template projections are lenient or absent; they need
+      // an explicit dead letter so that the DLO reports them.
+      if (failure.kind == 'trace' || failure.kind == 'template') {
+        await recordDeadLetter(layers, failure, 'nightscribe-${failure.kind}');
+        injectedDeadLetters++;
+      }
+    } catch (error) {
+      if (verbose) {
+        stderr.writeln('nightscribe: inline failure at $at: $error');
+      }
+    }
+  }
+
+  Future<void> _inlineConflict(int at) async {
+    try {
+      final conflict = await injectOneConflict(layers, rng, at);
+      if (conflict != null) injectedConflicts++;
+    } catch (error) {
+      if (verbose) {
+        stderr.writeln('nightscribe: inline conflict at $at: $error');
+      }
+    }
+  }
+
+  // ---- Status ----
+
+  Future<void> _logStatus(
+    int at,
+    DateTime wallStart,
+    int totalSpan,
+    int startTime,
+  ) async {
+    final date = DateTime.fromMillisecondsSinceEpoch(at * 1000);
+    final wall = DateTime.now().difference(wallStart).inSeconds;
+    final progress = ((at - startTime) / totalSpan * 100).toStringAsFixed(0);
+    final rows = await _safeCount();
+    stderr.writeln(
+      'nightscribe: [$progress%] $date '
+      '(${wall}s wall) rows=$rows routines=${state.routines.length} '
+      'portal=${state.portalOpen ? "open" : "closed"} '
+      'threads=${state.threads.length} '
+      'inject(fail=$injectedFailures,conflict=$injectedConflicts,'
+      'dead=$injectedDeadLetters) '
+      'blocks(ok=$blocksSucceeded,fail=$blocksFailed)',
+    );
+  }
+
+  Future<int> _safeCount() async {
+    try {
+      return await layers.journal.countEntries();
+    } catch (_) {
+      return -1;
+    }
   }
 
   // ---- Picker ----
@@ -282,7 +432,7 @@ class NightscribePlan {
       case ActionKind.closePortal:
         await _closePortal(at);
       case ActionKind.flagPortalBusted:
-        await _flagRoutine(JournalFlag.complexOp, at);
+        await _flagRoutine(JournalFlag.busted, at);
       case ActionKind.nightCall:
         state.callActive = true;
       case ActionKind.respondToCall:
@@ -297,7 +447,100 @@ class NightscribePlan {
         await _writeObservation(at);
       case ActionKind.writeReport:
         await _writeReport(at);
+      default:
+        // The table and the executor must agree; a mismatch is a bug, not
+        // a runtime condition to absorb.
+        unknownActions++;
+        if (verbose) {
+          stderr.writeln('nightscribe: unknown action kind "$kind"');
+        }
     }
+  }
+
+  // ---- Probabilistic routine picker ----
+
+  /// Picks a routine from [pool] weighted by proximity. Advancing actions
+  /// favour routines near the current moment; editing actions favour
+  /// distant ones. A floor keeps every routine reachable.
+  PlanRoutine? _pickRoutineWeighted({
+    required List<PlanRoutine> pool,
+    required bool advancing,
+  }) {
+    if (pool.isEmpty) return null;
+    if (pool.length == 1) return pool.first;
+
+    // Five nearest past and future within the pool.
+    final pastCandidates =
+        pool
+            .where(
+              (r) =>
+                  _routineLastTouch[r.id] != null &&
+                  _routineLastTouch[r.id]! <= _currentAt,
+            )
+            .toList()
+          ..sort(
+            (a, b) =>
+                _routineLastTouch[b.id]!.compareTo(_routineLastTouch[a.id]!),
+          );
+    final futureCandidates =
+        pool
+            .where(
+              (r) =>
+                  _routineScheduledAt[r.id] != null &&
+                  _routineScheduledAt[r.id]! >= _currentAt,
+            )
+            .toList()
+          ..sort(
+            (a, b) => _routineScheduledAt[a.id]!.compareTo(
+              _routineScheduledAt[b.id]!,
+            ),
+          );
+    final past = pastCandidates.take(5).map((r) => r.id).toSet();
+    final future = futureCandidates.take(5).map((r) => r.id).toSet();
+
+    const tau = 86400.0; // one day in seconds
+    final weights = <int, double>{};
+    for (final r in pool) {
+      var prox = 0.0;
+      final last = _routineLastTouch[r.id];
+      if (last != null && past.contains(r.id)) {
+        prox += exp(-(_currentAt - last) / tau);
+      }
+      final sched = _routineScheduledAt[r.id];
+      if (sched != null && future.contains(r.id)) {
+        prox += 0.3 * exp(-(sched - _currentAt) / tau);
+      }
+      weights[r.id] = advancing ? 0.1 + prox : 0.5 + (1.0 - prox) * 0.5;
+    }
+
+    double total = 0;
+    for (final w in weights.values) {
+      total += w;
+    }
+    var target = rng.nextDouble() * total;
+    for (final r in pool) {
+      target -= weights[r.id]!;
+      if (target <= 0) return r;
+    }
+    return pool.last;
+  }
+
+  /// Picks a routine for an advancing action from the pool of open
+  /// routines and updates the touch tracker.
+  PlanRoutine? _advanceRoutine() {
+    final pool = state.routines.where((r) => !r.completed).toList();
+    final pr = _pickRoutineWeighted(pool: pool, advancing: true);
+    if (pr != null) _routineLastTouch[pr.id] = _currentAt;
+    return pr;
+  }
+
+  /// Picks a routine for an editing action from the pool of open
+  /// routines and updates the touch tracker.
+  PlanRoutine? _editRoutine() {
+    final pool = state.routines.where((r) => !r.completed).toList();
+    final pr = _pickRoutineWeighted(pool: pool, advancing: false);
+    if (pr != null) _routineLastTouch[pr.id] = _currentAt;
+    return pr;
   }
 
   // ---- Structural ----
@@ -379,10 +622,11 @@ class NightscribePlan {
     );
     final name = NightscribeVocab.pickName(rng, NightscribeVocab.routineNames);
     await layers.routineLayer.renameRoutine(layers.journal, r.id, name, at: at);
+    _routineLastTouch[r.id] = at;
   }
 
   Future<void> _renameRoutine(int at) async {
-    final pr = _currentRoutine();
+    final pr = _editRoutine();
     if (pr == null) return;
     final name = NightscribeVocab.pickName(rng, NightscribeVocab.routineNames);
     await layers.routineLayer.renameRoutine(
@@ -394,10 +638,12 @@ class NightscribePlan {
   }
 
   Future<void> _deleteRoutine(int at) async {
-    final pr = _currentRoutine();
+    final pr = _editRoutine();
     if (pr == null) return;
     await layers.routineLayer.deleteRoutine(layers.journal, pr.id, at: at);
     state.routines.removeWhere((x) => x.id == pr.id);
+    _routineLastTouch.remove(pr.id);
+    _routineScheduledAt.remove(pr.id);
   }
 
   Future<void> _duplicateRoutine(int at) async {
@@ -407,7 +653,7 @@ class NightscribePlan {
     await layers.routineLayer.duplicateRoutine(
       layers.journal,
       pr.id,
-      copyPrefix: 'копия',
+      copyPrefix: '+',
       createdAt: at,
       at: at,
     );
@@ -435,7 +681,17 @@ class NightscribePlan {
   // ---- Schedule and flags ----
 
   Future<void> _scheduleRoutine(int at) async {
-    final pr = _currentRoutine();
+    // Prefer routines without a schedule so assignments spread wide;
+    // fall back to any open routine once all are scheduled. The picker
+    // still uses editing bias so distant routines are favoured.
+    final unscheduled = state.routines
+        .where((r) => !r.hasScheduled && !r.completed)
+        .toList();
+    final pool = unscheduled.isNotEmpty
+        ? unscheduled
+        : state.routines.where((r) => !r.completed).toList();
+    if (pool.isEmpty) return;
+    final pr = _pickRoutineWeighted(pool: pool, advancing: false);
     if (pr == null) return;
     final due = at + 86400 + rng.nextInt(config.schedulingDepthSec);
     await layers.routineLayer.setSchedule(
@@ -444,11 +700,18 @@ class NightscribePlan {
       due,
       journalAt: at,
     );
+    _routineScheduledAt[pr.id] = due;
+    _routineLastTouch[pr.id] = at;
   }
 
   Future<void> _scheduleNightCall(int at) async {
     final patrul = state.routines.where((r) => r.name == 'Патруль').toList();
-    final pr = patrul.isNotEmpty ? patrul.first : _currentRoutine();
+    final pr = patrul.isNotEmpty
+        ? patrul.first
+        : _pickRoutineWeighted(
+            pool: state.routines.where((r) => !r.completed).toList(),
+            advancing: false,
+          );
     if (pr == null) return;
     final due = _nextNightMoment(at);
     await layers.routineLayer.setSchedule(
@@ -458,6 +721,8 @@ class NightscribePlan {
       journalAt: at,
     );
     await layers.routineLayer.setNotice(layers.journal, pr.id, 1800, at: at);
+    _routineScheduledAt[pr.id] = due;
+    _routineLastTouch[pr.id] = at;
   }
 
   Future<void> _clearSchedule(int at) async {
@@ -470,6 +735,8 @@ class NightscribePlan {
       null,
       journalAt: at,
     );
+    _routineScheduledAt.remove(pr.id);
+    _routineLastTouch[pr.id] = at;
   }
 
   Future<void> _setNotice(int at) async {
@@ -480,6 +747,7 @@ class NightscribePlan {
     final pr = candidates[rng.nextInt(candidates.length)];
     final seconds = (5 + rng.nextInt(55)) * 60;
     await layers.routineLayer.setNotice(layers.journal, pr.id, seconds, at: at);
+    _routineLastTouch[pr.id] = at;
   }
 
   Future<void> _clearNotice(int at) async {
@@ -487,6 +755,7 @@ class NightscribePlan {
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
     await layers.routineLayer.clearNotice(layers.journal, pr.id, at: at);
+    _routineLastTouch[pr.id] = at;
   }
 
   Future<void> _flagRoutine(int flag, int at) async {
@@ -501,17 +770,16 @@ class NightscribePlan {
       pr.flags | flag,
       at: at,
     );
+    _routineLastTouch[pr.id] = at;
   }
 
   // ---- Timer ----
 
   Future<void> _startBlock(int at) async {
-    final candidates = state.routines
-        .where((r) => !r.running && !r.completed)
-        .toList();
-    if (candidates.isEmpty) return;
-    final pr = candidates[rng.nextInt(candidates.length)];
+    final pr = _advanceRoutine();
+    if (pr == null) return;
     final next = _nextBlockKind(pr.lastBlockKind);
+    blocksAttempted++;
     try {
       await layers.routineLayer.startBlock(
         layers.journal,
@@ -521,7 +789,13 @@ class NightscribePlan {
         mutexSlots: true,
         at: at,
       );
-    } catch (_) {}
+      blocksSucceeded++;
+    } catch (error) {
+      blocksFailed++;
+      if (verbose) {
+        stderr.writeln('nightscribe: startBlock at $at failed: $error');
+      }
+    }
   }
 
   Future<void> _pauseBlock(int at) async {
@@ -537,10 +811,11 @@ class NightscribePlan {
       block.kind,
       at: at,
     );
+    _routineLastTouch[pr.id] = at;
   }
 
   Future<void> _setBlockTime(int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     final seconds = 30 + rng.nextInt(3600);
     final kind = pr.lastBlockKind.isEmpty
@@ -556,11 +831,9 @@ class NightscribePlan {
   }
 
   Future<void> _toggleBlockMutex(int at) async {
-    final candidates = state.routines
-        .where((r) => !r.running && !r.completed)
-        .toList();
-    if (candidates.isEmpty) return;
-    final pr = candidates[rng.nextInt(candidates.length)];
+    final pr = _advanceRoutine();
+    if (pr == null) return;
+    blocksAttempted++;
     try {
       await layers.routineLayer.startBlock(
         layers.journal,
@@ -570,13 +843,19 @@ class NightscribePlan {
         mutexSlots: true,
         at: at,
       );
-    } catch (_) {}
+      blocksSucceeded++;
+    } catch (error) {
+      blocksFailed++;
+      if (verbose) {
+        stderr.writeln('nightscribe: toggleBlockMutex at $at failed: $error');
+      }
+    }
   }
 
   // ---- Traces ----
 
   Future<void> _writeTextTrace(int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     final slot = pr.running
         ? (pr.lastBlockKind.isEmpty ? RoutineBlock.work : pr.lastBlockKind)
@@ -596,9 +875,12 @@ class NightscribePlan {
   }
 
   Future<void> _createChecklist(int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
-    final items = NightscribeVocab.pickChecklistItems(rng);
+    final archetype = _activeArchetypeFor(pr.id);
+    final items = archetype == null
+        ? NightscribeVocab.pickChecklistItems(rng)
+        : NightscribeVocab.pickChecklistItemsForArchetype(rng, archetype);
     final traceId = await layers.traceLayer.createChecklist(
       layers.journal,
       slot: RoutineBlock.work,
@@ -618,18 +900,25 @@ class NightscribePlan {
     final live = layers.traceLayer.find(pt.id);
     if (live == null) return;
     final items = List<TraceItem>.from(live.items);
-    final closeCount = min(2, pt.openItems);
+    // Close at most two open items per action; the counter must be
+    // decremented in the loop, otherwise all open items would be closed
+    // at once.
+    var closeCount = min(2, pt.openItems);
     for (var i = 0; i < items.length && closeCount > 0; i++) {
       if (!items[i].done) {
         items[i].done = true;
         pt.openItems--;
+        closeCount--;
       }
     }
     await layers.traceLayer.updateItems(layers.journal, pt.id, items, at: at);
+    if (_routineLastTouch.containsKey(pt.routineId)) {
+      _routineLastTouch[pt.routineId] = at;
+    }
   }
 
   Future<void> _attachMedia(String kind, int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     final slot = pr.running
         ? (pr.lastBlockKind.isEmpty ? RoutineBlock.work : pr.lastBlockKind)
@@ -672,7 +961,10 @@ class NightscribePlan {
     final t = candidates[rng.nextInt(candidates.length)];
     try {
       await layers.traceLayer.remove(layers.journal, t.id, at: at);
-    } catch (_) {
+    } catch (error) {
+      if (verbose) {
+        stderr.writeln('nightscribe: removeTrace at $at failed: $error');
+      }
       return;
     }
     state.traces.remove(t.id);
@@ -681,7 +973,7 @@ class NightscribePlan {
   // ---- Plot ----
 
   Future<void> _verifyLicense(int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     final items = List<String>.from(
       NightscribeVocab.checklistItems['license']!,
@@ -694,13 +986,13 @@ class NightscribePlan {
       at: at,
     );
     _recordChecklist(pr.id, traceId, RoutineBlock.work, items.length);
-    _facts['licenses']!.add(
+    facts['licenses']!.add(
       'лицензия ${NightscribeVocab.pickOtherName(rng, "undetermined")}',
     );
   }
 
   Future<void> _openPortal(int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     state.portalOpen = true;
     state.portalAgeSteps = 0;
@@ -720,7 +1012,7 @@ class NightscribePlan {
     if (!state.portalOpen) return;
     state.portalOpen = false;
     state.portalAgeSteps = 0;
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     final place = NightscribeVocab.pickPlace(rng);
     await layers.traceLayer.attachFile(
@@ -751,7 +1043,7 @@ class NightscribePlan {
       at: at,
     );
     state.mediaAudios++;
-    _facts['portals']!.add('портал ${place.name}');
+    facts['portals']!.add('портал ${place.name}');
   }
 
   Future<void> _respondToCall(int at) async {
@@ -781,6 +1073,8 @@ class NightscribePlan {
       'Выезд по вызову',
       at: at,
     );
+    _routineLastTouch[r.id] = at;
+    blocksAttempted++;
     try {
       await layers.routineLayer.startBlock(
         layers.journal,
@@ -790,7 +1084,13 @@ class NightscribePlan {
         mutexSlots: true,
         at: at,
       );
-    } catch (_) {}
+      blocksSucceeded++;
+    } catch (error) {
+      blocksFailed++;
+      if (verbose) {
+        stderr.writeln('nightscribe: respondToCall at $at failed: $error');
+      }
+    }
   }
 
   void _spawnOther() {
@@ -803,7 +1103,7 @@ class NightscribePlan {
   Future<void> _negotiateOther(int at) async {
     if (state.others.isEmpty) return;
     final other = state.others.first;
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     await layers.traceLayer.createText(
       layers.journal,
@@ -819,7 +1119,7 @@ class NightscribePlan {
   Future<void> _apprehendOther(int at) async {
     if (state.others.isEmpty) return;
     final other = state.others.removeAt(0);
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     await layers.traceLayer.createText(
       layers.journal,
@@ -834,11 +1134,11 @@ class NightscribePlan {
       pr.flags | JournalFlag.busted,
       at: at,
     );
-    _facts['apprehensions']!.add('${other.kind} ${other.name}');
+    facts['apprehensions']!.add('${other.kind} ${other.name}');
   }
 
   Future<void> _writeObservation(int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
     final slot = pr.lastBlockKind.isEmpty
         ? RoutineBlock.work
@@ -854,11 +1154,11 @@ class NightscribePlan {
   }
 
   Future<void> _writeReport(int at) async {
-    final pr = _currentRoutine();
+    final pr = _advanceRoutine();
     if (pr == null) return;
-    final portals = _facts['portals']!.join(', ');
-    final licenses = _facts['licenses']!.join(', ');
-    final apps = _facts['apprehensions']!.join(', ');
+    final portals = facts['portals']!.join(', ');
+    final licenses = facts['licenses']!.join(', ');
+    final apps = facts['apprehensions']!.join(', ');
     final parts = <String>[];
     if (portals.isNotEmpty) parts.add('закрыто: $portals');
     if (licenses.isNotEmpty) parts.add('проверено: $licenses');
@@ -871,26 +1171,80 @@ class NightscribePlan {
       parents: [pr.id],
       at: at,
     );
-    _facts['portals']!.clear();
-    _facts['licenses']!.clear();
-    _facts['apprehensions']!.clear();
+    facts['portals']!.clear();
+    facts['licenses']!.clear();
+    facts['apprehensions']!.clear();
   }
 
   // ---- Threads ----
+
+  ThreadArchetype? _activeArchetypeFor(int routineId) {
+    for (final t in state.threads) {
+      if (t.routineId == routineId && !t.done) return t.thread.archetype;
+    }
+    return null;
+  }
 
   Future<void> _tryCreateThread(int at) async {
     final thread = NightscribeVocab.pickThread(rng);
     for (final existing in state.threads) {
       if (existing.thread.name == thread.name) return;
     }
+
+    // Prefer a routine whose name matches the thread's preferred name;
+    // otherwise pick from the archetype's name pool; otherwise create a
+    // routine with a name from the archetype's pool. The thread is bound
+    // by id, so the name is decorative; the optional rename below makes
+    // the binding visible without being required.
     PlanRoutine? target;
     for (final r in state.routines) {
-      if (r.name == thread.routineName) {
+      if (r.name == thread.routineName && !r.completed) {
         target = r;
         break;
       }
     }
-    if (target == null) return;
+    if (target == null) {
+      final pool = NightscribeVocab.routineNamesByArchetype[thread.archetype]!;
+      for (final r in state.routines) {
+        if (!r.completed && pool.contains(r.name)) {
+          target = r;
+          break;
+        }
+      }
+    }
+    if (target == null) {
+      final rootId = layers.fieldLayer.rootId;
+      final name = NightscribeVocab.pickRoutineName(
+        rng,
+        archetype: thread.archetype,
+      );
+      final r = await layers.routineLayer.createRoutine(
+        layers.journal,
+        fieldParents: rootId == null ? null : [rootId],
+        at: at,
+      );
+      await layers.routineLayer.renameRoutine(
+        layers.journal,
+        r.id,
+        name,
+        at: at,
+      );
+      target = PlanRoutine(id: r.id, name: name);
+      state.routines.add(target);
+      _routineLastTouch[r.id] = at;
+    }
+
+    // Rare decorative rename to the thread's preferred name.
+    if (rng.nextDouble() < 0.1 && target.name != thread.routineName) {
+      await layers.routineLayer.renameRoutine(
+        layers.journal,
+        target.id,
+        thread.routineName,
+        at: at,
+      );
+      target.name = thread.routineName;
+    }
+
     if (thread.otherKind != 'undetermined' &&
         state.others.length < state.targetOthers) {
       final otherName = NightscribeVocab.pickOtherName(rng, thread.otherKind);
@@ -919,6 +1273,7 @@ class NightscribePlan {
   // ---- Sync ----
 
   void _syncRoutines() {
+    final now = _currentAt;
     for (final r in layers.routineLayer.routines) {
       PlanRoutine? pr;
       for (final x in state.routines) {
@@ -930,6 +1285,7 @@ class NightscribePlan {
       if (pr == null) {
         pr = PlanRoutine(id: r.id, name: r.name);
         state.routines.add(pr);
+        _routineLastTouch[r.id] = now;
       }
       pr.name = r.name;
       pr.running = r.runningBlock != null;
@@ -941,6 +1297,11 @@ class NightscribePlan {
       pr.hasTraces = layers.traceLayer.traces.values.any(
         (t) => !t.deleted && t.parents.contains(r.id),
       );
+      if (r.scheduledAt != null) {
+        _routineScheduledAt[r.id] = r.scheduledAt!;
+      } else {
+        _routineScheduledAt.remove(r.id);
+      }
     }
     final liveIds = layers.routineLayer.routines.map((r) => r.id).toSet();
     state.routines.removeWhere((pr) => !liveIds.contains(pr.id));
@@ -952,13 +1313,6 @@ class NightscribePlan {
   }
 
   // ---- Helpers ----
-
-  PlanRoutine? _currentRoutine() {
-    for (final r in state.routines) {
-      if (!r.completed) return r;
-    }
-    return state.routines.isEmpty ? null : state.routines.first;
-  }
 
   void _recordChecklist(
     int routineId,

@@ -1,25 +1,33 @@
 // tools/nightscribe/nightscribe_config.dart
 // Parses tools/nightscribe/nightscribe_config.json into a typed config.
 // No environment variables are read; every run parameter lives in the
-// JSON file. Missing keys fall back to defaults recorded here.
+// JSON file. Missing keys fall back to recommended defaults recorded
+// here; keys present in the file override those defaults.
 //
-// k — horizon in months: the generator walks the past k months and may
-//     schedule routines up to k months into the future. Default 3.
-// d — density: target journal rows per day is d * 10. Also drives the
-//     derived quotas for fields, branches, routines, traces, media,
-//     Others, and plot threads. Default 3.
-// seed — deterministic RNG seed. Default 2024.
-// compactions — how many mid-run compactions the pipeline performs.
-//     Default 1.
-// out — output directory for ZIPs and reports, relative to the working
-//     directory or absolute. Default tools/nightscribe/out.
-// keep_raw — keep the raw (uncompacted) ZIP of the raw pass. Default
-//     false.
-// locale — report locale tag. Default ru.
+// Recommended defaults for an absent key:
+//   seed — deterministic RNG seed, 2024.
+//   k    — horizon in months, 3. The generator walks the past k months
+//          and may schedule routines up to k months into the future.
+//   d    — density, 3. Target journal rows per day is d * 10; derived
+//          quotas scale from d.
+//   compactions — how many mid-run compactions the pipeline performs,
+//          1.
+//   out  — output directory for ZIPs and reports, tools/nightscribe/out.
+//   keep_raw — keep the raw (uncompacted) ZIP of the raw pass, false.
+//   locale — report locale tag, ru.
+//   base_time — unix seconds for the horizon's end. When absent, the
+//          midnight following the current local date is used, which
+//          makes runs reproducible only within one calendar day.
 //
-// To reset the shared state file, delete tools/nightscribe/
-// nightscribe_state.json; there is no reset flag, because a flag left
-// on would wipe state on every run.
+// Derived quotas from d: fields and branches = d, routines = 20d,
+// traces = 6d, media photo 4d / audio 2d / video d / geo 2d / file d,
+// Others = d, threads = 1 + floor(d/3). The routine quota is deliberately
+// an order of magnitude above the in-flight count, so that scheduling
+// has a broad pool to spread across.
+//
+// To reset the shared state file, delete
+// tools/nightscribe/nightscribe_state.json; there is no reset flag,
+// because a flag left on would wipe state on every run.
 
 import 'dart:convert';
 import 'dart:io';
@@ -47,13 +55,19 @@ class NightscribeConfig {
   /// Report locale tag.
   final String locale;
 
+  /// Explicit horizon end in unix seconds; null means derive from the
+  /// current local date (the midnight following today).
+  final int? baseTime;
+
   // ---- Derived quotas from d ----
 
   /// Fields and branches: d each.
   final int targetFields;
   final int targetBranches;
 
-  /// Routines: 2d in flight.
+  /// Routines: 20d in flight. The pool is wide enough that scheduling
+  /// can spread across many routines rather than concentrating on the
+  /// handful that 2d would allow.
   final int targetRoutines;
 
   /// Traces: 6d overall.
@@ -78,6 +92,7 @@ class NightscribeConfig {
     required this.out,
     required this.keepRaw,
     required this.locale,
+    required this.baseTime,
     required this.targetFields,
     required this.targetBranches,
     required this.targetRoutines,
@@ -109,6 +124,7 @@ class NightscribeConfig {
     final outPath = (json['out'] as String?) ?? 'tools/nightscribe/out';
     final keepRaw = (json['keep_raw'] as bool?) ?? false;
     final locale = (json['locale'] as String?) ?? 'ru';
+    final baseTime = (json['base_time'] as num?)?.toInt();
 
     return NightscribeConfig(
       seed: seed,
@@ -118,10 +134,11 @@ class NightscribeConfig {
       out: Directory(outPath),
       keepRaw: keepRaw,
       locale: locale,
+      baseTime: baseTime,
       // Derived quotas from d; see the header for the formulas.
       targetFields: d,
       targetBranches: d,
-      targetRoutines: 2 * d,
+      targetRoutines: 20 * d,
       targetTraces: 6 * d,
       targetPhoto: 4 * d,
       targetAudio: 2 * d,
@@ -138,16 +155,13 @@ class NightscribeConfig {
   String toString() =>
       'NightscribeConfig(seed: $seed, k: $k, d: $d, '
       'compactions: $compactions, out: ${out.path}, '
-      'keepRaw: $keepRaw, locale: $locale)';
+      'keepRaw: $keepRaw, locale: $locale, baseTime: $baseTime)';
 
   /// Reads the config from [path] and returns a typed instance. A missing
-  /// file returns defaults; the caller logs the fact, not this method.
+  /// file returns recommended defaults.
   static Future<NightscribeConfig> load([String? path]) async {
     final target = File(path ?? 'tools/nightscribe/nightscribe_config.json');
     if (!await target.exists()) {
-      // Directory is not a const constructor, so this call is not const;
-      // the constructor itself remains const for callers that can pass
-      // compile-time constants.
       return NightscribeConfig(
         seed: 2024,
         k: 3,
@@ -156,9 +170,10 @@ class NightscribeConfig {
         out: Directory('tools/nightscribe/out'),
         keepRaw: false,
         locale: 'ru',
+        baseTime: null,
         targetFields: 3,
         targetBranches: 3,
-        targetRoutines: 6,
+        targetRoutines: 60,
         targetTraces: 18,
         targetPhoto: 12,
         targetAudio: 6,
