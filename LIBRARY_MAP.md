@@ -1087,102 +1087,20 @@ formatter), static `WheelValuePicker.showDurationWheelPicker` and
 ## `tools/`
 
 Developer-only Dart entry points; not shipped with the app. The folder holds
-`nightscribe`, the test-data generator. Every run parameter
-lives in `tools/nightscribe/nightscribe_config.json`; no environment variables
-are read.
+`nightscribe`, the test-data generator; every run parameter lives in
+`tools/nightscribe/nightscribe_config.json` and no environment variables are
+read. The ten files split by role: `nightscribe.dart` (pipeline entry and
+per-pass runner), `nightscribe_smoker.dart` (clean/raw/dirty smoke harness),
+`nightscribe_config.dart` (typed configuration), `nightscribe_state.dart`
+(shared `origin_key`/`seq` state in `nightscribe_state.json`),
+`nightscribe_cursor.dart` (historical cursor and shift/off machine),
+`nightscribe_actions.dart` (action weights and adaptive multipliers),
+`nightscribe_plan.dart` (executor: one full generation against live layers),
+`nightscribe_injections.dart` (inline failure, dead-letter, and conflict
+injections), `nightscribe_vocab.dart` (Night Watch vocabulary embedded in
+Dart), and `nightscribe_export.dart` (state and journal-copy ZIP export).
 
-**[`tools/nightscribe/nightscribe.dart`](tools/nightscribe/nightscribe.dart)** — Pipeline entry point and the reusable per-pass runner.
-
-last modified: 2026-12-12 08:50.
-
-A pass boots a fresh in-memory database and documents directory, seeds the
-sequence from the shared state, runs the plan, optionally compacts, writes the
-DLO after compaction, exports both ZIPs, and verifies a clean import.
-Injections are inline: the plan rolls per-step probabilities and writes
-disputable rows itself, so there is no separate post-plan injection phase.
-
-**[`tools/nightscribe/nightscribe_smoker.dart`](tools/nightscribe/nightscribe_smoker.dart)** — Three-pass smoke harness.
-
-last modified: 2026-12-12 07:56.
-
-Passes: `clean` (no injections, one mid-run compaction, roundtrip through
-`ArchiveImportService`), `raw` (same plan, no compaction, ZIP kept when
-`keep_raw`), and `dirty` (inline injections scattered through the history;
-DLO non-empty; conflicts resolvable through all four resolutions). All three
-passes share the seed and `base_time`; the pass summary carries the plan
-counters, including unknown actions and injected dead letters.
-
-**[`tools/nightscribe/nightscribe_config.dart`](tools/nightscribe/nightscribe_config.dart)** — Typed configuration parsed from JSON.
-
-last modified: 2026-12-12 07:38.
-
-`k` is the horizon in months, `d` the density (target rows per day is `d * 10`),
-and `base_time` the unix seconds of the horizon's end, where `null` falls back
-to the midnight following the current local date. Keys present in the file
-override the recommended defaults recorded in the header; derived quotas scale
-from `d`, routines being `20d`.
-
-**[`tools/nightscribe/nightscribe_state.dart`](tools/nightscribe/nightscribe_state.dart)** — Persistent state shared by the pipeline and the harness.
-
-last modified: 2026-12-11 06:10.
-
-One origin key and a monotonic `seq` cursor, so runs and passes reserve
-non-overlapping `seq` windows. `nightscribe_state.json` lives next to the
-config; deleting the file resets the state.
-
-**[`tools/nightscribe/nightscribe_cursor.dart`](tools/nightscribe/nightscribe_cursor.dart)** — Historical cursor and shift/off state machine.
-
-last modified: 2026-12-11 06:12.
-
-Walks from `baseTime - k * 30 days` to `baseTime`, emitting steps with an hour
-multiplier that biases density toward night hours. `deterministicBaseTime()`
-returns the midnight following the current local date, so a run begun at any
-hour of the same day is reproducible.
-
-**[`tools/nightscribe/nightscribe_actions.dart`](tools/nightscribe/nightscribe_actions.dart)** — Action table: every action kind, its base weight, and its adaptive multiplier.
-
-last modified: 2026-12-12 07:36.
-
-Multipliers are read from the plan state: `grow` carries a floor and tails off
-above the target, `shrink` is capped at one, thread and write multipliers
-favour the active beat. A kind that is physically impossible carries weight
-zero; every other kind keeps a floor.
-
-**[`tools/nightscribe/nightscribe_plan.dart`](tools/nightscribe/nightscribe_plan.dart)** — Executor: drives one full generation against the live layers.
-
-last modified: 2026-12-12 07:47.
-
-Routine selection is probabilistic: the five nearest past and the five nearest
-future routines carry decaying weight, advancing actions favour near routines
-and editing actions favour distant ones. Threads advance on matching beats,
-failures and import conflicts roll inline, and `injectionsEnabled` gates the
-whole injection block.
-
-**[`tools/nightscribe/nightscribe_injections.dart`](tools/nightscribe/nightscribe_injections.dart)** — Failure, dead-letter, and import-conflict injections.
-
-last modified: 2026-12-12 07:42.
-
-`injectOneFailure`, `recordDeadLetter`, and `injectOneConflict` are the inline
-entry points used by the plan cycle; `runInjections` is the batch path retained
-for a post-plan pass; `writeDlo` captures unresolved failures and conflicts and
-is called after compaction.
-
-**[`tools/nightscribe/nightscribe_vocab.dart`](tools/nightscribe/nightscribe_vocab.dart)** — Vocabulary embedded in Dart rather than loaded from JSON.
-
-last modified: 2026-12-12 07:40.
-
-Night Watch themed: root and branch names, routine names and checklist sets by
-archetype, notes in three length tiers by slot, twelve plot threads distributed
-across five archetypes, and minimal valid media payloads.
-
-**[`tools/nightscribe/nightscribe_export.dart`](tools/nightscribe/nightscribe_export.dart)** — Export pass of the generator.
-
-last modified: 2026-12-12 07:51.
-
-Writes the state ZIP and the journal-copy ZIP through the application encoders,
-with no UI-layer involvement. Both exporters return the number of files
-actually added to the archive, so the report carries real counts rather than a
-directory scan.
+last modified: 2026-12-12.
 
 ## Where to start
 

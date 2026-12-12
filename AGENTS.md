@@ -16,10 +16,12 @@ this file is the operating instruction for coding agents working in the Polyruti
 
 before changing code, the documents describing the touched area are to be read:
 
+- `README.md` — project overview and current status.
 - `ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO.
 - `LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
 - `UI_FLOWS.md` — supported user journeys and linked presentation code.
 - `ROADMAP.md` — project status, active work plan for journal identity and DLO, agreed contracts, completion criteria.
+- `TODO.md` — actionable checklist derived from `ROADMAP.md`.
 - `CHANGELOG.md` — notable changes; the `[Unreleased]` section lists current work.
 - `ADR.md` — architecture decision records: retrospective rationale for decisions visible in the current implementation.
 - `EXAMPLES.md` — illustrative inputs and expected results reflecting current serialized contracts.
