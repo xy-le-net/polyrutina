@@ -1,2 +1,12 @@
 - в finally фикстуры journal.dispose() стоит перед db.close(), и если первый бросит, второй не выполнится,-- это нужно подлечить?
 - 
+
+
+9a22935 (HEAD -> main) yag.
+e53d00c .md-wrx
+cc78959 nightscribe: inline injections, wider plan, archetype threads.
+8c9be74 stable.
+9292d60 pisar abolition, nightscribe starting.
+
+
+git push origin <6d373eb>:refs/heads/main
