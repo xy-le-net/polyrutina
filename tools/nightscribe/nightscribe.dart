@@ -37,7 +37,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
-import 'package:polyrutina/core/data/database.dart';
+import 'package:polyrutina/core/data/database.dart' hide JournalImportConflict;
 import 'package:polyrutina/core/data/installation_identity_store.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
 import 'package:polyrutina/core/data/journal_repository.dart';
@@ -202,15 +202,21 @@ class _NightscribeFixture {
     return row.read<int?>('max_seq') ?? fallback;
   }
 
-  /// Disposes the fixture. Snapshots are not saved: the database is
-  /// in-memory and the explicit exports already wrote the ZIPs.
+  /// Disposes the fixture. The database close is guaranteed through a
+  /// finally block even if an earlier dispose throws, so an in-memory
+  /// database is never leaked to a following fixture. Snapshots are
+  /// not saved: the database is in-memory and the explicit exports
+  /// already wrote the ZIPs.
   Future<void> dispose() async {
-    operationalLayer.dispose();
-    routineLayer.dispose();
-    fieldLayer.dispose();
-    traceLayer.dispose();
-    journal.dispose();
-    await db.close();
+    try {
+      operationalLayer.dispose();
+      routineLayer.dispose();
+      fieldLayer.dispose();
+      traceLayer.dispose();
+      journal.dispose();
+    } finally {
+      await db.close();
+    }
   }
 }
 
@@ -241,8 +247,15 @@ class NightscribePassResult {
   final int blocksFailed;
 
   /// Facts accumulated by the plan: portals, licenses, apprehensions.
-  /// Snapshot of the plan's map at pass end.
+  /// Snapshot of the plan's map at pass end. This map is cleared by the
+  /// plan after each report, so its contents are residual.
   final Map<String, List<String>> facts;
+
+  /// Cumulative counts per fact category, never cleared by a report.
+  /// These give the full pass total regardless of report timing.
+  final int totalPortals;
+  final int totalLicenses;
+  final int totalApprehensions;
 
   final String? stateZipPath;
   final String? journalCopyPath;
@@ -270,6 +283,9 @@ class NightscribePassResult {
     required this.blocksSucceeded,
     required this.blocksFailed,
     required this.facts,
+    required this.totalPortals,
+    required this.totalLicenses,
+    required this.totalApprehensions,
     required this.stateZipPath,
     required this.journalCopyPath,
     required this.dloPath,
@@ -294,6 +310,9 @@ class NightscribePassResult {
     'blocks_succeeded': blocksSucceeded,
     'blocks_failed': blocksFailed,
     'facts': facts,
+    'total_portals': totalPortals,
+    'total_licenses': totalLicenses,
+    'total_apprehensions': totalApprehensions,
     'state_zip': stateZipPath,
     'journal_copy': journalCopyPath,
     'dlo': dloPath,
@@ -306,7 +325,9 @@ class NightscribePassResult {
       'NightscribePassResult($passName, seq $startSeq..$endSeq, '
       'rows=$journalRows, routines=$stateRoutines, fields=$stateFields, '
       'actions=$actionsExecuted, blocks=$blocksSucceeded/$blocksAttempted, '
-      'failures=$failures, conflicts=$conflicts, verified=$verified)';
+      'failures=$failures, conflicts=$conflicts, '
+      'totals(portals=$totalPortals, licenses=$totalLicenses, '
+      'apprehensions=$totalApprehensions), verified=$verified)';
 }
 
 /// Runs one full pass against a fresh fixture and returns its result.
@@ -343,6 +364,12 @@ Future<NightscribePassResult> runOnePass({
   String? dloPath;
 
   try {
+    // Accumulator for non-fatal diagnostics shared by the conflict
+    // resolution, the DLO write, and the roundtrip verification. A
+    // failure in any of these is recorded here rather than thrown, so
+    // the pass can still return a result.
+    final errors = <String>[];
+
     final rng = Random(config.seed);
     final planState = NightscribePlanState(
       targetFields: config.targetFields,
@@ -368,6 +395,16 @@ Future<NightscribePassResult> runOnePass({
     );
     await plan.run();
 
+    // Resolve every unresolved import conflict as "choose_new" before
+    // compaction. The compactor refuses to clear the journal while a
+    // conflict is unresolved, and the inline injection path creates
+    // conflicts throughout the plan. Resolving them here keeps the
+    // disputed rows and the injected bodies in the history instead of
+    // aborting the pass.
+    if (inject) {
+      await _resolveAllConflicts(fixture.layers.journal.repository, errors);
+    }
+
     if (config.compactions > 0) {
       for (var i = 0; i < config.compactions; i++) {
         await JournalCompactor.compact(
@@ -379,12 +416,6 @@ Future<NightscribePassResult> runOnePass({
         );
       }
     }
-
-    // Accumulator for non-fatal diagnostics. The DLO write may fail
-    // after the plan has already produced its rows; recording the
-    // failure here keeps the export and roundtrip checks alive instead
-    // of letting the exception escape and killing the pass.
-    final errors = <String>[];
 
     // Write DLO after compaction so it reflects surviving failures and
     // conflicts. Only the injecting pass needs a DLO; the clean pass
@@ -445,6 +476,9 @@ Future<NightscribePassResult> runOnePass({
       facts: {
         for (final e in plan.facts.entries) e.key: List<String>.from(e.value),
       },
+      totalPortals: plan.state.totalPortals,
+      totalLicenses: plan.state.totalLicenses,
+      totalApprehensions: plan.state.totalApprehensions,
       stateZipPath: stateZipPath,
       journalCopyPath: journalCopyPath,
       dloPath: dloPath,
@@ -453,6 +487,30 @@ Future<NightscribePassResult> runOnePass({
     );
   } finally {
     await fixture.dispose();
+  }
+}
+
+/// Resolves every unresolved import conflict as "choose_new" so that
+/// the compactor can clear the journal. Failures are recorded in
+/// [errors] and do not abort the pass: a resolution that fails leaves
+/// the conflict in place, and the pass can proceed without compaction.
+Future<void> _resolveAllConflicts(
+  JournalRepository repository,
+  List<String> errors,
+) async {
+  List<JournalImportConflict> conflicts;
+  try {
+    conflicts = await repository.unresolvedImportConflicts();
+  } catch (error) {
+    errors.add('resolveConflicts: list failed: $error');
+    return;
+  }
+  for (final conflict in conflicts) {
+    try {
+      await repository.resolveImportConflict(conflict.id, 'choose_new');
+    } catch (error) {
+      errors.add('resolveConflicts: id=${conflict.id} failed: $error');
+    }
   }
 }
 

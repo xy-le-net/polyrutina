@@ -74,6 +74,11 @@ class PassSummary {
   /// report; they are diagnostic, not a full tally.
   final Map<String, int> factsCounts;
 
+  /// Cumulative per-category totals for the whole pass, never cleared.
+  final int totalPortals;
+  final int totalLicenses;
+  final int totalApprehensions;
+
   const PassSummary({
     required this.pass,
     required this.startSeq,
@@ -94,6 +99,9 @@ class PassSummary {
     required this.verified,
     required this.errors,
     required this.factsCounts,
+    required this.totalPortals,
+    required this.totalLicenses,
+    required this.totalApprehensions,
   });
 
   Map<String, dynamic> toJson() => {
@@ -116,6 +124,9 @@ class PassSummary {
     'verified': verified,
     'errors': errors,
     'facts_counts': factsCounts,
+    'total_portals': totalPortals,
+    'total_licenses': totalLicenses,
+    'total_apprehensions': totalApprehensions,
   };
 
   @override
@@ -126,6 +137,8 @@ class PassSummary {
       'failures=$failures, conflicts=$conflicts, dead=$injectedDeadLetters, '
       'unknown=$unknownActions, '
       'dlo(failures=$dloFailures, conflicts=$dloConflicts), '
+      'totals(portals=$totalPortals, licenses=$totalLicenses, '
+      'apprehensions=$totalApprehensions), '
       'verified=$verified${errors.isEmpty ? '' : ', errors: $errors'}';
 }
 
@@ -201,6 +214,9 @@ PassSummary _summarize(
     verified: result.verified,
     errors: List<String>.from(result.verificationErrors),
     factsCounts: {for (final e in result.facts.entries) e.key: e.value.length},
+    totalPortals: result.totalPortals,
+    totalLicenses: result.totalLicenses,
+    totalApprehensions: result.totalApprehensions,
   );
 }
 
@@ -420,6 +436,36 @@ Future<List<PassSummary>> runSmoke({
     if (s.unknownActions != 0) {
       throw StateError(
         '${s.pass} pass dispatched ${s.unknownActions} unknown action(s)',
+      );
+    }
+  }
+
+  // Residual facts counts cannot exceed the pass totals: the totals are
+  // cumulative, and the per-category lists are cleared after each
+  // report, so at any moment the residual is at most the cumulative
+  // minus the last cleared batch. A strictly larger residual would mean
+  // the list was mutated after the counter, which is a wiring bug.
+  for (final s in summaries) {
+    if (s.factsCounts['portals'] != null &&
+        s.factsCounts['portals']! > s.totalPortals) {
+      throw StateError(
+        '${s.pass} pass residual portals ${s.factsCounts['portals']} '
+        'exceeds total ${s.totalPortals}',
+      );
+    }
+    if (s.factsCounts['licenses'] != null &&
+        s.factsCounts['licenses']! > s.totalLicenses) {
+      throw StateError(
+        '${s.pass} pass residual licenses ${s.factsCounts['licenses']} '
+        'exceeds total ${s.totalLicenses}',
+      );
+    }
+    if (s.factsCounts['apprehensions'] != null &&
+        s.factsCounts['apprehensions']! > s.totalApprehensions) {
+      throw StateError(
+        '${s.pass} pass residual apprehensions '
+        '${s.factsCounts['apprehensions']} exceeds total '
+        '${s.totalApprehensions}',
       );
     }
   }

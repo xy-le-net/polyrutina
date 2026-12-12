@@ -9,9 +9,6 @@
 //
 // Multipliers:
 //   grow(current, target, floor) — 1 below target, tails to floor above.
-//                                  The default floor is 0.1; structural
-//                                  creations use a lower floor so the
-//                                  graph does not outrun its quota.
 //   shrink(current, target) — 1 at target, capped at 1 above, floors 0.1.
 //   threadMult(kind)       — 2.0 when an active thread's next beat is
 //                            this kind, else 1.0.
@@ -150,6 +147,11 @@ class PlanRoutine {
   bool completed;
   int flags;
 
+  /// The scheduled time in unix seconds, or null when not scheduled.
+  /// Used by the executor to pick a completion target with a probability
+  /// biased toward routines outside the near-horizon window.
+  int? scheduledAt;
+
   PlanRoutine({
     required this.id,
     required this.name,
@@ -160,6 +162,7 @@ class PlanRoutine {
     this.hasNotice = false,
     this.completed = false,
     this.flags = 0,
+    this.scheduledAt,
   });
 }
 
@@ -216,7 +219,9 @@ class NightscribePlanState {
 
   int fields = 0;
   int branches = 0;
-  final List<PlanRoutine> routines = [];
+
+  /// Live routines indexed by id for O(1) lookup.
+  final Map<int, PlanRoutine> routines = {};
   final Map<int, PlanTrace> traces = {};
   final List<PlanThread> threads = [];
   final List<({String kind, String name})> others = [];
@@ -232,6 +237,11 @@ class NightscribePlanState {
   bool callActive = false;
   String shiftPhase = 'off';
 
+  /// Cumulative facts per category, never cleared by a report.
+  int totalPortals = 0;
+  int totalLicenses = 0;
+  int totalApprehensions = 0;
+
   NightscribePlanState({
     required this.targetFields,
     required this.targetBranches,
@@ -246,18 +256,19 @@ class NightscribePlanState {
     required this.targetThreads,
   });
 
-  int get runningCount => routines.where((r) => r.running).length;
-  int get openCount => routines.where((r) => !r.completed).length;
-  int get completedCount => routines.where((r) => r.completed).length;
-  int get scheduledCount => routines.where((r) => r.hasScheduled).length;
-  int get noticeCount => routines.where((r) => r.hasNotice).length;
+  int get runningCount => routines.values.where((r) => r.running).length;
+  int get openCount => routines.values.where((r) => !r.completed).length;
+  int get completedCount => routines.values.where((r) => r.completed).length;
+  int get scheduledCount => routines.values.where((r) => r.hasScheduled).length;
+  int get noticeCount => routines.values.where((r) => r.hasNotice).length;
   int get traceCount => traces.length;
   int get openChecklistItems =>
       traces.values.fold(0, (s, t) => s + t.openItems);
 
   /// True if any routine is currently in the work block.
-  bool get anyInWork =>
-      routines.any((r) => r.running && r.lastBlockKind == RoutineBlock.work);
+  bool get anyInWork => routines.values.any(
+    (r) => r.running && r.lastBlockKind == RoutineBlock.work,
+  );
 }
 
 /// One row of the action table.
@@ -310,9 +321,7 @@ class NightscribeActionTable {
   /// The default table, encoding the full plan from the design notes.
   factory NightscribeActionTable.standard() {
     return NightscribeActionTable([
-      // Block 1 — structural. The graph grows with a lower floor so
-      // that it does not outrun the derived quota; renames and deletes
-      // keep the ordinary floor so they are always possible.
+      // Block 1 — structural.
       NightscribeActionSpec(
         kind: ActionKind.createFieldNode,
         base: 20,
@@ -362,22 +371,24 @@ class NightscribeActionTable {
       ),
       NightscribeActionSpec(
         kind: ActionKind.completeRoutine,
-        base: 20,
-        adaptive: (s) => max(1.0, s.openCount.toDouble()),
+        base: 10,
+        adaptive: (s) => min(3.0, s.openCount.toDouble() / 2.0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.reopenRoutine,
-        base: 3,
+        base: 10,
         adaptive: (s) => _shrink(s.completedCount, s.targetRoutines),
       ),
 
       // Block 3 — schedule and flags. Scheduling is deliberately heavy:
       // the executor spreads schedule assignments across all incomplete
       // routines, so a heavier base raises the count of scheduled
-      // routines by an order of magnitude without concentrating on one.
+      // routines without concentrating on one. Flag weights were
+      // reduced by an order of magnitude: they were flooding the
+      // action pool and starving productive work.
       NightscribeActionSpec(
         kind: ActionKind.scheduleRoutine,
-        base: 150,
+        base: 300,
         adaptive: (s) => _grow(s.scheduledCount, s.routines.length),
       ),
       NightscribeActionSpec(
@@ -402,27 +413,27 @@ class NightscribeActionTable {
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagUrgent,
-        base: 5,
+        base: 0.5,
         adaptive: (_) => 1.0,
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagImportant,
-        base: 6,
+        base: 0.6,
         adaptive: (_) => 1.0,
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagEmergency,
-        base: 2,
+        base: 0.2,
         adaptive: (_) => 1.0,
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagComplex,
-        base: 3,
+        base: 0.3,
         adaptive: (_) => 1.0,
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagBusted,
-        base: 1,
+        base: 0.1,
         adaptive: (_) => 1.0,
       ),
 
@@ -580,7 +591,6 @@ class NightscribeActionTable {
   }
 
   /// Applicable weights for [state] at the given hour multiplier.
-  /// Kinds with weight 0 are dropped; the rest are returned as a list.
   List<({String kind, double weight})> applicable(
     NightscribePlanState state,
     double hourMult,
@@ -594,7 +604,6 @@ class NightscribeActionTable {
   }
 
   /// Picks one kind with probability proportional to its weight.
-  /// Returns null when no kind is applicable (empty state).
   String? pick(Random rng, NightscribePlanState state, double hourMult) {
     final pool = applicable(state, hourMult);
     if (pool.isEmpty) return null;
