@@ -81,10 +81,17 @@ class JournalArchiveFormat {
     final entries = <({int position, JournalEntry entry})>[];
     final identities = <String>{};
     final sourceIds = <String>{};
+    // Positions must be unique: the archive's local ordering key would
+    // otherwise be ambiguous, and a downstream import could not place
+    // two rows with the same position deterministically.
+    final positions = <int>{};
     for (final line in const LineSplitter().convert(eventsText)) {
       if (line.trim().isEmpty) continue;
       final row = _decodeObject(line, 'journal event');
       final position = _positiveInt(row['position'], 'position');
+      if (!positions.add(position)) {
+        throw FormatException('Duplicate journal position: $position');
+      }
       final originKey = row['origin_key'];
       if (originKey is! String || originKey.isEmpty) {
         throw const FormatException('Journal event origin key is invalid.');

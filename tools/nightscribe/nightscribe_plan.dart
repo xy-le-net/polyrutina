@@ -1,8 +1,8 @@
 // tools/nightscribe/nightscribe_plan.dart
 // Executor: drives one full generation against the live application
-// layers. Every action calls the matching application-layer mutator
-// with the cursor's historical timestamp and updates NightscribePlanState
-// so the action table's adaptive multipliers stay accurate.
+// layers. Every action calls the matching application-layer mutator with
+// the cursor's historical timestamp and updates NightscribePlanState so
+// the action table's adaptive multipliers stay accurate.
 //
 // The executor takes concrete layer types (JournalLayer, RoutineLayer,
 // FieldLayer, TraceLayer, OperationalLayer) because some operations —
@@ -17,10 +17,16 @@
 // and are applied directly, bypassing the action table; the table's
 // startShift/stopShift rows are filtered out by the picker for this
 // reason.
+//
+// Plan-state tracking is minimal: only checklists keep per-trace open
+// item counts in state.traces, because updateChecklistItems needs them.
+// Text and media traces live only in the live layer; removeTrace picks
+// candidates from there.
 
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
@@ -32,12 +38,10 @@ import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/settings/domain/field_shift_state.dart';
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
-import 'package:polyrutina/features/traces/domain/trace.dart';
 
 import 'nightscribe_actions.dart';
 import 'nightscribe_config.dart';
 import 'nightscribe_cursor.dart';
-import 'nightscribe_state.dart';
 import 'nightscribe_vocab.dart';
 
 /// Bag of concrete layers the plan drives.
@@ -95,7 +99,7 @@ class NightscribePlan {
   Future<void> run() async {
     await mediaDir.create(recursive: true);
 
-    // Bootstrap: one root field, one routine in it, one shift already open.
+    // Bootstrap: one root field, one routine in it.
     final root = await layers.fieldLayer.createRootIfNeeded(
       layers.journal,
       name: NightscribeVocab.fieldRoots.first,
@@ -136,21 +140,17 @@ class NightscribePlan {
         state.shiftPhase = 'off';
       }
 
-      // Sync from live layer before picking.
       _syncRoutines();
       _syncThreads();
 
-      // Occasionally try to spawn a new plot thread.
       if (state.threads.length < state.targetThreads &&
           rng.nextDouble() < 0.02) {
         await _tryCreateThread(moment.at);
         _syncRoutines();
       }
 
-      // Pick an action proportional to weight, skipping start/stopShift.
       final kind = _pick(moment.hourMultiplierValue);
       if (kind == null) {
-        // No applicable action; advance the portal clock and continue.
         if (state.portalOpen) state.portalAgeSteps++;
         layers.operationalLayer.pulseBort();
         continue;
@@ -168,7 +168,6 @@ class NightscribePlan {
         stderr.writeln(stackTrace);
       }
 
-      // Credit threads and advance the portal clock.
       _creditThread(kind);
       if (state.portalOpen) state.portalAgeSteps++;
 
@@ -402,7 +401,7 @@ class NightscribePlan {
   }
 
   Future<void> _duplicateRoutine(int at) async {
-    final source = _state.routines.where((r) => r.completed).toList();
+    final source = state.routines.where((r) => r.completed).toList();
     if (source.isEmpty) return;
     final pr = source[rng.nextInt(source.length)];
     await layers.routineLayer.duplicateRoutine(
@@ -415,14 +414,14 @@ class NightscribePlan {
   }
 
   Future<void> _completeRoutine(int at) async {
-    final candidates = _state.routines.where((r) => !r.completed).toList();
+    final candidates = state.routines.where((r) => !r.completed).toList();
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
     await layers.routineLayer.setCompleted(layers.journal, pr.id, true, at: at);
   }
 
   Future<void> _reopenRoutine(int at) async {
-    final candidates = _state.routines.where((r) => r.completed).toList();
+    final candidates = state.routines.where((r) => r.completed).toList();
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
     await layers.routineLayer.setCompleted(
@@ -448,10 +447,8 @@ class NightscribePlan {
   }
 
   Future<void> _scheduleNightCall(int at) async {
-    final pr = _state.routines
-        .where((r) => r.name == 'Патруль')
-        .cast<PlanRoutine?>()
-        .firstWhere((r) => true, orElse: () => _currentRoutine());
+    final patrul = state.routines.where((r) => r.name == 'Патруль').toList();
+    final pr = patrul.isNotEmpty ? patrul.first : _currentRoutine();
     if (pr == null) return;
     final due = _nextNightMoment(at);
     await layers.routineLayer.setSchedule(
@@ -464,7 +461,7 @@ class NightscribePlan {
   }
 
   Future<void> _clearSchedule(int at) async {
-    final candidates = _state.routines.where((r) => r.hasScheduled).toList();
+    final candidates = state.routines.where((r) => r.hasScheduled).toList();
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
     await layers.routineLayer.setSchedule(
@@ -476,7 +473,7 @@ class NightscribePlan {
   }
 
   Future<void> _setNotice(int at) async {
-    final candidates = _state.routines
+    final candidates = state.routines
         .where((r) => r.hasScheduled && !r.hasNotice)
         .toList();
     if (candidates.isEmpty) return;
@@ -486,14 +483,14 @@ class NightscribePlan {
   }
 
   Future<void> _clearNotice(int at) async {
-    final candidates = _state.routines.where((r) => r.hasNotice).toList();
+    final candidates = state.routines.where((r) => r.hasNotice).toList();
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
     await layers.routineLayer.clearNotice(layers.journal, pr.id, at: at);
   }
 
   Future<void> _flagRoutine(int flag, int at) async {
-    final candidates = _state.routines
+    final candidates = state.routines
         .where((r) => (r.flags & flag) == 0)
         .toList();
     if (candidates.isEmpty) return;
@@ -509,7 +506,7 @@ class NightscribePlan {
   // ---- Timer ----
 
   Future<void> _startBlock(int at) async {
-    final candidates = _state.routines
+    final candidates = state.routines
         .where((r) => !r.running && !r.completed)
         .toList();
     if (candidates.isEmpty) return;
@@ -528,7 +525,7 @@ class NightscribePlan {
   }
 
   Future<void> _pauseBlock(int at) async {
-    final running = _state.routines.where((r) => r.running).toList();
+    final running = state.routines.where((r) => r.running).toList();
     if (running.isEmpty) return;
     final pr = running[rng.nextInt(running.length)];
     final r = layers.routineLayer.findRoutine(pr.id);
@@ -559,7 +556,7 @@ class NightscribePlan {
   }
 
   Future<void> _toggleBlockMutex(int at) async {
-    final candidates = _state.routines
+    final candidates = state.routines
         .where((r) => !r.running && !r.completed)
         .toList();
     if (candidates.isEmpty) return;
@@ -596,21 +593,20 @@ class NightscribePlan {
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.text, slot, 0);
   }
 
   Future<void> _createChecklist(int at) async {
     final pr = _currentRoutine();
     if (pr == null) return;
     final items = NightscribeVocab.pickChecklistItems(rng);
-    await layers.traceLayer.createChecklist(
+    final traceId = await layers.traceLayer.createChecklist(
       layers.journal,
       slot: RoutineBlock.work,
       items: items,
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.checklist, RoutineBlock.work, items.length);
+    _recordChecklist(pr.id, traceId, RoutineBlock.work, items.length);
   }
 
   Future<void> _updateChecklistItems(int at) async {
@@ -621,7 +617,7 @@ class NightscribePlan {
     final pt = candidates[rng.nextInt(candidates.length)];
     final live = layers.traceLayer.find(pt.id);
     if (live == null) return;
-    final items = live.items.map((e) => e).toList();
+    final items = List<TraceItem>.from(live.items);
     final closeCount = min(2, pt.openItems);
     for (var i = 0; i < items.length && closeCount > 0; i++) {
       if (!items[i].done) {
@@ -647,7 +643,7 @@ class NightscribePlan {
       file: TraceFile(
         kind: kind,
         path: path,
-        name: p.basename(path),
+        name: path.isEmpty ? '' : p.basename(path),
         lat: kind == MediaKind.geo ? place.lat : null,
         lon: kind == MediaKind.geo ? place.lon : null,
         acc: kind == MediaKind.geo ? 12.0 : null,
@@ -669,17 +665,17 @@ class NightscribePlan {
   }
 
   Future<void> _removeTrace(int at) async {
-    final candidates = state.traces.values
-        .where((t) => t.openItems == 0)
+    final candidates = layers.traceLayer.traces.values
+        .where((t) => !t.deleted && t.kind == TraceKind.text && t.files.isEmpty)
         .toList();
     if (candidates.isEmpty) return;
-    final pt = candidates[rng.nextInt(candidates.length)];
+    final t = candidates[rng.nextInt(candidates.length)];
     try {
-      await layers.traceLayer.remove(layers.journal, pt.id, at: at);
+      await layers.traceLayer.remove(layers.journal, t.id, at: at);
     } catch (_) {
       return;
     }
-    state.traces.remove(pt.id);
+    state.traces.remove(t.id);
   }
 
   // ---- Plot ----
@@ -690,14 +686,14 @@ class NightscribePlan {
     final items = List<String>.from(
       NightscribeVocab.checklistItems['license']!,
     );
-    await layers.traceLayer.createChecklist(
+    final traceId = await layers.traceLayer.createChecklist(
       layers.journal,
       slot: RoutineBlock.work,
       items: items,
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.checklist, RoutineBlock.work, items.length);
+    _recordChecklist(pr.id, traceId, RoutineBlock.work, items.length);
     _facts['licenses']!.add(
       'лицензия ${NightscribeVocab.pickOtherName(rng, "undetermined")}',
     );
@@ -718,7 +714,6 @@ class NightscribePlan {
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.text, RoutineBlock.work, 0);
   }
 
   Future<void> _closePortal(int at) async {
@@ -819,7 +814,6 @@ class NightscribePlan {
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.text, RoutineBlock.work, 0);
   }
 
   Future<void> _apprehendOther(int at) async {
@@ -834,7 +828,6 @@ class NightscribePlan {
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.text, RoutineBlock.work, 0);
     await layers.routineLayer.setFlags(
       layers.journal,
       pr.id,
@@ -858,7 +851,6 @@ class NightscribePlan {
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.text, slot, 0);
   }
 
   Future<void> _writeReport(int at) async {
@@ -879,7 +871,6 @@ class NightscribePlan {
       parents: [pr.id],
       at: at,
     );
-    _recordTrace(pr.id, TraceKind.text, RoutineBlock.closeout, 0);
     _facts['portals']!.clear();
     _facts['licenses']!.clear();
     _facts['apprehensions']!.clear();
@@ -892,7 +883,6 @@ class NightscribePlan {
     for (final existing in state.threads) {
       if (existing.thread.name == thread.name) return;
     }
-    // Find or create the routine named after the thread's preferred routine.
     PlanRoutine? target;
     for (final r in state.routines) {
       if (r.name == thread.routineName) {
@@ -970,14 +960,16 @@ class NightscribePlan {
     return state.routines.isEmpty ? null : state.routines.first;
   }
 
-  void _recordTrace(int routineId, String kind, String slot, int openItems) {
-    final id = layers.traceLayer.traces.keys.isEmpty
-        ? DateTime.now().microsecondsSinceEpoch
-        : (layers.traceLayer.traces.keys.reduce((a, b) => a > b ? a : b) + 1);
-    state.traces[id] = PlanTrace(
-      id: id,
+  void _recordChecklist(
+    int routineId,
+    int traceId,
+    String slot,
+    int openItems,
+  ) {
+    state.traces[traceId] = PlanTrace(
+      id: traceId,
       routineId: routineId,
-      kind: kind,
+      kind: TraceKind.checklist,
       slot: slot,
       openItems: openItems,
     );
@@ -1018,7 +1010,7 @@ class NightscribePlan {
       _ => Uint8List.fromList(utf8.encode('nightscribe placeholder')),
     };
     _mediaCounter++;
-    final name = 'media_${_mediaCounter}_${kind}.$ext';
+    final name = 'media_${_mediaCounter}_$kind.$ext';
     final file = File(p.join(mediaDir.path, name));
     await file.writeAsBytes(bytes, flush: true);
     return file.path;

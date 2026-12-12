@@ -1,0 +1,603 @@
+// tools/nightscribe/nightscribe.dart
+// Pipeline entry point and reusable per-pass runner. A pass boots a
+// fresh in-memory SQLite database and a fresh documents directory,
+// seeds the database sequence from the shared state, runs the plan,
+// optionally compacts and injects failures, exports the state ZIP and
+// the journal-copy ZIP directly through the application encoders, then
+// optionally verifies a clean import of the journal copy into another
+// fresh database.
+//
+// State semantics: NightscribeState.seq is the last consumed sequence
+// value before the pass. The pass seeds the database so its first
+// insert lands at state.seq + 1. After the pass the caller saves a new
+// state with seq = endSeq (the actual high-water mark). No reservation
+// is needed: the DB is in-memory and destroyed after each pass, so
+// passes cannot overlap in storage; the state file only orders passes.
+//
+// The path provider is overridden per pass so that snapshots and media
+// land under the pass's own root. The shared origin key is provided by
+// a stub identity store; the SQLite database never touches the
+// platform keystore or Credential Manager.
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:archive/archive_io.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/widgets.dart' show Brightness;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+
+import 'package:polyrutina/core/data/database.dart';
+import 'package:polyrutina/core/data/installation_identity_store.dart';
+import 'package:polyrutina/core/data/journal_layer.dart';
+import 'package:polyrutina/core/data/journal_repository.dart';
+import 'package:polyrutina/features/export_import/application/export_context.dart';
+import 'package:polyrutina/features/export_import/application/import_service.dart';
+import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
+import 'package:polyrutina/features/export_import/application/journal_compactor.dart';
+import 'package:polyrutina/features/export_import/data/local_import_media_repository.dart';
+import 'package:polyrutina/features/export_import/data/zip_import_archive_reader.dart';
+import 'package:polyrutina/features/fields/application/field_layer.dart';
+import 'package:polyrutina/features/fields/data/json_field_repository.dart';
+import 'package:polyrutina/features/routines/application/routine_layer.dart';
+import 'package:polyrutina/features/routines/data/json_routine_repository.dart';
+import 'package:polyrutina/features/settings/application/operational_layer.dart';
+import 'package:polyrutina/features/traces/application/trace_layer.dart';
+import 'package:polyrutina/features/traces/data/json_trace_repository.dart';
+
+import 'nightscribe_actions.dart' show NightscribePlanState;
+import 'nightscribe_config.dart';
+import 'nightscribe_cursor.dart';
+import 'nightscribe_export.dart';
+import 'nightscribe_injections.dart';
+import 'nightscribe_plan.dart';
+import 'nightscribe_state.dart';
+
+/// Path provider that redirects getApplicationDocumentsDirectory() to a
+/// per-pass root. All other platform channels keep their defaults.
+class _NightscribePathProvider extends PathProviderPlatform {
+  _NightscribePathProvider(this.root);
+  final String root;
+  @override
+  Future<String?> getApplicationDocumentsPath() async => root;
+}
+
+/// Stub installation identity that returns the shared origin key for
+/// both fresh and existing lookups; no platform channel is invoked.
+class _StubIdentity implements InstallationIdentityStore {
+  _StubIdentity(this.originKey);
+  final String originKey;
+  @override
+  Future<String> getOrCreateOriginKey() async => originKey;
+  @override
+  Future<String> replaceOriginKey() async => originKey;
+}
+
+/// One fixture: a fresh AppDb over an in-memory database, layers wired
+/// against it, and the pass's own documents directory.
+class _NightscribeFixture {
+  final AppDb db;
+  final JournalLayer journal;
+  final RoutineLayer routineLayer;
+  final FieldLayer fieldLayer;
+  final TraceLayer traceLayer;
+  final OperationalLayer operationalLayer;
+
+  _NightscribeFixture._({
+    required this.db,
+    required this.journal,
+    required this.routineLayer,
+    required this.fieldLayer,
+    required this.traceLayer,
+    required this.operationalLayer,
+  });
+
+  /// Boots a fresh fixture. When [seedNextSeq] is non-null, the local
+  /// origin's next_seq is set to that value immediately after init, so
+  /// the first insert allocates seedNextSeq - 1 + 1 = seedNextSeq - 1?
+  /// No: the insert runs `UPDATE next_seq = next_seq + 1 RETURNING
+  /// next_seq - 1`, so a seed of `S` produces an allocation of `S`.
+  /// The caller passes `startSeq + 1`, so the first entry has
+  /// `seq = startSeq + 1`.
+  static Future<_NightscribeFixture> create({
+    required String originKey,
+    required String root,
+    int? seedNextSeq,
+  }) async {
+    Directory(root).createSync(recursive: true);
+    PathProviderPlatform.instance = _NightscribePathProvider(root);
+
+    final db = AppDb.forTesting(NativeDatabase.memory());
+    final identity = _StubIdentity(originKey);
+    final journal = JournalLayer(
+      DriftJournalRepository(db, identityStore: identity),
+    );
+    await journal.init();
+    if (seedNextSeq != null) {
+      await db.customStatement(
+        'UPDATE journal_origins SET next_seq = ? WHERE is_local = 1',
+        [seedNextSeq],
+      );
+    }
+
+    final operationalLayer = OperationalLayer();
+    try {
+      await operationalLayer
+          .init(Brightness.light)
+          .timeout(const Duration(seconds: 15));
+    } catch (error) {
+      // init touches device_info_plus and the asset bundle; in a bare
+      // test context some of those may be unavailable. The plan only
+      // needs `shifts` (created on first access) and an empty `series`,
+      // both of which exist regardless of init's success.
+      stderr.writeln('nightscribe: operational init incomplete: $error');
+    }
+
+    final traceLayer = TraceLayer(JsonTraceRepository());
+    final fieldLayer = FieldLayer(JsonFieldRepository());
+    final routineLayer = RoutineLayer(
+      repository: JsonRoutineRepository(),
+      fieldContext: () =>
+          (activeFieldId: fieldLayer.activeFieldId, rootId: fieldLayer.rootId),
+      copyTraces: (journal, sourceId, targetId, slots) =>
+          traceLayer.copyForParent(
+            journal,
+            sourceId: sourceId,
+            targetId: targetId,
+            slots: slots,
+          ),
+    );
+
+    await traceLayer.init(journal);
+    await fieldLayer.init(journal);
+    await routineLayer.init(journal);
+    operationalLayer.attachJournal(journal);
+
+    return _NightscribeFixture._(
+      db: db,
+      journal: journal,
+      routineLayer: routineLayer,
+      fieldLayer: fieldLayer,
+      traceLayer: traceLayer,
+      operationalLayer: operationalLayer,
+    );
+  }
+
+  NightscribeLayers get layers => NightscribeLayers(
+    journal: journal,
+    routineLayer: routineLayer,
+    fieldLayer: fieldLayer,
+    traceLayer: traceLayer,
+    operationalLayer: operationalLayer,
+  );
+
+  ExportContext get exportContext => ExportContext(
+    journal: journal,
+    fieldLayer: fieldLayer,
+    routineLayer: routineLayer,
+    settings: operationalLayer,
+    traceLayer: traceLayer,
+  );
+
+  /// MAX(seq) of the local origin, or [fallback] when the journal is
+  /// empty. The caller passes its own startSeq as fallback so a pass
+  /// that consumed no entries returns endSeq == startSeq.
+  Future<int> currentMaxSeq({int fallback = 0}) async {
+    final row = await db
+        .customSelect(
+          'SELECT MAX(seq) AS max_seq FROM journal '
+          'WHERE origin_id = '
+          '(SELECT id FROM journal_origins WHERE is_local = 1)',
+        )
+        .getSingle();
+    return row.read<int?>('max_seq') ?? fallback;
+  }
+
+  /// Disposes the fixture. Snapshots are not saved: the database is
+  /// in-memory and the explicit exports already wrote the ZIPs.
+  Future<void> dispose() async {
+    operationalLayer.dispose();
+    routineLayer.dispose();
+    fieldLayer.dispose();
+    traceLayer.dispose();
+    journal.dispose();
+    await db.close();
+  }
+}
+
+/// Result of a single pass.
+class NightscribePassResult {
+  final String passName;
+  final int startSeq;
+  final int endSeq;
+  final int journalRows;
+  final int journalMedia;
+  final int stateRoutines;
+  final int stateFields;
+  final int failures;
+  final int conflicts;
+  final String? stateZipPath;
+  final String? journalCopyPath;
+  final String? dloPath;
+  final bool verified;
+  final List<String> verificationErrors;
+
+  const NightscribePassResult({
+    required this.passName,
+    required this.startSeq,
+    required this.endSeq,
+    required this.journalRows,
+    required this.journalMedia,
+    required this.stateRoutines,
+    required this.stateFields,
+    required this.failures,
+    required this.conflicts,
+    required this.stateZipPath,
+    required this.journalCopyPath,
+    required this.dloPath,
+    required this.verified,
+    required this.verificationErrors,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'pass': passName,
+    'start_seq': startSeq,
+    'end_seq': endSeq,
+    'journal_rows': journalRows,
+    'journal_media': journalMedia,
+    'state_routines': stateRoutines,
+    'state_fields': stateFields,
+    'failures': failures,
+    'conflicts': conflicts,
+    'state_zip': stateZipPath,
+    'journal_copy': journalCopyPath,
+    'dlo': dloPath,
+    'verified': verified,
+    'verification_errors': verificationErrors,
+  };
+
+  @override
+  String toString() =>
+      'NightscribePassResult($passName, seq $startSeq..$endSeq, '
+      'rows=$journalRows, routines=$stateRoutines, fields=$stateFields, '
+      'failures=$failures, conflicts=$conflicts, verified=$verified)';
+}
+
+/// Runs one full pass against a fresh fixture and returns its result.
+/// [state] carries the last consumed seq from prior passes; the first
+/// insert of this pass lands at state.seq + 1.
+Future<NightscribePassResult> runOnePass({
+  required String passName,
+  required NightscribeConfig config,
+  required NightscribeState state,
+  required Directory runRoot,
+  required Directory outDir,
+  required bool inject,
+  required bool verify,
+  bool verbose = false,
+}) async {
+  final startSeq = state.seq;
+  if (verbose) {
+    stderr.writeln('nightscribe: $passName starting from seq $startSeq');
+  }
+
+  final fixture = await _NightscribeFixture.create(
+    originKey: state.originKey,
+    root: runRoot.path,
+    seedNextSeq: startSeq + 1,
+  );
+
+  final mediaDir = Directory(p.join(runRoot.path, 'media'));
+  await mediaDir.create(recursive: true);
+
+  String? stateZipPath;
+  String? journalCopyPath;
+  String? dloPath;
+  NightscribeInjectionReport? injectionReport;
+
+  try {
+    final rng = Random(config.seed);
+    final planState = NightscribePlanState(
+      targetFields: config.targetFields,
+      targetBranches: config.targetBranches,
+      targetRoutines: config.targetRoutines,
+      targetTraces: config.targetTraces,
+      targetPhoto: config.targetPhoto,
+      targetAudio: config.targetAudio,
+      targetVideo: config.targetVideo,
+      targetGeo: config.targetGeo,
+      targetFile: config.targetFile,
+      targetOthers: config.targetOthers,
+      targetThreads: config.targetThreads,
+    );
+    final plan = NightscribePlan(
+      layers: fixture.layers,
+      config: config,
+      state: planState,
+      rng: rng,
+      mediaDir: mediaDir,
+    );
+    await plan.run();
+
+    if (config.compactions > 0) {
+      for (var i = 0; i < config.compactions; i++) {
+        await JournalCompactor.compact(
+          journal: fixture.journal,
+          routineLayer: fixture.routineLayer,
+          traceLayer: fixture.traceLayer,
+          fieldLayer: fixture.fieldLayer,
+          bort: fixture.operationalLayer,
+        );
+      }
+    }
+
+    if (inject) {
+      final injectionConfig = NightscribeInjectionConfig.forK(config.k);
+      injectionReport = await runInjections(
+        layers: fixture.layers,
+        config: injectionConfig,
+        at: NightscribeCursor.deterministicBaseTime(),
+        outDir: outDir,
+      );
+      dloPath = injectionReport.dloPath;
+    }
+
+    final export = await exportBoth(
+      layers: fixture.layers,
+      outDir: outDir,
+      stateName: 'nightscribe_state_$passName.zip',
+      copyName: 'nightscribe_copy_$passName.zip',
+    );
+    stateZipPath = export.stateZipPath;
+    journalCopyPath = export.journalCopyPath;
+
+    final endSeq = await fixture.currentMaxSeq(fallback: startSeq);
+
+    var verified = false;
+    final errors = <String>[];
+    if (verify && journalCopyPath != null) {
+      final verifyRoot = Directory(p.join(runRoot.path, 'verify'));
+      final verifyResult = await _verifyRoundtrip(
+        journalCopyPath: journalCopyPath,
+        originKey: state.originKey,
+        verifyRoot: verifyRoot,
+        expectedMinSeq: startSeq + 1,
+        expectedMaxSeq: endSeq,
+      );
+      verified = verifyResult.verified;
+      errors.addAll(verifyResult.errors);
+    }
+
+    return NightscribePassResult(
+      passName: passName,
+      startSeq: startSeq,
+      endSeq: endSeq,
+      journalRows: export.journalEntries,
+      journalMedia: export.journalMedia,
+      stateRoutines: export.stateRoutines,
+      stateFields: export.stateFields,
+      failures: injectionReport?.failures.length ?? 0,
+      conflicts: injectionReport?.conflicts.length ?? 0,
+      stateZipPath: stateZipPath,
+      journalCopyPath: journalCopyPath,
+      dloPath: dloPath,
+      verified: verified,
+      verificationErrors: errors,
+    );
+  } finally {
+    await fixture.dispose();
+  }
+}
+
+/// Verifies the journal-copy ZIP by importing it into a second fresh
+/// database and checking invariants. Returns verified + error list.
+Future<({bool verified, List<String> errors})> _verifyRoundtrip({
+  required String journalCopyPath,
+  required String originKey,
+  required Directory verifyRoot,
+  required int expectedMinSeq,
+  required int expectedMaxSeq,
+}) async {
+  final errors = <String>[];
+  final file = File(journalCopyPath);
+  if (!await file.exists()) {
+    return (verified: false, errors: ['journal copy ZIP is missing']);
+  }
+
+  // Pre-scan the NDJSON for duplicate positions and identities before
+  // importing. JournalArchiveFormat.decode does not reject duplicate
+  // positions today, so this invariant is checked here, independent of
+  // the library fix.
+  final input = InputFileStream(journalCopyPath);
+  try {
+    final archive = ZipDecoder().decodeBuffer(input);
+    String? eventsText;
+    for (final e in archive.files) {
+      if (!e.isFile) continue;
+      if (e.name == JournalArchiveFormat.eventsName) {
+        eventsText = utf8.decode(e.content as List<int>);
+        break;
+      }
+    }
+    if (eventsText == null) {
+      return (verified: false, errors: ['journal.ndjson missing from ZIP']);
+    }
+    final positions = <int>{};
+    final identities = <String>{};
+    var minSeq = 1 << 62;
+    var maxSeq = -1;
+    for (final line in eventsText.split('\n')) {
+      if (line.trim().isEmpty) continue;
+      Object? decoded;
+      try {
+        decoded = jsonDecode(line);
+      } on FormatException catch (e) {
+        errors.add('journal.ndjson: malformed line: $e');
+        continue;
+      }
+      if (decoded is! Map<String, dynamic>) continue;
+      final position = (decoded['position'] as num?)?.toInt();
+      final seq = (decoded['seq'] as num?)?.toInt();
+      final originKeyRaw = decoded['origin_key'];
+      final key = originKeyRaw is String && seq != null
+          ? '$originKeyRaw.${seq.toString().padLeft(20, '0')}'
+          : null;
+      if (position == null) {
+        errors.add('journal.ndjson: entry missing position');
+        continue;
+      }
+      if (!positions.add(position)) {
+        errors.add('journal.ndjson: duplicate position $position');
+      }
+      if (key != null && !identities.add(key)) {
+        errors.add('journal.ndjson: duplicate identity $key');
+      }
+      if (seq != null) {
+        if (seq < minSeq) minSeq = seq;
+        if (seq > maxSeq) maxSeq = seq;
+      }
+    }
+    if (maxSeq >= 0 && maxSeq < expectedMinSeq) {
+      errors.add(
+        'journal.ndjson: max seq $maxSeq < expected minimum $expectedMinSeq',
+      );
+    }
+    if (maxSeq >= 0 && maxSeq > expectedMaxSeq) {
+      errors.add(
+        'journal.ndjson: max seq $maxSeq > expected maximum $expectedMaxSeq',
+      );
+    }
+    if (maxSeq >= 0 && minSeq < expectedMinSeq) {
+      errors.add(
+        'journal.ndjson: min seq $minSeq < expected minimum $expectedMinSeq',
+      );
+    }
+  } on FormatException catch (e) {
+    errors.add('journal.ndjson decode failed: $e');
+  } finally {
+    await input.close();
+  }
+  if (errors.isNotEmpty) {
+    return (verified: false, errors: errors);
+  }
+
+  // Now import into a fresh fixture.
+  final verifier = await _NightscribeFixture.create(
+    originKey: originKey,
+    root: verifyRoot.path,
+  );
+  try {
+    final importService = ArchiveImportService(
+      archiveReader: ZipImportArchiveReader(),
+      mediaRepository: LocalImportMediaRepository(),
+    );
+    ImportResult importResult;
+    try {
+      importResult = await importService.importArchives(
+        app: verifier.exportContext,
+        paths: [journalCopyPath],
+      );
+    } catch (e) {
+      errors.add('import failed: $e');
+      return (verified: false, errors: errors);
+    }
+    if (importResult.errors.isNotEmpty) {
+      errors.addAll(importResult.errors);
+    }
+    if (importResult.skipped > 0) {
+      errors.add('import skipped ${importResult.skipped} file(s)');
+    }
+    if (importResult.journalRows == 0) {
+      errors.add('import produced zero journal rows');
+    }
+
+    final importedRows = await verifier.db
+        .customSelect('SELECT COUNT(*) AS c FROM journal')
+        .getSingle()
+        .then((r) => r.read<int>('c'));
+    if (importedRows != importResult.journalRows) {
+      errors.add(
+        'imported row count mismatch: DB has $importedRows, '
+        'import reported ${importResult.journalRows}',
+      );
+    }
+
+    final traceCount = verifier.traceLayer.traces.length;
+    if (traceCount == 0) {
+      errors.add('trace projection is empty after import');
+    }
+
+    final routineCount = verifier.routineLayer.routines.length;
+    if (routineCount == 0) {
+      errors.add('routine projection is empty after import');
+    }
+
+    final emptyRoutineNames = verifier.routineLayer.routines
+        .where((r) => r.name.isEmpty)
+        .length;
+    if (emptyRoutineNames > 0) {
+      errors.add('$emptyRoutineNames routine(s) have empty names after import');
+    }
+
+    return (verified: errors.isEmpty, errors: errors);
+  } finally {
+    await verifier.dispose();
+  }
+}
+
+/// Single-run pipeline entry point. Loads config and state, runs one
+/// pass, saves state with the actual consumed seq. Intended for
+/// `flutter test tools/nightscribe/nightscribe.dart` or a small
+/// `flutter pub run` wrapper; see the smoke harness for the three-pass
+/// driver.
+Future<void> runPipeline({String? configPath}) async {
+  final config = await NightscribeConfig.load(configPath);
+  final state = await loadOrCreateState();
+
+  final stamp = DateTime.now().millisecondsSinceEpoch;
+  final runRoot = Directory(p.join(config.out.path, 'run_$stamp'));
+  await runRoot.create(recursive: true);
+
+  final result = await runOnePass(
+    passName: 'pipeline',
+    config: config,
+    state: state,
+    runRoot: runRoot,
+    outDir: config.out,
+    inject: false,
+    verify: true,
+    verbose: true,
+  );
+
+  final finalState = NightscribeState(
+    originKey: state.originKey,
+    seq: result.endSeq,
+    coefficients: state.coefficients,
+    generation: state.generation + 1,
+  );
+  await saveState(finalState);
+
+  final reportFile = File(p.join(config.out.path, 'pipeline_result.json'));
+  await reportFile.writeAsString(
+    const JsonEncoder.withIndent('  ').convert(result.toJson()),
+    flush: true,
+  );
+
+  stderr.writeln('nightscribe: $result');
+  stderr.writeln('nightscribe: state saved at seq ${result.endSeq}');
+}
+
+/// Test entry point, so the file runs under
+/// `flutter test tools/nightscribe/nightscribe.dart` like pisar.
+/// Arguments come from nightscribe_config.json; the CLI takes none.
+/// The smoke harness is the primary driver; this is the single-run
+/// pipeline for a quick check.
+void main() {
+  test('nightscribe pipeline', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await runPipeline();
+  }, timeout: const Timeout(Duration(minutes: 10)));
+}

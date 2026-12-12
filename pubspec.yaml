@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
 
+  camera_android_camerax: ^0.7.6
+  
   # Icons.
   cupertino_icons: ^1.0.8
 
@@ -63,7 +65,7 @@ dependencies:
 
   material_ui: any
   win_toast: ^0.4.0
-  camera: 0.11.2
+  camera: ^0.12.2
   camera_windows: 0.2.6
   
   cupertino_ui: any

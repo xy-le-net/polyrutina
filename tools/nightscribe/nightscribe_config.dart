@@ -49,7 +49,7 @@ class NightscribeConfig {
 
   // ---- Derived quotas from d ----
 
-  /// Fields and branches: k covers the root; d covers the count.
+  /// Fields and branches: d each.
   final int targetFields;
   final int targetBranches;
 
@@ -141,11 +141,14 @@ class NightscribeConfig {
       'keepRaw: $keepRaw, locale: $locale)';
 
   /// Reads the config from [path] and returns a typed instance. A missing
-  /// file returns defaults with a notice logged by the caller, not here.
+  /// file returns defaults; the caller logs the fact, not this method.
   static Future<NightscribeConfig> load([String? path]) async {
     final target = File(path ?? 'tools/nightscribe/nightscribe_config.json');
     if (!await target.exists()) {
-      return const NightscribeConfig(
+      // Directory is not a const constructor, so this call is not const;
+      // the constructor itself remains const for callers that can pass
+      // compile-time constants.
+      return NightscribeConfig(
         seed: 2024,
         k: 3,
         d: 3,

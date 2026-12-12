@@ -23,7 +23,7 @@
 
 import 'dart:math';
 
-import 'package:polyrutina/features/traces/domain/trace.dart';
+import 'package:polyrutina/features/routines/domain/routine.dart';
 
 import 'nightscribe_vocab.dart';
 
@@ -558,10 +558,10 @@ class NightscribeActionTable {
         adaptive: (s) =>
             s.others.isEmpty ? 0.0 : _threadMult(s, ActionKind.apprehendOther),
       ),
-      NightscribeActionSpec(
+      const NightscribeActionSpec(
         kind: ActionKind.writeObservation,
         base: 15,
-        adaptive: (s) => _writeObsMult(s),
+        adaptive: _writeObsMult,
       ),
       NightscribeActionSpec(
         kind: ActionKind.writeReport,

@@ -1,0 +1,24 @@
+{
+  "_comment": "Run parameters for the nightscribe generator. No environment variables are read; every setting lives here. To reset the shared state, delete tools/nightscribe/nightscribe_state.json. Derived quotas scale from d: fields and branches = d, routines = 2d, traces = 6d, media photo 4d / audio 2d / video d / geo 2d / file d, Others = d, threads = 1 + floor(d/3).",
+
+  "_seed_comment": "Deterministic RNG seed; the whole run derives from this value.",
+  "seed": 2024,
+
+  "_k_comment": "Horizon in months: past window and scheduling depth. Default 3.",
+  "k": 3,
+
+  "_d_comment": "Density coefficient: target journal rows per day is d * 10. Default 3.",
+  "d": 3,
+
+  "_compactions_comment": "How many mid-run compactions the pipeline performs after the plan finishes. Default 1.",
+  "compactions": 1,
+
+  "_out_comment": "Output directory for ZIPs, DLO, and reports, relative to the working directory or absolute.",
+  "out": "tools/nightscribe/out",
+
+  "_keep_raw_comment": "Keep the raw (uncompacted) ZIP of the raw smoke pass for inspection. Default false.",
+  "keep_raw": false,
+
+  "_locale_comment": "Report locale tag. Default ru.",
+  "locale": "ru"
+}
