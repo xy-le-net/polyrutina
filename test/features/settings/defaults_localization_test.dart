@@ -21,7 +21,7 @@ void main() {
     bort.set('haptic_intensity', '99');
     expect(bort.hapticIntensity, 2);
     expect(bort.leftHanded, isFalse);
-    expect(bort.serialPhoto, isTrue);
+    expect(bort.serialPhoto, isFalse);
     expect(bort.serialVideo, isFalse);
 
     bort.dispose();

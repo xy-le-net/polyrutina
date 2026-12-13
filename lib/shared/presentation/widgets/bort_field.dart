@@ -106,6 +106,11 @@ class BortField extends StatefulWidget {
 }
 
 class _BortFieldState extends State<BortField> {
+  // Height reserved for a horizontal scrollbar on a single-line field.
+  // The scrollbar may appear while the text is being edited; keeping the
+  // room reserved even when it is hidden avoids a jump when it shows.
+  static const double _singleLineScrollbarHeight = 8.0;
+
   late final TextEditingController _ctrl;
   final _focus = FocusNode();
   final _scrollController = ScrollController();
@@ -180,11 +185,6 @@ class _BortFieldState extends State<BortField> {
               ? widget.idleTextRole ?? BortTextRole.base
               : BortTextRole.edit,
         );
-    final textStyle = bortInputTextStyle(
-      context,
-      color: widget.fg,
-      fontSize: fontSize,
-    );
 
     // View mode is active for read-only fields or when unfocused with text.
     final viewMode =
@@ -193,16 +193,31 @@ class _BortFieldState extends State<BortField> {
             !isFocused &&
             _ctrl.text.trim().isNotEmpty);
 
-    // Cursor and selection handles follow the signal color.
+    // Single-line fields always reserve room for a horizontal scrollbar.
+    final singleLine = widget.maxLines == 1;
+    final scrollbarPad = singleLine ? _singleLineScrollbarHeight : 0.0;
+
+    // Border, text and cursor follow the mode: view keeps the soft
+    // reading look, edit switches to the signal colour.
+    final activeColor = viewMode ? bort.mid : bort.fgsignal;
+    final textColor = viewMode ? widget.fg : bort.fgsignal;
+
+    final textStyle = bortInputTextStyle(
+      context,
+      color: textColor,
+      fontSize: fontSize,
+    );
+
+    // Cursor and selection handles follow the active colour.
     final selectionTheme = TextSelectionThemeData(
-      cursorColor: isFocused ? bort.fgsignal : bort.mid,
+      cursorColor: activeColor,
       selectionColor: bort.bgsignal,
       selectionHandleColor: bort.fgsignal,
     );
 
-    // Scrollbar thumb follows the active mode's signal color.
+    // Scrollbar thumb follows the active colour as well.
     final scrollbarTheme = ScrollbarThemeData(
-      thumbColor: WidgetStatePropertyAll(isFocused ? bort.fgsignal : bort.mid),
+      thumbColor: WidgetStatePropertyAll(activeColor),
       radius: Radius.circular(metrics.radius),
     );
 
@@ -210,11 +225,13 @@ class _BortFieldState extends State<BortField> {
     if (viewMode) {
       // Calculate heights based on lines and text size to match TextField.
       final lineH = fontSize * 1.4;
-      final minH = widget.minLines * lineH + (metrics.fieldPadding * 2);
+      final minH =
+          widget.minLines * lineH + (metrics.fieldPadding * 2) + scrollbarPad;
       final maxH =
           widget.maxLines * lineH +
           (metrics.fieldPadding * 2) +
-          (metrics.fieldBorderWidth * 2);
+          (metrics.fieldBorderWidth * 2) +
+          scrollbarPad;
 
       content = GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -263,15 +280,17 @@ class _BortFieldState extends State<BortField> {
           style: textStyle,
           decoration: bortInputDecoration(
             context,
-            borderColor: isFocused ? bort.fgsignal : bort.mid,
+            borderColor: activeColor,
             focusedBorderColor: bort.fgsignal,
             fillColor: isFocused ? bort.bgsignal : bort.bg,
             hintText: widget.hint,
             fontSize: fontSize,
             borderless: !widget.showBorder,
-            contentPadding: EdgeInsets.symmetric(
-              horizontal: widget.showBorder ? metrics.fieldPadding : 0,
-              vertical: metrics.fieldPadding,
+            contentPadding: EdgeInsets.only(
+              left: widget.showBorder ? metrics.fieldPadding : 0,
+              right: widget.showBorder ? metrics.fieldPadding : 0,
+              top: metrics.fieldPadding,
+              bottom: metrics.fieldPadding + scrollbarPad,
             ),
           ),
           onChanged: widget.onChanged,

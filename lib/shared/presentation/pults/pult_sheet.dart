@@ -60,6 +60,9 @@ Future<void> showPultSheet({
         closeSheet: closeNow,
         leftHanded: leftHanded,
       );
+      // Directional alignment: `centerEnd` reads as the left edge under
+      // RTL, so in left-handed mode the sheet sits on the same side as
+      // the pults and the root pult's submenu stays next to the pult.
       return Align(
         alignment: leftHanded
             ? AlignmentDirectional.centerEnd
@@ -151,15 +154,17 @@ class _SheetBody extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: leftHanded
-                ? BorderRadiusDirectional.only(
-                    topStart: Radius.circular(radiusR),
-                    bottomStart: Radius.circular(radiusR),
-                  )
-                : BorderRadiusDirectional.only(
-                    topEnd: Radius.circular(radiusR),
-                    bottomEnd: Radius.circular(radiusR),
-                  ),
+            // Flat edge against the screen side, rounded edge facing
+            // content. BorderRadiusDirectional mirrors by itself: `end`
+            // is right in LTR and left in RTL — the very side the
+            // border sits on. A single form now matches the border in
+            // both hands; the previous left-handed branch used `start`,
+            // which put the rounded corners on the opposite side from
+            // the border and made the rim look shifted.
+            borderRadius: BorderRadiusDirectional.only(
+              topEnd: Radius.circular(radiusR),
+              bottomEnd: Radius.circular(radiusR),
+            ),
             border: Border(
               top: BorderSide(color: signal, width: strokeW),
               bottom: BorderSide(color: signal, width: strokeW),

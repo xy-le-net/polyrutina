@@ -18,12 +18,14 @@ class RubkaColumns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Left-handed mode swaps the columns; the alignments stay put.
+    // Under RTL `centerStart` reads as the right edge and `centerEnd`
+    // as the left, so keeping both aligns makes the pults and labels
+    // hug the same central gap in both hands: the pult sits on the
+    // side its sheet expects, and the label lines up with it.
     final contentColumn = Expanded(
       flex: 3,
-      child: Align(
-        alignment: AlignmentDirectional.centerEnd,
-        child: content,
-      ),
+      child: Align(alignment: AlignmentDirectional.centerEnd, child: content),
     );
     final controlsColumn = Expanded(
       child: Align(
@@ -65,12 +67,16 @@ class RubkaSectionDivider extends StatelessWidget {
         leftHanded: leftHanded,
         content: Row(
           children: [
-            Expanded(child: Container(height: lineWidth, color: color)),
+            Expanded(
+              child: Container(height: lineWidth, color: color),
+            ),
             Padding(
               padding: EdgeInsets.symmetric(horizontal: side * 0.2),
               child: title,
             ),
-            Expanded(child: Container(height: lineWidth, color: color)),
+            Expanded(
+              child: Container(height: lineWidth, color: color),
+            ),
           ],
         ),
         controls: const SizedBox.shrink(),

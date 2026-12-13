@@ -31,3 +31,9 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+subprojects {
+    configurations.all {
+        resolutionStrategy.force("androidx.camera:camera-core:1.6.2")
+    }
+}

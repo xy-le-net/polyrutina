@@ -66,6 +66,11 @@ class _ShiftRowState extends ConsumerState<ShiftRow> {
     final bool ticking =
         bort.onShift(_fieldId) && bort.shiftStartedAt(_fieldId) != null;
 
+    // The pult keeps the standard side, matching every other pult in
+    // the interface; the row height is the pult plus a small gap so
+    // the row is not squashed by its containing layout.
+    final pultSide = side;
+
     Widget pulse = Pulse(
       spec: PultSpec(
         id: 'shift',
@@ -89,7 +94,7 @@ class _ShiftRowState extends ConsumerState<ShiftRow> {
         context,
         compact: true,
       ).textSize(BortTextRole.base),
-      pultSize: side * 0.95,
+      pultSize: pultSide,
       t: i18n.t,
       showTimer: false,
     );

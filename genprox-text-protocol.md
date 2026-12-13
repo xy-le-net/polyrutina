@@ -26,7 +26,8 @@ Key rules of the protocol:
 - archaic nineteenth-century Russian academic diction mixed with the Strugatsky brothers' «Monday Begins on Saturday» style;
 - no rhetorical questions, no direct address to the reader;
 - for homographs, mark stress with an acute (´) when needed for clarity;
-- for statistics, comparisons, estimates prefer general words over numbers (незначительно, треть, на порядок выше).
+- for statistics, comparisons, estimates prefer general words over numbers (незначительно, треть, на порядок выше);
+- journal-like files (`CHANGELOG.md` and comparable logs) receive updates prepended at the top, each block carrying a date and time mark; older entries are never reordered below newer ones.
 
 **Why:** the user's personal style standard, also the house style of the Polyrutina Russian docs (`AGENTS.md` says the Russian text follows the genprox protocol); they work across assistants and expect one voice.
 

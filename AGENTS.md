@@ -26,8 +26,12 @@ before changing code, the documents describing the touched area are to be read:
 - `ADR.md` — architecture decision records: retrospective rationale for decisions visible in the current implementation.
 - `EXAMPLES.md` — illustrative inputs and expected results reflecting current serialized contracts.
 - `GLOSSARY.md` — project glossary; the domain terms listed there are used with the meanings recorded there.
+<<<<<<< HEAD
 - `agent-code-protocol.md` — the code-delivery protocol: code is given only on explicit request, one file per message, with the comment discipline described in the conventions.
 - `genprox-text-protocol.md` — the text-generation protocol applied to all non-code generation and to the house style of the Russian documentation.
+=======
+- `README.md` — the bilingual overview of the product, the journal, and the feature layout.
+>>>>>>> ui_wrx
 - feature-specific documentation when present.
 
 documents that have a Russian counterpart (`*_ru.md`) are updated together: a change to the primary file requires the matching `_ru.md` update in the same change.
@@ -88,7 +92,11 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
+<<<<<<< HEAD
 - `tools/nightscribe/` hosts the `nightscribe` test-data generator: configuration, state, vocabulary, cursor, action table, executor, injections, export, the pipeline (`nightscribe.dart`), and the smoke harness (`nightscribe_smoker.dart`; clean, raw, and dirty passes). Every run parameter lives in `tools/nightscribe/nightscribe_config.json` — `seed`, `k` (horizon in months), `d` (density, target rows per day is `d * 10`), `compactions`, `out`, `keep_raw`, `locale`, and `base_time`; no environment variables are read. The generator and the smoke harness share `tools/nightscribe/nightscribe_state.json`, which stores `origin_key` and `seq`; deleting that file resets the state. The vocabulary is embedded in `nightscribe_vocab.dart`.
+=======
+- `tools/` hosts nightscribe, the deterministic test-data generator that replaced pisar (which in turn replaced argen): configuration, state, vocabulary, cursor, action table, executor, injections, export, the pipeline, and the smoke harness. The folder is not committed, so its file-by-file inventory is not kept here; the file list, action weights, and fill rebalance are recorded in `CHANGELOG.md`, and the open caveats in `ROADMAP.md`.
+>>>>>>> ui_wrx
 
 **checks before finishing.**
 
@@ -111,6 +119,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
 - `README.md` is bilingual (the English half links to the Russian half from under the heading); every other English file carries a link to its Russian version under the heading and is duplicated into the matching `*_ru.md` file.
 - the Russian text is primary and follows the genprox protocol (`genprox-text-protocol.md`); the English text strives to keep stylistic similarity.
+- journal-like files (`CHANGELOG.md` and comparable logs) receive updates prepended at the top, each block carrying a date and time mark; older entries are never reordered below newer ones.
 
 **agent working protocols.**
 

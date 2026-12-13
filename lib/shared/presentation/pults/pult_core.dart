@@ -11,6 +11,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
 
+/// Shared ring geometry for a pult core. Both the feature pult and the
+/// root pult draw the same nested rings; keeping the ratios in one place
+/// prevents visual drift between the two.
+class PultGeometry {
+  const PultGeometry._();
+
+  // Border width — one sixteenth of the side.
+  static double stroke(double side) => side / 16;
+  // Outer ring corner radius.
+  static double rOuter(double side) => side * 0.18;
+  // Middle ring corner radius.
+  static double rInner(double side) => side * 0.14;
+  // Core fill corner radius.
+  static double rCore(double side) => side * 0.10;
+  // Selected icon size.
+  static double iconSelected(double side) => side * 0.80;
+  // Idle icon size.
+  static double iconIdle(double side) => side * 0.60;
+  // Diameter of the small "has children" indicator.
+  static double indicator(double side) =>
+      (side / 5 < _minDot ? _minDot : side / 5) * 2;
+  static const double _minDot = 6.0;
+}
+
 class PultSpec {
   final String id;
   final IconData icon;
@@ -109,8 +133,6 @@ class Pult extends ConsumerWidget {
     required this.signal,
     this.overrideSize,
   });
-
-  static const double _minDot = 6.0;
 
   static final Map<String, double> _labelWidthCache = {};
 
@@ -220,21 +242,20 @@ class Pult extends ConsumerWidget {
     final coreColor = (selected || confirming) ? signal : fg;
     final iconColor = bg;
 
-    final borderW = side / 16;
-    final rOuter = side * 0.18;
-    final rInner = side * 0.14;
-    final rCore = side * 0.10;
-
-    final baseIconSize = selected ? side * 0.80 : side * 0.60;
+    final borderW = PultGeometry.stroke(side);
+    final baseIconSize = selected
+        ? PultGeometry.iconSelected(side)
+        : PultGeometry.iconIdle(side);
 
     final hasCenter = spec.centerText != null;
 
+    // Core fill — the innermost square with the icon or centered text.
     Widget core = Container(
       width: side,
       height: side,
       decoration: BoxDecoration(
         color: coreColor,
-        borderRadius: BorderRadius.circular(rCore),
+        borderRadius: BorderRadius.circular(PultGeometry.rCore(side)),
       ),
       child: Center(
         child: hasCenter
@@ -258,9 +279,10 @@ class Pult extends ConsumerWidget {
       ),
     );
 
+    // Middle ring — bordered, sits between the core and outer ring.
     core = Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(rInner),
+        borderRadius: BorderRadius.circular(PultGeometry.rInner(side)),
         border: Border.all(
           color: selected ? iconColor : coreColor,
           width: borderW,
@@ -269,18 +291,21 @@ class Pult extends ConsumerWidget {
       child: core,
     );
 
+    // Outer ring — bordered, the visible rim.
     core = Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(rOuter),
+        borderRadius: BorderRadius.circular(PultGeometry.rOuter(side)),
         border: Border.all(color: coreColor, width: borderW),
       ),
       child: core,
     );
 
+    // Small indicator dot for pults that open a submenu or handle a
+    // long press. The corner is where the finger is not.
     if (spec.longSubs != null ||
         spec.subsBuilder != null ||
         spec.onLongPress != null) {
-      final dotD = (side / 5 < _minDot ? _minDot : side / 5) * 2;
+      final dotD = PultGeometry.indicator(side);
       final dotColor = selected ? iconColor : signal;
       final dotOutline = selected ? signal : bg;
       core = Stack(

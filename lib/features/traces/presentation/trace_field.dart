@@ -234,6 +234,10 @@ class _TraceFieldState extends ConsumerState<TraceField>
     if (mounted) setState(() {});
   }
 
+  // The send affordance appears whenever the text differs from the
+  // last saved one, regardless of whether the trace already exists:
+  // the field stays editable after the first save, and later edits go
+  // through the journal as corrections.
   bool _canSend() => _currentText != _lastSent;
 
   Future<void> _send() async {
@@ -335,7 +339,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
     final bort = ref.watch(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
     final canSend = _canSend();
-    final pultSide = widget.side * bort.kPultSmall;
+    final pultSide = widget.side;
 
     // A selected checklist pult means every non-empty item is checked.
     final counts = _checklistCounts();
@@ -391,6 +395,9 @@ class _TraceFieldState extends ConsumerState<TraceField>
         key: _fieldKey,
         initial: _currentText,
         fg: widget.fg,
+        // The field stays editable after the first save: further
+        // changes go through the journal as corrections of the same
+        // trace, not as a new trace.
         readOnly: false,
         previewWhenUnfocused: true,
         minLines: minLines,
@@ -458,7 +465,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
           TraceMediaRow(
             files: files,
             side: widget.side,
-            fontSize: metrics.textSize(BortTextRole.base),
+            fontSize: metrics.textSize(BortTextRole.caption),
             onOpen: _openMediaViewer,
           ),
         ],
@@ -513,7 +520,6 @@ class TraceFieldActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final traceLayer = ref.watch(traceLayerProvider);
-    final bort = ref.watch(operationalLayerProvider);
     final checklist = traceLayer.findFirstByKindSlot(
       objectId,
       TraceKind.checklist,
@@ -529,7 +535,7 @@ class TraceFieldActions extends ConsumerWidget {
       }
     }
     final unchecked = total - done;
-    final pultSide = side * bort.kPultSmall;
+    final pultSide = side;
 
     return AnimatedBuilder(
       animation: controller,

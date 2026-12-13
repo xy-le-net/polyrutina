@@ -23,4 +23,13 @@ plugins {
     id("org.jetbrains.kotlin.android") version "2.4.20" apply false
 }
 
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://storage.googleapis.com/download.flutter.io")
+    }
+}
+
 include(":app")

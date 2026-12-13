@@ -1,6 +1,8 @@
-// Root tab selector built on pult_core and shared by app screens.
+// Root tab selector built on pult geometry and shared by app screens.
 
 import 'package:material_ui/material_ui.dart';
+
+import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
 class RootTabItem {
   final IconData icon;
@@ -8,6 +10,9 @@ class RootTabItem {
   const RootTabItem({required this.icon, required this.labelKey});
 }
 
+/// Corner button that opens the root tab sheet. Drawn with the same
+/// geometry as a standard pult — one rim, one fill — so it matches the
+/// rest of the interface instead of standing out.
 class RootPult extends StatelessWidget {
   final double side;
   final Color fg;
@@ -32,22 +37,21 @@ class RootPult extends StatelessWidget {
   }
 
   Widget _core(double s) {
-    final coreColor = fg;
-    final borderW = s / 16;
-    final rOuter = s * 0.18;
-    final rInner = s * 0.14;
-    final rCore = s * 0.10;
+    final borderW = PultGeometry.stroke(s);
 
-    Widget core = Container(
+    // Single rim with the app icon inside — no nested rings, so the
+    // root reads as a normal pult at the same size.
+    return Container(
       width: s,
       height: s,
       decoration: BoxDecoration(
-        color: coreColor,
-        borderRadius: BorderRadius.circular(rCore),
+        color: fg,
+        borderRadius: BorderRadius.circular(PultGeometry.rOuter(s)),
+        border: Border.all(color: fg, width: borderW),
       ),
       child: Center(
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(rCore),
+          borderRadius: BorderRadius.circular(PultGeometry.rCore(s)),
           child: Image.asset(
             'assets/icon.png',
             width: s,
@@ -57,23 +61,5 @@ class RootPult extends StatelessWidget {
         ),
       ),
     );
-
-    core = Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(rInner),
-        border: Border.all(color: coreColor, width: borderW),
-      ),
-      child: core,
-    );
-
-    core = Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(rOuter),
-        border: Border.all(color: coreColor, width: borderW),
-      ),
-      child: core,
-    );
-
-    return core;
   }
 }

@@ -258,10 +258,10 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
       _publishAppActions();
       await minimumSplashDuration;
-      // First launch opens Rubka; later launches open the calendar.
+      // First launch opens Rubka; later launches open the main screen.
       ref
           .read(selectedTabProvider.notifier)
-          .select(_bort.wasFirstLaunch ? 2 : 1);
+          .select(_bort.wasFirstLaunch ? 2 : _mainScreenTab);
       _bootDone = true;
     } catch (e, st) {
       debugPrint('INIT FAILED: $e\n$st');
@@ -270,6 +270,10 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
     if (mounted) setState(() {});
   }
+
+  // Tab index chosen as the landing screen in Rubka: 0 for routines,
+  // 1 for the calendar. Anything else falls back to routines.
+  int get _mainScreenTab => _bort.mainScreen == 'days' ? 1 : 0;
 
   Future<void> _afterJournalReset() async {
     if (_i18n == null) return;
@@ -423,6 +427,10 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Save on every path that may precede a close: paused, inactive
+    // (dialog on top), detached (engine tearing down). Flush the
+    // bort activity mark so a stale pulse does not leak into the next
+    // session.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.inactive) {
@@ -545,13 +553,17 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     }
   }
 
+  // Back and escape return to the landing screen chosen in Rubka, so
+  // the routine list and the calendar are both reachable without the
+  // root pult. A nested route still pops first.
   void _handleBack() {
     if (_openedRoutineId != null) {
       _navigatorKey.currentState?.popUntil((r) => r.isFirst);
       return;
     }
-    if (_tab != 0) {
-      ref.read(selectedTabProvider.notifier).select(0);
+    final target = _mainScreenTab;
+    if (_tab != target) {
+      ref.read(selectedTabProvider.notifier).select(target);
       return;
     }
   }
@@ -658,7 +670,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     if (!_tabVisible(_tab)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && !_tabVisible(_tab)) {
-          ref.read(selectedTabProvider.notifier).select(0);
+          ref.read(selectedTabProvider.notifier).select(_mainScreenTab);
         }
       });
     }
@@ -667,9 +679,9 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     _pultState.baseSide = side;
     _pultState.maxSide = BortMetrics.maxSide;
 
-    // Root pult is 25% smaller than a standard pult side; its reserve
-    // is the pult itself plus the screen offset and the trailing gap.
-    final rootSide = side * ControlRow.rootSizeFactor;
+    // Root pult uses the standard pult size — same as every other
+    // pult — and its reserve is the pult plus screen offset and gap.
+    final rootSide = side;
     final rootReserve = ControlRow.reserve(rootSide, rootPad: _rootPad);
     final brightness = _effectiveBrightness(_bort.systemBrightness);
     final textTheme = BortMetrics.normalizeTextTheme(

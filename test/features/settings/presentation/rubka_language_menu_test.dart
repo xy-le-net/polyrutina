@@ -50,7 +50,21 @@ void main() {
         .widget<Pult>(currentLanguagePult)
         .spec
         .subsBuilder!();
-    expect(options.map((option) => option.label), ['Русский', 'English']);
-    expect(options.map((option) => option.selected), [true, false]);
+    // Four languages now: Russian, English, Latin and Chinese. The
+    // current one is selected; the rest are not. Labels come from the
+    // `lang.<code>` entries, which are language-agnostic for the four
+    // native names.
+    expect(options.map((option) => option.label), [
+      'Русский',
+      'English',
+      'Latina',
+      '中文',
+    ]);
+    expect(options.map((option) => option.selected), [
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 }

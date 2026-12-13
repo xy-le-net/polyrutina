@@ -17,11 +17,20 @@ import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/features/routines/presentation/routine_flags.dart';
 import 'package:polyrutina/features/routines/presentation/timer_text.dart';
 import 'package:polyrutina/features/traces/presentation/trace_field.dart';
+import 'package:polyrutina/features/settings/presentation/time_log_dialog.dart';
 import 'package:polyrutina/shared/presentation/pults/pulse.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
+import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 
 /// Renders one routine block with its timer, trace inputs, and controls.
+///
+/// The `note` slot is now the merged "description + total" slot: it
+/// shows the note field, the per-block time totals, and the summary
+/// pults (export, move, delete, completion tick). The `summary` slot
+/// no longer renders on its own; its data stays in the journal and is
+/// simply folded into `note` here.
 class RoutineBlockView extends ConsumerWidget {
   final Routine routine;
   final String kind;
@@ -29,7 +38,6 @@ class RoutineBlockView extends ConsumerWidget {
   final bool running;
   final int seconds;
   final bool showPulse;
-  final bool showCompletion;
   final bool timeEdited;
   final bool collapsed;
   final bool showAllSlots;
@@ -47,6 +55,9 @@ class RoutineBlockView extends ConsumerWidget {
   final VoidCallback? onExport;
   final VoidCallback? onMove;
   final VoidCallback? onDelete;
+  // Restore clears the tombstone; the card passes it only for deleted
+  // routines, in which case the other summary pults are absent.
+  final VoidCallback? onRestore;
   final VoidCallback onToggleShowAll;
 
   const RoutineBlockView({
@@ -57,7 +68,6 @@ class RoutineBlockView extends ConsumerWidget {
     required this.running,
     required this.seconds,
     required this.showPulse,
-    required this.showCompletion,
     required this.timeEdited,
     required this.collapsed,
     required this.showAllSlots,
@@ -67,6 +77,7 @@ class RoutineBlockView extends ConsumerWidget {
     this.onExport,
     this.onMove,
     this.onDelete,
+    this.onRestore,
     required this.onToggleShowAll,
     this.parity = 0,
     this.scheduledActive = false,
@@ -133,7 +144,14 @@ class RoutineBlockView extends ConsumerWidget {
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
     final numberSize = metrics.textSize(BortTextRole.base);
-    final pultSide = side * bort.kPultSmall;
+    final pultSide = side;
+
+    // The merged slot also carries the summary pults and the
+    // completion tick, so treat `note` as "summary-bearing".
+    final bool showSummaryPults = kind == 'note' || kind == 'summary';
+    // A tombstone carries no date, notice, flags or slot toggles.
+    final bool showFlags = kind == 'note' && !routine.deleted;
+    final bool showTotals = kind == 'note' || kind == 'summary';
 
     Widget? cornerTop;
     if (showPulse) {
@@ -174,19 +192,21 @@ class RoutineBlockView extends ConsumerWidget {
         );
       }
       cornerTop = pulse;
-    } else if (showCompletion) {
+    } else if (showTotals && onToggleCompleted != null) {
+      // Header for the merged slot: total time (a link to the slot
+      // log) on the left, the completion tick on the right.
       cornerTop = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (seconds > 0)
-            TimerText(
-              seconds: seconds,
-              running: false,
-              fg: fg,
-              dim: dim,
-              numberSize: numberSize,
-              colonVisible: colonVisible,
-              t: i18n.t,
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showRoutineLog(context, routine: routine),
+              child: LinkText(
+                text: fmtTime(seconds, i18n.t),
+                fontSize: numberSize,
+                onTap: () => showRoutineLog(context, routine: routine),
+              ),
             ),
           SizedBox(width: side * 0.15),
           PultTick(
@@ -213,19 +233,10 @@ class RoutineBlockView extends ConsumerWidget {
       );
     }
 
-    if (showCompletion && timeEdited && cornerTop != null) {
-      cornerTop = Container(
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: dim, width: strokeW * 2),
-          ),
-        ),
-        child: cornerTop,
-      );
-    }
-
-    Widget? body;
-    if (kind == 'summary') {
+    // Per-block totals ride along inside the merged slot, above the
+    // note field, so the reader sees the timings and the text at once.
+    Widget? totalsBody;
+    if (showTotals) {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final rows = <Widget>[];
       for (final b in routine.blocks) {
@@ -246,14 +257,22 @@ class RoutineBlockView extends ConsumerWidget {
           );
         }
       }
-      body = rows.isEmpty
-          ? SizedBox(height: pultSide + side * 0.15)
+      totalsBody = rows.isEmpty
+          ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: rows,
             );
+    }
+
+    Widget body;
+    if (kind == 'summary') {
+      // Kept for backward compatibility: a summary block renders the
+      // timings only. The card no longer emits it, but the widget stays
+      // usable in tests.
+      body = totalsBody ?? SizedBox(height: pultSide + side * 0.15);
     } else {
-      body = TraceField(
+      final traceBody = TraceField(
         objectId: routine.id,
         slot: kind,
         fg: fg,
@@ -269,11 +288,19 @@ class RoutineBlockView extends ConsumerWidget {
         showControls: false,
         actionsController: traceActionsController,
       );
+      body = totalsBody == null
+          ? traceBody
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                totalsBody,
+                SizedBox(height: side * 0.1),
+                traceBody,
+              ],
+            );
     }
 
     final bool canCollapse = kind != 'summary';
-    final bool showFlags = kind == 'note';
-    final bool showSummaryPults = kind == 'summary';
 
     // Trace actions share the side column with the other pults.
     final Widget? traceActions = traceActionsController == null
@@ -439,37 +466,40 @@ class RoutineBlockView extends ConsumerWidget {
           ),
         );
       }
-    }
-
-    // Arrange pults vertically; if more than four, use a two-column
-    // mosaic so the column does not grow too tall.
-    Widget? bodyTrailing;
-    if (bodyPults.isNotEmpty) {
-      if (bodyPults.length > 4) {
-        bodyTrailing = SizedBox(
-          width: pultSide * 2 + side * 0.15,
-          child: Wrap(
-            spacing: side * 0.15,
-            runSpacing: side * 0.15,
-            alignment: WrapAlignment.end,
-            children: bodyPults,
+      if (onRestore != null) {
+        bodyPults.add(
+          Pult(
+            spec: PultSpec(
+              id: 'restore_${routine.id}',
+              icon: Icons.restore,
+              selected: true,
+              confirm: true,
+              onTap: onRestore,
+            ),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            overrideSize: pultSide,
           ),
-        );
-      } else {
-        bodyTrailing = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (var i = 0; i < bodyPults.length; i++) ...[
-              if (i > 0) SizedBox(height: side * 0.15),
-              bodyPults[i],
-            ],
-          ],
         );
       }
     }
 
-    // Header carries only the primary pulse or completion control.
+    // The side column follows the same rule as every other pult strip:
+    // a short list is a plain column, a long one becomes a two-column
+    // mosaic filled left to right, top to bottom. Block caps the
+    // column at a third of the body width, so an over-long mosaic
+    // wraps onto more rows and the slot grows in height rather than
+    // overflowing sideways.
+    Widget? bodyTrailing;
+    if (bodyPults.isNotEmpty) {
+      bodyTrailing = PultMosaic(
+        tileSize: pultSide,
+        spacing: side * 0.15,
+        children: bodyPults,
+      );
+    }
+
     final headerPults = cornerTop;
 
     return Block(

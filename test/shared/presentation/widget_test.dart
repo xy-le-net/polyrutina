@@ -309,9 +309,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('control row stays aligned to the root pult height', (
-    tester,
-  ) async {
+  testWidgets('control row is no shorter than the root pult', (tester) async {
+    // The row enforces a minimum height, not a fixed one, so a tall
+    // child (a shift pult, a two-line header) is not squeezed. The
+    // test checks the lower bound and the survival of a tall child.
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -330,8 +331,20 @@ void main() {
       of: find.byType(ControlRow),
       matching: find.byType(Row),
     );
-    expect(tester.getSize(controlRow).height, 48);
+    expect(tester.getSize(controlRow).height, greaterThanOrEqualTo(32));
     expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: ControlRow(
+            rootSide: 32,
+            child: SizedBox(height: 64, width: 100),
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(controlRow).height, greaterThanOrEqualTo(64));
   });
 
   testWidgets('date picker avoids overflow across screen and text scales', (
@@ -389,7 +402,17 @@ void main() {
       final exception = tester.takeException();
       expect(exception, isNull, reason: '$sample');
 
-      await tester.tap(find.text(i18n.t('common.cancel')));
+      // The dialog is clipped by DialogFrame; on a short screen the
+      // controls row may be outside the visible area. Scroll the frame
+      // to the bottom before tapping cancel so the test follows the
+      // real gesture rather than relying on a fixed layout.
+      final cancel = find.text(i18n.t('common.cancel'));
+      await tester.scrollUntilVisible(
+        cancel,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(cancel);
       await tester.pumpAndSettle();
     }
 

@@ -768,9 +768,15 @@ last modified: 2026-12-03 20:42.
 last modified: 2026-12-05 21:00.
 
 `TraceLayer extends ChangeNotifier implements TraceAccess` — journal projection
+<<<<<<< HEAD
 for traces (type `trace`). `_applyEntry` replays create/attach_file/update_items
 and treats unknown actions as a no-op (forward compatibility) instead of
 throwing a dead letter. Indexes: by object (`attachedTo`), by field (`attachedToField`,
+=======
+for traces (type `trace`). `_applyEntry` replays create/attach_file/update_items;
+unknown actions are treated as a no-op (forward compatibility, per
+`ARCHITECTURE.md`). Indexes: by object (`attachedTo`), by field (`attachedToField`,
+>>>>>>> ui_wrx
 `traceCountForField`), by slot (`findFirstBySlot`, `findFirstByKindSlot`), media
 names (`attachedMediaNames`). Mutators: `createText`, `createChecklist`,
 `updateText`, `updateItems`, `attachFile` (media file saved through repository,
@@ -1100,7 +1106,19 @@ per-pass runner), `nightscribe_smoker.dart` (clean/raw/dirty smoke harness),
 injections), `nightscribe_vocab.dart` (Night Watch vocabulary embedded in
 Dart), and `nightscribe_export.dart` (state and journal-copy ZIP export).
 
+<<<<<<< HEAD
 last modified: 2026-12-12.
+=======
+It now hosts nightscribe, the deterministic test-data generator that replaced
+pisar (which in turn replaced argen). The pipeline boots the layers, walks the
+historical cursor through them, injects failures and import conflicts,
+compacts, exports, and verifies that the exported ZIP imports cleanly into a
+fresh database; the smoke harness runs three passes — clean, raw, and dirty.
+
+The file-by-file inventory is not kept here: the file list, action weights, and
+fill rebalance live in `CHANGELOG.md`, and the open caveats live in
+`ROADMAP.md`.
+>>>>>>> ui_wrx
 
 ## Where to start
 
@@ -1114,6 +1132,11 @@ last modified: 2026-12-12.
   presentation screen.
 - For overall boundaries and journal/data flow, use
   [`ARCHITECTURE.md`](ARCHITECTURE.md).
+<<<<<<< HEAD
 - To generate a test journal for manual validation, run
   [`tools/nightscribe/nightscribe_smoker.dart`](tools/nightscribe/nightscribe_smoker.dart);
   see its header for parameters.
+=======
+- To generate a test journal for manual validation, run the generator's smoke
+  harness under `tools/`; see its header for parameters.
+>>>>>>> ui_wrx

@@ -106,7 +106,7 @@ class RubkaControl extends ConsumerWidget {
             text: shiftTimeStr,
             fontSize: metrics.textSize(BortTextRole.base),
             fontFamily: 'monospace',
-            onTap: () => showTimeHistory(context, key: 'shift', fieldId: 0),
+            onTap: () => showTimeHistory(context, key: 'shift'),
           ),
           Text(
             ')',

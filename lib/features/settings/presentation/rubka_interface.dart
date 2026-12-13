@@ -21,12 +21,23 @@ class RubkaInterface extends ConsumerWidget {
 
   const RubkaInterface({super.key, required this.onSet});
 
+  // Timer slots a routine card can show. `summary` is gone: its data
+  // now lives inside the `note` slot (see RoutineBlockView).
   static const List<String> _slotKinds = [
     'prep',
     'transit',
     'work',
     'idle',
     'closeout',
+  ];
+
+  // Language codes with their flag glyphs. Latin and Chinese have no
+  // dedicated dictionaries yet; I18n.t falls back to English for them.
+  static const List<({String code, String flag})> _langs = [
+    (code: 'ru', flag: '🇷🇺'),
+    (code: 'en', flag: '🇬🇧'),
+    (code: 'la', flag: '🇻🇦'),
+    (code: 'zh', flag: '🇨🇳'),
   ];
 
   @override
@@ -43,6 +54,7 @@ class RubkaInterface extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _langRow(context, fg, dim, bg, signal, side),
+        _mainScreenRow(context, fg, dim, bg, signal, side),
         _settingRow(context, 'labels_buttons', fg, dim, bg, signal, side),
         _settingRow(context, 'haptics', fg, dim, bg, signal, side),
         _settingRow(context, 'left_handed', fg, dim, bg, signal, side),
@@ -98,8 +110,10 @@ class RubkaInterface extends ConsumerWidget {
       listen: false,
     ).read(i18nProvider)!;
 
-    const langs = <String>['ru', 'en'];
-    final currentLanguage = bort.lang.toUpperCase();
+    final current = _langs.firstWhere(
+      (l) => l.code == bort.lang,
+      orElse: () => _langs.first,
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -116,17 +130,90 @@ class RubkaInterface extends ConsumerWidget {
           spec: PultSpec(
             id: 'lang_current',
             icon: Icons.language,
-            centerText: currentLanguage,
+            centerText: current.flag,
             selected: true,
             subsBuilder: () => [
-              for (final lang in langs)
+              for (final lang in _langs)
                 PultSpec(
-                  id: 'lang_$lang',
+                  id: 'lang_${lang.code}',
                   icon: Icons.language,
-                  label: i18n.t('lang.$lang'),
-                  selected: lang == bort.lang,
-                  onTap: lang == bort.lang ? null : () => onSet('lang', lang),
+                  centerText: lang.flag,
+                  label: i18n.t('lang.${lang.code}'),
+                  alwaysLabel: true,
+                  selected: lang.code == bort.lang,
+                  onTap: lang.code == bort.lang
+                      ? null
+                      : () => onSet('lang', lang.code),
                 ),
+            ],
+          ),
+          fg: fg,
+          bg: bg,
+          signal: signal,
+          overrideSize: side,
+        ),
+      ),
+    );
+  }
+
+  // Landing screen for back/escape. Two choices: the routine list or
+  // the calendar; the current one is selected in the pult.
+  Widget _mainScreenRow(
+    BuildContext context,
+    Color fg,
+    Color dim,
+    Color bg,
+    Color signal,
+    double side,
+  ) {
+    final bort = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(operationalLayerProvider);
+    final i18n = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(i18nProvider)!;
+
+    // The current landing screen is signalled by the icon alone: the
+    // closed pult carries no label, and its icon reflects the choice.
+    final currentIcon = bort.mainScreen == 'days'
+        ? Icons.calendar_month
+        : Icons.checklist;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: HelpLabel(
+          helpKey: 'bort.main_screen',
+          text: i18n.t('bort.main_screen'),
+          style: TextStyle(color: fg),
+          textAlign: TextAlign.end,
+        ),
+        controls: Pult(
+          spec: PultSpec(
+            id: 'main_screen_current',
+            icon: currentIcon,
+            selected: true,
+            subsBuilder: () => [
+              PultSpec(
+                id: 'main_screen_routines',
+                icon: Icons.checklist,
+                label: i18n.t('tab.routines'),
+                alwaysLabel: true,
+                selected: bort.mainScreen != 'days',
+                onTap: () => onSet('main_screen', 'routines'),
+              ),
+              PultSpec(
+                id: 'main_screen_days',
+                icon: Icons.calendar_month,
+                label: i18n.t('tab.days'),
+                alwaysLabel: true,
+                selected: bort.mainScreen == 'days',
+                onTap: () => onSet('main_screen', 'days'),
+              ),
             ],
           ),
           fg: fg,

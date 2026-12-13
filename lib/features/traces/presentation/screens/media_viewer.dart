@@ -5,8 +5,11 @@ import 'dart:io';
 
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
+import 'package:polyrutina/shared/application/navigation_provider.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
+import 'package:polyrutina/features/fields/application/providers.dart';
+import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/features/traces/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +27,7 @@ import 'package:polyrutina/features/settings/application/operational_layer.dart'
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/shared/application/downloads.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/widgets/screen_header.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/features/traces/presentation/screens/geo_picker.dart';
@@ -338,9 +342,41 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     return h > 0 ? '$h:${two(m)}:${two(s)}' : '${two(m)}:${two(s)}';
   }
 
+  // Walk the routine's linked fields up to the root, presenting the
+  // path as an ordered chain of tappable branch names.
+  List<({int id, String name})> _fieldPath() {
+    final routineId = widget.parentRoutineId;
+    if (routineId == null) return const [];
+    final routine = ref.read(routineLayerProvider).findRoutine(routineId);
+    if (routine == null || routine.fieldParents.isEmpty) return const [];
+    final fields = ref.read(fieldLayerProvider);
+    final nodes = fields.nodes;
+    final chain = <({int id, String name})>[];
+    final visited = <int>{};
+    int? current = routine.fieldParents.first;
+    while (current != null && visited.add(current)) {
+      final node = nodes[current];
+      if (node == null) break;
+      chain.add((id: node.id, name: node.name.isEmpty ? '—' : node.name));
+      current = node.parents.isEmpty ? null : node.parents.first;
+    }
+    return chain.reversed.toList();
+  }
+
+  void _openBranch(int fieldId) {
+    final fields = ref.read(fieldLayerProvider);
+    fields.setActiveField(fieldId);
+    ref.read(selectedTabProvider.notifier).select(0);
+    // Close every viewer and routine card pushed on top of the tab; the
+    // routine list rebuilds on the next frame from the new active field.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.watch(traceLayerProvider);
+    ref.watch(fieldLayerProvider);
+    ref.watch(routineLayerProvider);
     final bort = ref.watch(operationalLayerProvider);
     final side = PultScope.of(context).smallSide;
 
@@ -361,6 +397,7 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
               title: widget.blockTitle.isEmpty ? '—' : widget.blockTitle,
               subtitle: subtitle,
             ),
+            if (widget.parentRoutineId != null) _branchPath(bort, side),
             Expanded(
               child: Stack(
                 children: [
@@ -383,6 +420,36 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _branchPath(OperationalLayer bort, double side) {
+    final chain = _fieldPath();
+    if (chain.isEmpty) return const SizedBox.shrink();
+    final metrics = BortMetrics.of(context, compact: true);
+    final fontSize = metrics.textSize(BortTextRole.caption);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Wrap(
+        alignment: WrapAlignment.start,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (var i = 0; i < chain.length; i++) ...[
+            if (i > 0)
+              Text(
+                '/',
+                style: TextStyle(color: bort.mid, fontSize: fontSize),
+              ),
+            LinkText(
+              text: chain[i].name,
+              fontSize: fontSize,
+              onTap: () => _openBranch(chain[i].id),
+            ),
+          ],
+        ],
       ),
     );
   }
