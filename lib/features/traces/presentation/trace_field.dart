@@ -96,11 +96,6 @@ class _TraceFieldState extends ConsumerState<TraceField>
   String get _key =>
       OperationalLayer.traceDraftKey(widget.objectId, widget.slot);
 
-  // A text trace that has already been saved becomes read-only. The
-  // first input locks the trace; later edits go through the journal
-  // as corrections, not through this field.
-  bool get _locked => _traceId != -1 && _lastSent.trim().isNotEmpty;
-
   @override
   void initState() {
     super.initState();
@@ -239,7 +234,11 @@ class _TraceFieldState extends ConsumerState<TraceField>
     if (mounted) setState(() {});
   }
 
-  bool _canSend() => !_locked && _currentText != _lastSent;
+  // The send affordance appears whenever the text differs from the
+  // last saved one, regardless of whether the trace already exists:
+  // the field stays editable after the first save, and later edits go
+  // through the journal as corrections.
+  bool _canSend() => _currentText != _lastSent;
 
   Future<void> _send() async {
     // Unfocusing triggers _autoSend through onCommit.
@@ -340,7 +339,6 @@ class _TraceFieldState extends ConsumerState<TraceField>
     final bort = ref.watch(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
     final canSend = _canSend();
-    final locked = _locked;
     final pultSide = widget.side;
 
     // A selected checklist pult means every non-empty item is checked.
@@ -357,7 +355,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
     final bool isEmpty = _currentText.trim().isEmpty;
     final int maxLines;
     final int minLines;
-    if (_isFocused || !isEmpty || locked) {
+    if (_isFocused || !isEmpty) {
       final mediaInsets = MediaQuery.of(context).viewInsets.bottom;
       final viewInsets = MediaQueryData.fromView(
         View.of(context),
@@ -397,9 +395,10 @@ class _TraceFieldState extends ConsumerState<TraceField>
         key: _fieldKey,
         initial: _currentText,
         fg: widget.fg,
-        // Once the trace is saved, the field is read-only; further
-        // changes go through the journal, not through the field.
-        readOnly: locked,
+        // The field stays editable after the first save: further
+        // changes go through the journal as corrections of the same
+        // trace, not as a new trace.
+        readOnly: false,
         previewWhenUnfocused: true,
         minLines: minLines,
         maxLines: maxLines,
@@ -521,7 +520,6 @@ class TraceFieldActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final traceLayer = ref.watch(traceLayerProvider);
-    final bort = ref.watch(operationalLayerProvider);
     final checklist = traceLayer.findFirstByKindSlot(
       objectId,
       TraceKind.checklist,

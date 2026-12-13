@@ -3,6 +3,7 @@
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
+import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -428,12 +429,135 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                   gridWidget,
                   SizedBox(height: side * 0.8),
                   Center(child: legendWidget),
+                  if (todayDay != null)
+                    _todaySection(
+                      bort,
+                      i18n,
+                      side,
+                      cells[todayDay] ?? const [],
+                    ),
                 ],
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  // Today's routines under the month grid: the same rule as the cell
+  // marks (routines whose _dayOf lands on today). The list is only
+  // shown when the visible month actually contains today.
+  Widget _todaySection(
+    OperationalLayer bort,
+    I18n i18n,
+    double side,
+    List<Routine> routines,
+  ) {
+    final metrics = BortMetrics.of(context);
+    final caption = metrics.textSize(BortTextRole.caption);
+    final nameSize = metrics.textSize(BortTextRole.base);
+    final nodes = ref.read(fieldLayerProvider).nodes;
+
+    // Sort: running and pending first, then by last action descending.
+    final sorted = List<Routine>.from(routines);
+    sorted.sort((a, b) {
+      final aDone = a.completed;
+      final bDone = b.completed;
+      if (aDone != bDone) return aDone ? 1 : -1;
+      final aRun = a.runningBlock != null;
+      final bRun = b.runningBlock != null;
+      if (aRun != bRun) return aRun ? -1 : 1;
+      return b.lastActionAt.compareTo(a.lastActionAt);
+    });
+
+    // Field path under the name: root..branch joined by " / ".
+    String fieldPath(Routine r) {
+      if (r.fieldParents.isEmpty) return '';
+      final chain = <String>[];
+      final visited = <int>{};
+      int? current = r.fieldParents.first;
+      while (current != null && visited.add(current)) {
+        final node = nodes[current];
+        if (node == null) break;
+        chain.add(node.name.isEmpty ? '—' : node.name);
+        current = node.parents.isEmpty ? null : node.parents.first;
+      }
+      return chain.reversed.join(' / ');
+    }
+
+    final openRoutine = appActionsOf(context).openRoutine;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: side * 0.2, bottom: side * 0.15),
+          child: Text(
+            i18n.t('days.today'),
+            style: TextStyle(color: bort.mid, fontSize: caption),
+          ),
+        ),
+        if (sorted.isEmpty)
+          Padding(
+            padding: EdgeInsets.symmetric(vertical: side * 0.15),
+            child: Text(
+              i18n.t('days.today.empty'),
+              style: TextStyle(color: bort.mid, fontSize: caption),
+            ),
+          )
+        else
+          for (final r in sorted)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => openRoutine(r.id),
+              child: Padding(
+                padding: EdgeInsets.symmetric(vertical: side * 0.15),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.only(top: side * 0.05),
+                      child: Icon(
+                        _statusIcon(r),
+                        size: nameSize,
+                        color: r.flags != 0
+                            ? bort.fgsignal
+                            : (r.completed ? bort.mid : bort.fg),
+                      ),
+                    ),
+                    SizedBox(width: side * 0.2),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            r.name.isEmpty ? i18n.t('routine.no_name') : r.name,
+                            style: TextStyle(
+                              color: r.completed ? bort.mid : bort.fg,
+                              fontSize: nameSize,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (fieldPath(r).isNotEmpty)
+                            Text(
+                              fieldPath(r),
+                              style: TextStyle(
+                                color: bort.mid,
+                                fontSize: caption,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+      ],
     );
   }
 

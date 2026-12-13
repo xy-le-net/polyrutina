@@ -60,10 +60,12 @@ Future<void> showPultSheet({
         closeSheet: closeNow,
         leftHanded: leftHanded,
       );
+      // Physical alignment rather than directional: the root pult
+      // lands on the right in left-handed mode (PositionedDirectional
+      // mirrors under RTL), so its submenu belongs there too, and every
+      // other pult sheet follows the same rule.
       return Align(
-        alignment: leftHanded
-            ? AlignmentDirectional.centerEnd
-            : AlignmentDirectional.centerStart,
+        alignment: leftHanded ? Alignment.centerRight : Alignment.centerLeft,
         child: Padding(
           // Keep the submenu clear of the fixed root pult.
           padding: EdgeInsets.only(top: ControlRow.reserve(state.smallSide)),
@@ -151,15 +153,17 @@ class _SheetBody extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             color: bg,
-            borderRadius: leftHanded
-                ? BorderRadiusDirectional.only(
-                    topStart: Radius.circular(radiusR),
-                    bottomStart: Radius.circular(radiusR),
-                  )
-                : BorderRadiusDirectional.only(
-                    topEnd: Radius.circular(radiusR),
-                    bottomEnd: Radius.circular(radiusR),
-                  ),
+            // Flat edge against the screen side, rounded edge facing
+            // content. BorderRadiusDirectional mirrors by itself: `end`
+            // is right in LTR and left in RTL — the very side the
+            // border sits on. A single form now matches the border in
+            // both hands; the previous left-handed branch used `start`,
+            // which put the rounded corners on the opposite side from
+            // the border and made the rim look shifted.
+            borderRadius: BorderRadiusDirectional.only(
+              topEnd: Radius.circular(radiusR),
+              bottomEnd: Radius.circular(radiusR),
+            ),
             border: Border(
               top: BorderSide(color: signal, width: strokeW),
               bottom: BorderSide(color: signal, width: strokeW),

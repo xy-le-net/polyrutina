@@ -78,37 +78,23 @@ class _RoutineListModel {
   }
 }
 
-// Five display groups. Ordering is fixed: active, today-scheduled,
-// overdue, other, done. Empty groups collapse; a divider separates each
-// non-empty boundary.
+// Visible buckets for one field node. Ordering on screen is fixed:
+// active, today, overdue, other, done, deleted.
 class _RoutineGroups {
   final List<Routine> active = [];
   final List<Routine> today = [];
   final List<Routine> overdue = [];
   final List<Routine> other = [];
   final List<Routine> done = [];
+  final List<Routine> deleted = [];
 
   bool get isEmpty =>
       active.isEmpty &&
       today.isEmpty &&
       overdue.isEmpty &&
       other.isEmpty &&
-      done.isEmpty;
-
-  int get total =>
-      active.length +
-      today.length +
-      overdue.length +
-      other.length +
-      done.length;
-
-  // Number of dividers that precede this group in the visible order,
-  // given a set of non-empty groups.
-  int dividersBefore(List<_RoutineGroups> nonEmpty, _RoutineGroups self) {
-    final index = nonEmpty.indexOf(self);
-    if (index <= 0) return 0;
-    return 1;
-  }
+      done.isEmpty &&
+      deleted.isEmpty;
 }
 
 class _FieldTreePlan {
@@ -136,12 +122,9 @@ class _FieldTreePlan {
   final List<_FieldTreePlan> children;
   final List<int> childEnds;
   final int itemCount;
-  // Ordered list of what to render inside the expanded node, one entry
-  // per row: a divider, a routine, or a "trace list" button.
   final List<_NodeRow> groupItems;
 }
 
-// One visible row inside a field node plan.
 sealed class _NodeRow {}
 
 class _DividerRow extends _NodeRow {}
@@ -149,6 +132,15 @@ class _DividerRow extends _NodeRow {}
 class _RoutineRow extends _NodeRow {
   _RoutineRow(this.routine);
   final Routine routine;
+}
+
+class _TraceListRow extends _NodeRow {}
+
+class _DoneHeaderRow extends _NodeRow {
+  _DoneHeaderRow(this.count, this.expanded, this.nodeId);
+  final int count;
+  final bool expanded;
+  final int nodeId;
 }
 
 class RoutinesTab extends ConsumerStatefulWidget {
@@ -162,7 +154,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   AppTicker? _ticker;
 
   final Set<int> _expanded = {};
-  // Nodes absent from this set keep completed routines collapsed.
   final Set<int> _expandedDone = {};
   final Set<int> _expandedAllFields = {};
   final Set<int> _knownAllRoots = {};
@@ -174,6 +165,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   // Display filters. Routines that do not match stay hidden.
   bool _showCompleted = true;
   bool _showScheduled = true;
+  bool _showDeleted = false;
   bool _initializedTreeState = false;
 
   int _lastMinute = 0;
@@ -489,7 +481,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           },
         ),
     ];
-    if (!r.completed && !running) {
+    if (!r.completed && !running && !r.deleted) {
       subs.add(
         PultSpec(
           id: 'complete_${r.id}',
@@ -598,8 +590,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final node = fieldLayer.nodes[id];
     if (node == null) return;
 
-    // The first entry is "new routine on this branch", so the user can
-    // create a routine directly at the branch under the finger.
     final subs = <PultSpec>[
       PultSpec(
         id: 'new_routine_$id',
@@ -690,7 +680,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  // Create a routine directly on the given field branch, then open it.
   Future<void> _createRoutineOnBranch(int nodeId) async {
     final journal = readProvider(context, journalLayerProvider);
     final routines = readProvider(context, routineLayerProvider);
@@ -703,7 +692,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
   }
 
-  // Reattach direct routine and trace links to the default root.
   Future<void> _shakeNode(int id) async {
     final journal = readProvider(context, journalLayerProvider);
     final fields = readProvider(context, fieldLayerProvider);
@@ -747,7 +735,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     _renameNodeDialog(node.id, '');
   }
 
-  // Journal IDs remain stable when neighboring fields are deleted.
   String _autoName(int id) {
     final lang = readProvider(context, operationalLayerProvider).lang;
     return lang == 'en' ? 'field #$id' : 'поле №$id';
@@ -825,6 +812,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     final routines = <Routine>[];
     for (final r in readProvider(context, routineLayerProvider).routines) {
+      if (r.deleted) continue;
       if (r.fieldParents.contains(nodeId)) continue;
       routines.add(r);
     }
@@ -930,7 +918,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final fieldLayer = readProvider(context, fieldLayerProvider);
     final roots = fieldLayer.nodes.values.where((n) => n.isRoot).toList()
       ..sort((a, b) {
-        // The default root ("all") sorts first; the rest by id.
         final aRoot = a.id == fieldLayer.rootId;
         final bRoot = b.id == fieldLayer.rootId;
         if (aRoot != bRoot) return aRoot ? -1 : 1;
@@ -969,7 +956,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  // Five fixed groups: active, today, overdue, other, done.
   _RoutineGroups _splitRoutines(
     List<Routine> routines,
     int now, {
@@ -985,6 +971,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     for (final r in routines) {
       if (excludedIds.contains(r.id)) continue;
+      if (r.deleted) {
+        if (_showDeleted) groups.deleted.add(r);
+        continue;
+      }
       if (r.completed) {
         if (_showCompleted) groups.done.add(r);
         continue;
@@ -1046,6 +1036,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       final bCompleted = b.completedAt ?? sortPulse(b);
       return bCompleted.compareTo(aCompleted);
     });
+    groups.deleted.sort((a, b) => b.id.compareTo(a.id));
 
     return groups;
   }
@@ -1128,17 +1119,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  // Walk the groups in their fixed order, collecting visible rows:
-  // dividers between non-empty boundaries, then the routine rows. The
-  // "done" group is headed by its own divider, which is itself
-  // collapsible; the "deleted" group likewise.
   void _collectGroupRows(
     _RoutineGroups groups,
     int nodeId,
-    double plateIndent,
     List<_NodeRow> out, {
     required bool doneExpanded,
-    bool isRoot = false,
   }) {
     void appendGroup(List<Routine> list) {
       for (final r in list) {
@@ -1147,13 +1132,9 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
 
     var added = false;
-    bool addDividerBetween() {
-      if (!added) {
-        added = true;
-        return false;
-      }
-      out.add(_DividerRow());
-      return true;
+    void addDividerBetween() {
+      if (added) out.add(_DividerRow());
+      added = true;
     }
 
     if (groups.active.isNotEmpty) {
@@ -1181,10 +1162,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       addDividerBetween();
       appendGroup(groups.deleted);
     }
-    // plateIndent is kept for future use when a group needs its own
-    // inset; unused today.
-    assert(plateIndent >= 0);
-    assert(!isRoot || nodeId >= 0);
   }
 
   _FieldTreePlan? _buildFieldTreePlan({
@@ -1268,14 +1245,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     final groupItems = <_NodeRow>[];
     if (expanded) {
-      _collectGroupRows(
-        groups,
-        nodeId,
-        _indent(depth + 1),
-        groupItems,
-        doneExpanded: doneExpanded,
-        isRoot: node.isRoot,
-      );
+      _collectGroupRows(groups, nodeId, groupItems, doneExpanded: doneExpanded);
     }
 
     var itemCount = node.isRoot ? 0 : 1;
@@ -1347,12 +1317,14 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       return switch (row) {
         _DividerRow() => _bareDivider(plateIndent),
         _RoutineRow(routine: final r) => routineRow(r),
-        _DoneHeaderRow() => _doneDivider(
-          plateIndent,
-          count: (row as _DoneHeaderRow).count,
-          expanded: (row as _DoneHeaderRow).expanded,
-          onTap: () => _toggleDone((row as _DoneHeaderRow).nodeId),
-        ),
+        _DoneHeaderRow(count: final c, expanded: final e, nodeId: final id) =>
+          _doneDivider(
+            plateIndent,
+            count: c,
+            expanded: e,
+            onTap: () => _toggleDone(id),
+          ),
+        _TraceListRow() => throw StateError('Trace row not expected here'),
       };
     }
     index -= plan.groupItems.length;
@@ -1503,19 +1475,19 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           sortRunningByLastAction: includedRoutineIds != null,
         );
         final rows = <_NodeRow>[];
-        _collectGroupRows(groups, 0, _indent(1), rows, doneExpanded: false);
+        _collectGroupRows(groups, 0, rows, doneExpanded: false);
         for (final row in rows) {
           switch (row) {
             case _DividerRow():
               _addSingleSection(sections, (_) => _bareDivider(_indent(1)));
             case _RoutineRow(routine: final r):
               _addRoutineRows(sections, [r], indent: _indent(1));
-            case _DoneHeaderRow():
+            case _DoneHeaderRow(:final count):
               _addSingleSection(
                 sections,
                 (_) => _doneDivider(
                   _indent(1),
-                  count: (row as _DoneHeaderRow).count,
+                  count: count,
                   expanded: _orphansDoneExpanded,
                   onTap: () {
                     setState(() {
@@ -1530,6 +1502,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               if (_orphansDoneExpanded) {
                 _addRoutineRows(sections, groups.done, indent: _indent(1));
               }
+            case _TraceListRow():
+              break;
           }
         }
       }
@@ -1623,8 +1597,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     return running;
   }
 
-  // Half-size filter pult: mid when unselected, signal when selected,
-  // with a small padding, matching the pults placed in routine slots.
   Widget _filterPult({
     required String id,
     required IconData icon,
@@ -1818,7 +1790,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             PositionedDirectional(
               start: 12,
               bottom: 12,
-              // Create and expand pults stay horizontal, side by side.
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1922,14 +1893,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       },
     );
   }
-}
-
-// One collapsible "done" boundary inside a node plan.
-class _DoneHeaderRow extends _NodeRow {
-  _DoneHeaderRow(this.count, this.expanded, this.nodeId);
-  final int count;
-  final bool expanded;
-  final int nodeId;
 }
 
 class _FieldPlate extends ConsumerWidget {

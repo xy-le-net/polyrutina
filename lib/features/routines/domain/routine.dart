@@ -103,6 +103,12 @@ class Routine {
   int flags;
   bool completed;
 
+  // Tombstone marker. A deleted routine stays in the journal and in
+  // the snapshot, but is hidden from the ordinary lists and is not
+  // exported. Restoring clears the marker; the journal keeps the
+  // history of both the delete and the restore.
+  bool deleted;
+
   String sourceKey;
   List<int> fieldParents;
   String? lastBlockKind;
@@ -119,6 +125,7 @@ class Routine {
     this.noticeSet = false,
     this.flags = 0,
     this.completed = false,
+    this.deleted = false,
     this.sourceKey = '',
     List<int>? fieldParents,
     this.lastBlockKind,
@@ -167,14 +174,16 @@ class Routine {
   }
 
   bool get hasTicker =>
-      lastPulseAt != null ||
-      blocks.any(
-        (block) =>
-            block.isRunning ||
-            (block.accumulatorSeconds > 0 && !block.timeEdited),
-      );
+      !deleted &&
+      (lastPulseAt != null ||
+          blocks.any(
+            (block) =>
+                block.isRunning ||
+                (block.accumulatorSeconds > 0 && !block.timeEdited),
+          ));
 
   bool startBlockAt(String kind, int at) {
+    if (deleted) return false;
     final block = blockOf(kind);
     if (block == null || block.isRunning) return false;
     block.start(at: at);
@@ -213,10 +222,26 @@ class Routine {
     completedAt = null;
   }
 
-  // A routine is overdue when its scheduled time has passed and it is not
-  // complete. Reminder settings do not affect this status.
+  // Mark the routine as a tombstone. Running blocks are paused so a
+  // deleted routine does not keep a timer alive; the caller writes the
+  // matching journal entry.
+  void markDeleted(int at) {
+    if (deleted) return;
+    pauseRunningBlocksAt(at);
+    deleted = true;
+    lastPulseAt = at;
+  }
+
+  // Clear the tombstone and let the routine appear in the lists again.
+  void restore() {
+    deleted = false;
+  }
+
+  // A routine is overdue when its scheduled time has passed and it is
+  // neither complete nor deleted. Reminder settings do not affect this
+  // status.
   bool isOverdueAt(int now) {
-    if (completed) return false;
+    if (deleted || completed) return false;
     final due = scheduledAt;
     if (due == null || due <= 0) return false;
     return due < now;
@@ -227,6 +252,7 @@ class Routine {
 
   // The reminder fires at the due moment, or earlier by the configured lead.
   int? noticeMoment() {
+    if (deleted) return null;
     final due = scheduledAt;
     if (due == null || due <= 0) return null;
     if (noticeSet) return due - noticeBeforeSec;
@@ -245,6 +271,7 @@ class Routine {
     'notice_set': noticeSet,
     'flags': flags,
     'completed': completed,
+    'deleted': deleted,
     'source_key': sourceKey,
     'field_parents': fieldParents,
     'last_block_kind': lastBlockKind,
@@ -302,6 +329,8 @@ class Routine {
       noticeSet: noticeSet,
       flags: (j['flags'] as num?)?.toInt() ?? 0,
       completed: j['completed'] as bool? ?? false,
+      // Older snapshots have no tombstone flag; absence means alive.
+      deleted: j['deleted'] as bool? ?? false,
       sourceKey: j['source_key'] as String? ?? '',
       fieldParents:
           (j['field_parents'] as List?)

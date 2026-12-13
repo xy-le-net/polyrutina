@@ -231,6 +231,12 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     await appActionsOf(context).exportRoutine(r.id, context);
   }
 
+  Future<void> _restoreRoutine(Routine r) async {
+    final routineLayer = ref.read(routineLayerProvider);
+    final journal = readProvider(context, journalLayerProvider);
+    await routineLayer.restoreRoutine(journal, r.id);
+  }
+
   Future<void> _clearSchedule(Routine r) async {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
@@ -436,18 +442,23 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
         showAllSlots: _showAllSlots,
         onToggleCollapsed: () => _toggleExpanded('note'),
         onStartEdit: null,
-        onToggleCompleted: () => _toggleCompleted(r),
-        onExport: () => _exportOne(r),
-        onDelete: () => _deleteRoutine(r),
-        onMove: () => _moveRoutine(r),
+        onToggleCompleted: r.deleted ? null : () => _toggleCompleted(r),
+        onExport: r.deleted ? null : () => _exportOne(r),
+        onDelete: r.deleted ? null : () => _deleteRoutine(r),
+        onMove: r.deleted ? null : () => _moveRoutine(r),
+        onRestore: r.deleted ? () => _restoreRoutine(r) : null,
         onToggleShowAll: () => setState(() => _showAllSlots = !_showAllSlots),
         parity: parity,
         scheduledActive: r.scheduledAt != null,
-        onPickDate: () => _pickSchedule(r, title: i18n.t('routine.block.note')),
-        onClearDate: () => _clearSchedule(r),
+        onPickDate: r.deleted
+            ? null
+            : () => _pickSchedule(r, title: i18n.t('routine.block.note')),
+        onClearDate: r.deleted ? null : () => _clearSchedule(r),
         // Show notice controls only for scheduled routines.
-        onPickNotice: r.scheduledAt != null ? () => _pickNotice(r) : null,
-        onClearNotice: r.noticeSet ? () => _clearNotice(r) : null,
+        onPickNotice: r.deleted || r.scheduledAt == null
+            ? null
+            : () => _pickNotice(r),
+        onClearNotice: r.deleted || !r.noticeSet ? null : () => _clearNotice(r),
       );
     }
 
@@ -473,7 +484,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
           collapsed: !_isExpanded(k),
           showAllSlots: _showAllSlots,
           onToggleCollapsed: () => _toggleExpanded(k),
-          onStartEdit: () => _startEdit(r, k),
+          onStartEdit: r.deleted ? null : () => _startEdit(r, k),
           onToggleShowAll: () => setState(() => _showAllSlots = !_showAllSlots),
           parity: parity,
         ),
@@ -493,9 +504,11 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                 child: BortField(
                   initial: r.name,
                   fg: bort.fgsignal,
-                  readOnly: false,
+                  // A tombstone is read-only: its name changes only
+                  // after a restore brings it back into the lists.
+                  readOnly: r.deleted,
                   showBorder: false,
-                  autofocus: widget.autofocusName,
+                  autofocus: widget.autofocusName && !r.deleted,
                   hint: r.fieldParents.isEmpty
                       ? i18n.t('media.orphan')
                       : i18n.t('routine.no_name'),

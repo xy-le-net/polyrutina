@@ -253,6 +253,8 @@
     "report.in_progress": "в процессе",
     "report.subject": "Отчёт по рутинам",
 
+    "days.today": "сегодня",
+    "days.today.empty": "на сегодня пусто",
     "days.legend.scheduled": "назначенные",
     "days.legend.unfinished": "незавершённые",
     "days.legend.completed": "завершённые",
@@ -545,6 +547,8 @@
     "report.in_progress": "in progress",
     "report.subject": "Routines report",
 
+    "days.today": "today",
+    "days.today.empty": "nothing for today",
     "days.legend.scheduled": "scheduled",
     "days.legend.unfinished": "unfinished",
     "days.legend.completed": "completed",

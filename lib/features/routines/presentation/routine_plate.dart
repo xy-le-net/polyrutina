@@ -40,23 +40,6 @@ class RoutinePlate extends ConsumerWidget {
     this.parity = 0,
   });
 
-  // Media kinds map to their icons; reused across plate chips.
-  static IconData _mediaIcon(String kind) {
-    switch (kind) {
-      case MediaKind.audio:
-        return Icons.mic_none;
-      case MediaKind.photo:
-        return Icons.photo_camera_outlined;
-      case MediaKind.video:
-        return Icons.videocam_outlined;
-      case MediaKind.geo:
-        return Icons.place_outlined;
-      case MediaKind.file:
-      default:
-        return Icons.attach_file;
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);
@@ -105,9 +88,11 @@ class RoutinePlate extends ConsumerWidget {
     final radiusW = side * bort.kRadius;
     final framePad = side * bort.kFramePad * 0.6;
     final hasTicker = routine.hasTicker;
-    // Completed routines paint their ticker in the soft colour so the
-    // active rows stand out in the list.
-    final tickerColor = routine.completed ? textSoft : textMain;
+    // Completed and deleted routines paint their ticker in the soft
+    // colour, so live work stands out in the list.
+    final tickerColor = (routine.completed || routine.deleted)
+        ? textSoft
+        : textMain;
 
     // Collect non-empty traces and group media by kind for the plate chips.
     final nonEmptyTraces = <Trace>[];
@@ -137,24 +122,20 @@ class RoutinePlate extends ConsumerWidget {
       }
     }
 
-    // Trace chip signals only while a checklist still has open items;
-    // the count is the number of open checks. A closed checklist and a
+    // The trace mark signals only while a checklist still has open
+    // items; the plate carries no count. A closed checklist and a
     // plain text trace stay neutral.
     final IconData traceIcon;
     final Color traceChipBg;
-    final String traceCount;
     if (openChecklist > 0) {
       traceIcon = Icons.pending_outlined;
       traceChipBg = accent;
-      traceCount = '$openChecklist';
     } else if (hasNonEmptyChecklist) {
       traceIcon = Icons.check_box_outlined;
       traceChipBg = textMain;
-      traceCount = '${nonEmptyTraces.length}';
     } else {
       traceIcon = Icons.edit_note;
       traceChipBg = textMain;
-      traceCount = '${nonEmptyTraces.length}';
     }
 
     final frame = borderFor(
@@ -168,7 +149,18 @@ class RoutinePlate extends ConsumerWidget {
 
     final IconData pulseIcon;
     final VoidCallback? pulseTap;
-    if (routine.completed) {
+    if (routine.deleted) {
+      // Tombstone: the pult restores the routine; opening the card for
+      // inspection happens on a plain tap on the plate itself.
+      pulseIcon = Icons.restore;
+      pulseTap = () async {
+        await routineLayer.restoreRoutine(
+          readProvider(context, journalLayerProvider),
+          routine.id,
+        );
+        onChanged();
+      };
+    } else if (routine.completed) {
       pulseIcon = Icons.check_box_outlined;
       pulseTap = () => appActionsOf(context).openRoutine(routine.id);
     } else if (running) {
@@ -198,26 +190,46 @@ class RoutinePlate extends ConsumerWidget {
       };
     }
 
-    final completionTick = PultTick(
-      id: 'list_complete_${routine.id}',
-      value: routine.completed,
-      binary: true,
-      fg: tickerColor,
-      bg: plateBg,
-      signal: accent,
-      overrideSize: pultSide,
-      onTap: () => routineLayer.setCompleted(
-        readProvider(context, journalLayerProvider),
-        routine.id,
-        !routine.completed,
-      ),
-    );
+    // For a tombstone the right control is always the restore pult,
+    // regardless of whether the routine ever had a ticker. Live
+    // routines keep the completion tick when there is no ticker.
+    final rightControlFallback = routine.deleted
+        ? Pult(
+            spec: PultSpec(
+              id: 'list_restore_${routine.id}',
+              icon: Icons.restore,
+              confirm: true,
+              onTap: pulseTap,
+            ),
+            fg: tickerColor,
+            bg: plateBg,
+            signal: accent,
+            overrideSize: pultSide,
+          )
+        : PultTick(
+            id: 'list_complete_${routine.id}',
+            value: routine.completed,
+            binary: true,
+            fg: tickerColor,
+            bg: plateBg,
+            signal: accent,
+            overrideSize: pultSide,
+            onTap: () => routineLayer.setCompleted(
+              readProvider(context, journalLayerProvider),
+              routine.id,
+              !routine.completed,
+            ),
+          );
+    final completionTick = rightControlFallback;
     final rightControl = hasTicker
         ? Pult(
             spec: PultSpec(
               id: 'routine_${routine.id}',
               icon: pulseIcon,
               selected: false,
+              // Restoring is destructive to the tombstone marker, so
+              // it asks for a second tap.
+              confirm: routine.deleted,
               onTap: pulseTap,
               onLongPress: onLongPress,
             ),
@@ -228,7 +240,12 @@ class RoutinePlate extends ConsumerWidget {
           )
         : completionTick;
 
-    final Widget? flagsColumn = routine.flags == 0
+    // The flags column appears only when a live flag bit is set. Bits
+    // kept for the journal (disputable, synced, correction, ...) do
+    // not paint the column: an empty plate with an accent rim used to
+    // show up for routines that only carried such bits.
+    final hasVisibleFlags = (routine.flags & kFlagBitsMask) != 0;
+    final Widget? flagsColumn = !hasVisibleFlags
         ? null
         : Container(
             padding: EdgeInsets.symmetric(
@@ -267,16 +284,18 @@ class RoutinePlate extends ConsumerWidget {
           )
         : null;
 
-    // First line: ticker pult with its time on the left. Second line:
-    // one row of trace and media signs. The row order is fixed, so the
-    // plate keeps a stable height across routines.
+    // First line: ticker pult with its time. Second line: one row of
+    // trace and media signs. The row order is fixed, so the plate
+    // keeps a stable height across routines. In left-handed mode the
+    // whole interface mirrors, but the ticker's time must stay to the
+    // right of its pult, so the row opts out of the mirror and places
+    // the children explicitly.
     final tickerRow = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
+      textDirection: TextDirection.ltr,
       children: [
-        rightControl,
-        if (hasTicker) ...[
-          SizedBox(width: dateSize * 0.4),
+        if (bort.leftHanded && hasTicker) ...[
           TimerText(
             seconds: routine.totalSeconds,
             running: running,
@@ -287,37 +306,47 @@ class RoutinePlate extends ConsumerWidget {
             t: i18n.t,
             ticker: ticker,
           ),
+          SizedBox(width: dateSize * 0.4),
+          rightControl,
+        ] else ...[
+          rightControl,
+          if (hasTicker) ...[
+            SizedBox(width: dateSize * 0.4),
+            TimerText(
+              seconds: routine.totalSeconds,
+              running: running,
+              fg: tickerColor,
+              dim: textSoft,
+              numberSize: numberSize,
+              colonVisible: ticker.colonVisible,
+              t: i18n.t,
+              ticker: ticker,
+            ),
+          ],
         ],
       ],
     );
 
-    // Pointer chips: one for traces, one per media kind.
+    // One LinkText for traces: no counts, no per-kind chips. Tapping
+    // it opens the media viewer at the last attached file if the
+    // routine has any; otherwise it falls through to the plate's own
+    // tap, opening the card. The chip style stays signal-coloured
+    // when a checklist still has open items.
+    final List<({Trace trace, int index})> allMedia = [
+      for (final kind in MediaKind.all) ...(mediaByKind[kind] ?? const []),
+    ];
+    final hasAnyTrace = nonEmptyTraces.isNotEmpty;
     final chips = <Widget>[];
-    if (nonEmptyTraces.isNotEmpty) {
+    if (hasAnyTrace) {
       chips.add(
-        _chip(
+        _traceLink(
           icon: traceIcon,
           iconColor: plateBg,
           chipBg: traceChipBg,
-          count: traceCount,
           dateSize: dateSize,
-          radiusW: radiusW,
-          onTap: onTap,
-        ),
-      );
-    }
-    for (final kind in MediaKind.all) {
-      final entries = mediaByKind[kind];
-      if (entries == null || entries.isEmpty) continue;
-      chips.add(
-        _chip(
-          icon: _mediaIcon(kind),
-          iconColor: plateBg,
-          chipBg: textMain,
-          count: '${entries.length}',
-          dateSize: dateSize,
-          radiusW: radiusW,
-          onTap: () => _openMedia(context, entries, i18n),
+          onTap: allMedia.isNotEmpty
+              ? () => _openMedia(context, allMedia, i18n)
+              : onTap,
         ),
       );
     }
@@ -356,7 +385,7 @@ class RoutinePlate extends ConsumerWidget {
                         ? i18n.t('routine.no_name')
                         : routine.name,
                     style: TextStyle(
-                      color: routine.flags != 0 ? accent : textMain,
+                      color: hasVisibleFlags ? accent : textMain,
                       fontSize: nameSize,
                     ),
                     maxLines: 2,
@@ -416,15 +445,14 @@ class RoutinePlate extends ConsumerWidget {
     );
   }
 
-  // Small chip with an icon and a count; used by both trace and media
-  // pointers on the plate.
-  Widget _chip({
+  // Plate trace pointer: one LinkText, no count, opens media when
+  // present, otherwise the plate's own tap. Keeps the chip plate for
+  // visual consistency with the routine row, but the label is empty.
+  Widget _traceLink({
     required IconData icon,
     required Color iconColor,
     required Color chipBg,
-    required String count,
     required double dateSize,
-    required double radiusW,
     required VoidCallback onTap,
   }) {
     return GestureDetector(
@@ -437,19 +465,9 @@ class RoutinePlate extends ConsumerWidget {
         ),
         decoration: BoxDecoration(
           color: chipBg,
-          borderRadius: BorderRadius.circular(radiusW * 0.35),
+          borderRadius: BorderRadius.circular(dateSize * 0.35),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: dateSize, color: iconColor),
-            SizedBox(width: dateSize * 0.15),
-            Text(
-              count,
-              style: TextStyle(color: iconColor, fontSize: dateSize * 0.9),
-            ),
-          ],
-        ),
+        child: Icon(icon, size: dateSize, color: iconColor),
       ),
     );
   }

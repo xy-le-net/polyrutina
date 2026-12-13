@@ -365,14 +365,11 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
 
   void _openBranch(int fieldId) {
     final fields = ref.read(fieldLayerProvider);
-    final i18n = ref.read(i18nProvider)!;
     fields.setActiveField(fieldId);
     ref.read(selectedTabProvider.notifier).select(0);
-    // Close every viewer and routine card pushed on top of the tab.
+    // Close every viewer and routine card pushed on top of the tab; the
+    // routine list rebuilds on the next frame from the new active field.
     Navigator.of(context).popUntil((r) => r.isFirst);
-    // The setActiveField may pick the "all" root; the routine list
-    // will rebuild on the next frame, so nothing else is needed here.
-    assert(fields.nodes.containsKey(fieldId) || i18n.lang.isNotEmpty);
   }
 
   @override
@@ -433,7 +430,7 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     final metrics = BortMetrics.of(context, compact: true);
     final fontSize = metrics.textSize(BortTextRole.caption);
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Wrap(
         alignment: WrapAlignment.start,
         crossAxisAlignment: WrapCrossAlignment.center,

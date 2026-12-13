@@ -116,8 +116,10 @@ class ReportBuilder {
     I18n i18n, {
     BuildContext? uiContext,
   }) async {
+    // State ZIP is a snapshot of live work: tombstones stay behind.
     final routines = <Routine>[];
     for (final r in app.routineLayer.routines) {
+      if (r.deleted) continue;
       routines.add(r);
     }
     if (routines.isEmpty) return null;
@@ -235,7 +237,7 @@ class ReportBuilder {
     BuildContext? uiContext,
   }) async {
     final r = app.routineLayer.findRoutine(routineId);
-    if (r == null) return null;
+    if (r == null || r.deleted) return null;
     return _buildAndShare(
       app,
       i18n,
@@ -255,7 +257,7 @@ class ReportBuilder {
     final routines = <Routine>[];
     for (final id in ids) {
       final r = app.routineLayer.findRoutine(id);
-      if (r != null) routines.add(r);
+      if (r != null && !r.deleted) routines.add(r);
     }
     if (routines.isEmpty) return null;
     return _buildAndShare(

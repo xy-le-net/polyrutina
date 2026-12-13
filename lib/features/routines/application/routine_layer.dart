@@ -33,6 +33,10 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   final RoutineFieldContextReader _fieldContext;
   final RoutineTraceCopier _copyTraces;
 
+  // Full list, including tombstones (routines with `deleted == true`).
+  // Callers that show live work must skip them; RoutinesTab does so by
+  // bucket, and the card refuses to open a tombstone unless the user
+  // turned the deleted filter on.
   @override
   List<Routine> routines = [];
 
@@ -75,6 +79,9 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     final done = <Routine>[];
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
     for (final r in routines) {
+      // Tombstones are not "active work" and not "done work": they
+      // only appear through the deleted filter in the routine list.
+      if (r.deleted) continue;
       if (r.completed) {
         done.add(r);
       } else {
@@ -208,6 +215,9 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     if (rootId == null) return;
     var changed = false;
     for (final r in routines) {
+      // Tombstones are inert; there is no point attaching them to a
+      // field for display, and no point in journal entries about it.
+      if (r.deleted) continue;
       if (r.fieldParents.isEmpty) {
         r.fieldParents = [rootId];
         changed = true;
@@ -300,21 +310,34 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       case 'rename':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null) {
+        if (r != null && !r.deleted) {
           r.name = data['name'] as String? ?? '';
         }
         break;
       case 'delete':
+        // A delete event is a tombstone: the routine stays in the
+        // list, hidden by default, so it can be inspected and restored
+        // later. Running blocks are paused, the schedule is cancelled.
+        final id = (data['routine'] as num).toInt();
+        final at = (data['at'] as num?)?.toInt() ?? e.time;
+        final r = findRoutine(id);
+        if (r != null) {
+          r.pauseRunningBlocksAt(at);
+          r.deleted = true;
+          _runningRoutineIds.remove(id);
+          if (currentRoutineId == id) currentRoutineId = null;
+          _cancelSchedule(id);
+        }
+        break;
+      case 'restore':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null) _indexRemove(r);
-        routines.removeWhere((r) => r.id == id);
-        if (currentRoutineId == id) currentRoutineId = null;
+        if (r != null) r.deleted = false;
         break;
       case 'flags':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null) {
+        if (r != null && !r.deleted) {
           r.flags = (data['value'] as num?)?.toInt() ?? r.flags;
         }
         break;
@@ -326,7 +349,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         // the plan intended, not at the moment of the harness run.
         final at = (data['at'] as num?)?.toInt() ?? e.time;
         final r = findRoutine(id);
-        if (r != null) {
+        if (r != null && !r.deleted) {
           if (v) {
             r.completeAt(at);
           } else {
@@ -338,7 +361,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       case 'set_schedule':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null) {
+        if (r != null && !r.deleted) {
           final at = (data['at'] as num?)?.toInt();
           r.scheduledAt = at;
           if (at == null) {
@@ -350,7 +373,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       case 'set_notice':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null) {
+        if (r != null && !r.deleted) {
           r.noticeBeforeSec = (data['seconds'] as num?)?.toInt() ?? 0;
           r.noticeSet = true;
         }
@@ -358,7 +381,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       case 'clear_notice':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null) {
+        if (r != null && !r.deleted) {
           r.noticeBeforeSec = 0;
           r.noticeSet = false;
         }
@@ -367,7 +390,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         final id = (data['routine'] as num).toInt();
         final nodeId = (data['node'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null && !r.fieldParents.contains(nodeId)) {
+        if (r != null && !r.deleted && !r.fieldParents.contains(nodeId)) {
           r.fieldParents.add(nodeId);
           _nodeRoutinesIndex.putIfAbsent(nodeId, () => {}).add(id);
         }
@@ -376,7 +399,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         final id = (data['routine'] as num).toInt();
         final nodeId = (data['node'] as num).toInt();
         final r = findRoutine(id);
-        if (r != null) {
+        if (r != null && !r.deleted) {
           r.fieldParents.remove(nodeId);
           final set = _nodeRoutinesIndex[nodeId];
           if (set != null) {
@@ -417,7 +440,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         final at = (data['at'] as num?)?.toInt() ?? e.time;
         final timeEdited = data['time_edited'] as bool?;
         final r = findRoutine(id);
-        if (r != null && kind != null && secs != null) {
+        if (r != null && !r.deleted && kind != null && secs != null) {
           final block = r.blockOf(kind);
           if (block != null) {
             block.setEditedTime(secs, at: at);
@@ -564,7 +587,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(id);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     r.name = name;
     await journal.log(
       type: JournalType.routine,
@@ -578,15 +601,51 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   @override
   Future<void> deleteRoutine(JournalLayer journal, int id, {int? at}) async {
     final r = findRoutine(id);
-    if (r != null) _indexRemove(r);
-    routines.removeWhere((r) => r.id == id);
+    if (r == null || r.deleted) return;
+    final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+    // Pause running blocks first, so the journal records their final
+    // accumulated time, then mark the tombstone. The in-memory state is
+    // updated before the pump runs, so subsequent reads see a consistent
+    // routine: no timers, deleted flag on.
+    final paused = r.pauseRunningBlocksAt(timestamp);
+    await journal.transaction(() async {
+      for (final kind in paused) {
+        await journal.log(
+          type: JournalType.routine,
+          body:
+              '{"action":"pause_block","routine":$id,'
+              '"block":"$kind","at":$timestamp}',
+          time: timestamp,
+        );
+      }
+      r.markDeleted(timestamp);
+      await journal.log(
+        type: JournalType.routine,
+        body: '{"action":"delete","routine":$id,"at":$timestamp}',
+        time: timestamp,
+      );
+    });
+
     if (currentRoutineId == id) currentRoutineId = null;
+    _runningRoutineIds.remove(id);
+    _cancelSchedule(id);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  @override
+  Future<void> restoreRoutine(JournalLayer journal, int id, {int? at}) async {
+    final r = findRoutine(id);
+    if (r == null || !r.deleted) return;
+    r.restore();
     await journal.log(
       type: JournalType.routine,
-      body: '{"action":"delete","routine":$id}',
+      body: '{"action":"restore","routine":$id}',
       time: at,
     );
-    _cancelSchedule(id);
+    // The routine may still have a scheduled date; reconcile the notice.
+    if (r.scheduledAt != null) _refreshSchedule(r);
     _scheduleSave();
     notifyListeners();
   }
@@ -599,7 +658,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(id);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     r.flags = flags;
     await journal.log(
       type: JournalType.routine,
@@ -618,7 +677,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? journalAt,
   }) async {
     final r = findRoutine(id);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     if (r.scheduledAt == at) {
       _refreshSchedule(r);
       return;
@@ -654,7 +713,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(id);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     if (r.scheduledAt == null) return;
     // Clear zero-valued notices so the journal and pult stay in sync.
     if (seconds <= 0) {
@@ -680,7 +739,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   @override
   Future<void> clearNotice(JournalLayer journal, int id, {int? at}) async {
     final r = findRoutine(id);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     if (!r.noticeSet) return;
     r.noticeBeforeSec = 0;
     r.noticeSet = false;
@@ -702,7 +761,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(routineId);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     if (r.fieldParents.contains(nodeId)) return;
     r.fieldParents.add(nodeId);
     _nodeRoutinesIndex.putIfAbsent(nodeId, () => {}).add(routineId);
@@ -723,7 +782,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(routineId);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     if (!r.fieldParents.contains(nodeId)) return;
     r.fieldParents.remove(nodeId);
     final set = _nodeRoutinesIndex[nodeId];
@@ -748,7 +807,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(id);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     if (r.completed == value) return;
 
     final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -799,7 +858,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(routineId);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     final b = r.blockOf(kind);
     if (b == null) return;
     final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -832,7 +891,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(routineId);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     final b = r.blockOf(kind);
     if (b == null) return;
     if (b.isRunning) {
@@ -858,7 +917,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     int? at,
   }) async {
     final r = findRoutine(routineId);
-    if (r == null) return;
+    if (r == null || r.deleted) return;
     final target = r.blockOf(kind);
     if (target == null || target.isRunning) return;
 

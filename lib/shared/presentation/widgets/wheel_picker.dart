@@ -1,6 +1,7 @@
 // Date/time picker reused by routine timers and operational settings.
 
 import 'package:polyrutina/core/localization/providers.dart';
+import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,30 @@ double _availableDialogContentWidth(BuildContext context, BortMetrics metrics) {
   return (MediaQuery.sizeOf(context).width - frameSpace * 2)
       .clamp(0.0, double.infinity)
       .toDouble();
+}
+
+// Widest month name in the current language at the caption size, with
+// parentheses. Pinning the middle label to this width keeps the pults
+// on either side from shifting when the month changes — the same rule
+// the calendar tab follows.
+double _measureMonthLabelWidth(BuildContext context, I18n i18n) {
+  final metrics = BortMetrics.of(context, compact: true);
+  final style = TextStyle(
+    color: metrics.bort.mid,
+    fontSize: metrics.textSize(BortTextRole.caption),
+  );
+  var widest = 0.0;
+  for (var m = 1; m <= 12; m++) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: '(${i18n.t('month.$m').toLowerCase()})',
+        style: style,
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    if (painter.width > widest) widest = painter.width;
+  }
+  return widest;
 }
 
 class WheelValuePicker extends StatelessWidget {
@@ -188,9 +213,15 @@ class WheelValuePicker extends StatelessWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final i18n = container.read(i18nProvider)!;
     final metrics = BortMetrics.of(context, compact: true);
+    // Cell size drives the dialog width: seven cells per row at 0.9 of
+    // the pult side, six rows of weekdays.
     final side = metrics.side
         .clamp(0.0, _availableDialogContentWidth(context, metrics) / 4.9)
         .toDouble();
+    final cellSize = side * 0.9;
+    final gridW = cellSize * 7;
+    final gridH = cellSize * 6;
+    final monthLabelWidth = _measureMonthLabelWidth(context, i18n);
 
     DateTime viewing = DateTime(initial.year, initial.month, 1);
 
@@ -211,70 +242,84 @@ class WheelValuePicker extends StatelessWidget {
         barrierColor: Colors.transparent,
         builder: (ctx) => StatefulBuilder(
           builder: (context, setState) {
+            final bort = container.read(operationalLayerProvider);
             final firstWeekday = viewing.weekday;
             final daysInMonth = DateTime(
               viewing.year,
               viewing.month + 1,
               0,
             ).day;
+            final now = DateTime.now();
+            final isViewingNow =
+                now.year == viewing.year && now.month == viewing.month;
+            final todayNum = isViewingNow ? now.day : null;
+            final isViewingSelected =
+                viewing.year == selectedYear && viewing.month == selectedMonth;
 
-            const int rows = 6;
-            const totalCells = rows * 7;
-
+            // Grid mirrors the calendar tab: cells one-pult wide, day
+            // number in the header role, today tinted with the soft
+            // signal, selected day filled with the strong signal.
             final grid = <Widget>[];
-            for (var i = 0; i < totalCells; i++) {
+            for (var i = 0; i < 42; i++) {
               final dayNum = i - (firstWeekday - 1) + 1;
               if (dayNum < 1 || dayNum > daysInMonth) {
                 grid.add(const SizedBox.shrink());
                 continue;
               }
-              final isSelected =
-                  dayNum == selectedDay &&
-                  viewing.month == selectedMonth &&
-                  viewing.year == selectedYear;
+              final isSelected = isViewingSelected && dayNum == selectedDay;
+              final isToday = todayNum == dayNum;
               grid.add(
                 GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => setState(() {
                     selectedDay = dayNum;
                     selectedMonth = viewing.month;
                     selectedYear = viewing.year;
                   }),
-                  child: Container(
-                    margin: EdgeInsets.symmetric(
-                      horizontal: side * 0.10,
-                      vertical: side * 0.025,
-                    ),
-                    alignment: Alignment.center,
-                    decoration: isSelected
-                        ? BoxDecoration(
-                            color: container
-                                .read(operationalLayerProvider)
-                                .fgsignal,
-                            borderRadius: BorderRadius.circular(side * 0.16),
-                          )
-                        : null,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '$dayNum',
-                        style: TextStyle(
-                          color: isSelected
-                              ? container
-                                    .read(operationalLayerProvider)
-                                    .bgsignal
-                              : container.read(operationalLayerProvider).fg,
-                          fontSize: metrics.textSize(BortTextRole.base),
-                          height: 1,
-                        ),
+                  child: Center(
+                    child: SizedBox(
+                      width: cellSize,
+                      height: cellSize,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          if (isToday && !isSelected)
+                            Positioned.fill(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: bort.bgsignal,
+                                  borderRadius: BorderRadius.circular(
+                                    side * 0.12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (isSelected)
+                            Positioned.fill(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: bort.fgsignal,
+                                  borderRadius: BorderRadius.circular(
+                                    side * 0.12,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Text(
+                            '$dayNum',
+                            style: TextStyle(
+                              color: isSelected ? bort.bgsignal : bort.fg,
+                              fontSize: metrics.textSize(BortTextRole.header),
+                              height: 1.0,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               );
             }
-
-            final gridW = side * 4.9;
-            final gridH = gridW / 7 * rows;
 
             final timeColumns = <WheelColumn>[
               WheelColumn(
@@ -312,6 +357,9 @@ class WheelValuePicker extends StatelessWidget {
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  // Header mirrors the calendar tab: side pults, year and
+                  // month number at header size, month name at caption
+                  // size in lowercase, label pinned to the widest name.
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -329,48 +377,40 @@ class WheelValuePicker extends StatelessWidget {
                             );
                           }),
                         ),
-                        fg: container.read(operationalLayerProvider).fg,
-                        bg: container.read(operationalLayerProvider).bg,
-                        signal: container
-                            .read(operationalLayerProvider)
-                            .fgsignal,
+                        fg: bort.fg,
+                        bg: bort.bg,
+                        signal: bort.fgsignal,
                         overrideSize: side,
                       ),
                       Expanded(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                '${viewing.year}.${two(viewing.month)}',
-                                style: TextStyle(
-                                  color: container
-                                      .read(operationalLayerProvider)
-                                      .fg,
-                                  fontSize: metrics.textSize(
-                                    BortTextRole.header,
-                                  ),
-                                  height: 1.0,
-                                  decoration: TextDecoration.none,
-                                ),
+                            Text(
+                              '${viewing.year}.${two(viewing.month)}',
+                              style: TextStyle(
+                                color: bort.fg,
+                                fontSize: metrics.textSize(BortTextRole.header),
+                                height: 1.0,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                             ),
-                            SizedBox(height: metrics.unit(0.05)),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
+                            SizedBox(
+                              width: monthLabelWidth,
                               child: Text(
-                                '(${i18n.t('month.${viewing.month}')})',
+                                '(${i18n.t('month.${viewing.month}').toLowerCase()})',
                                 style: TextStyle(
-                                  color: container
-                                      .read(operationalLayerProvider)
-                                      .mid,
+                                  color: bort.mid,
                                   fontSize: metrics.textSize(
-                                    BortTextRole.header,
+                                    BortTextRole.caption,
                                   ),
                                   height: 1.0,
-                                  decoration: TextDecoration.none,
                                 ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ],
@@ -390,21 +430,19 @@ class WheelValuePicker extends StatelessWidget {
                             );
                           }),
                         ),
-                        fg: container.read(operationalLayerProvider).fg,
-                        bg: container.read(operationalLayerProvider).bg,
-                        signal: container
-                            .read(operationalLayerProvider)
-                            .fgsignal,
+                        fg: bort.fg,
+                        bg: bort.bg,
+                        signal: bort.fgsignal,
                         overrideSize: side,
                       ),
                     ],
                   ),
-                  SizedBox(height: side * 0.35),
+                  SizedBox(height: side * 0.3),
+                  // Smooth month switching: swipe shifts the visible
+                  // month; the switch slides and fades in place.
                   GestureDetector(
                     onHorizontalDragEnd: (details) {
                       if (details.primaryVelocity == null) return;
-                      // Порог срабатывания постоянный; плавность перелистывания
-                      // обеспечивает AnimatedSwitcher ниже.
                       if (details.primaryVelocity! > 200) {
                         setState(() {
                           viewing = DateTime(
@@ -426,7 +464,20 @@ class WheelValuePicker extends StatelessWidget {
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 180),
                       transitionBuilder: (child, animation) {
-                        return FadeTransition(opacity: animation, child: child);
+                        final slide =
+                            Tween<Offset>(
+                              begin: const Offset(0.15, 0),
+                              end: Offset.zero,
+                            ).animate(
+                              CurvedAnimation(
+                                parent: animation,
+                                curve: Curves.easeOut,
+                              ),
+                            );
+                        return FadeTransition(
+                          opacity: animation,
+                          child: SlideTransition(position: slide, child: child),
+                        );
                       },
                       child: SizedBox(
                         key: ValueKey('${viewing.year}-${viewing.month}'),

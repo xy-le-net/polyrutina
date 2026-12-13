@@ -52,6 +52,9 @@ class RoutineBlockView extends ConsumerWidget {
   final VoidCallback? onExport;
   final VoidCallback? onMove;
   final VoidCallback? onDelete;
+  // Restore clears the tombstone; the card passes it only for deleted
+  // routines, in which case the other summary pults are absent.
+  final VoidCallback? onRestore;
   final VoidCallback onToggleShowAll;
 
   const RoutineBlockView({
@@ -71,6 +74,7 @@ class RoutineBlockView extends ConsumerWidget {
     this.onExport,
     this.onMove,
     this.onDelete,
+    this.onRestore,
     required this.onToggleShowAll,
     this.parity = 0,
     this.scheduledActive = false,
@@ -142,7 +146,8 @@ class RoutineBlockView extends ConsumerWidget {
     // The merged slot also carries the summary pults and the
     // completion tick, so treat `note` as "summary-bearing".
     final bool showSummaryPults = kind == 'note' || kind == 'summary';
-    final bool showFlags = kind == 'note';
+    // A tombstone carries no date, notice, flags or slot toggles.
+    final bool showFlags = kind == 'note' && !routine.deleted;
     final bool showTotals = kind == 'note' || kind == 'summary';
 
     Widget? cornerTop;
@@ -450,6 +455,23 @@ class RoutineBlockView extends ConsumerWidget {
               icon: Icons.delete_outline,
               confirm: true,
               onTap: onDelete,
+            ),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            overrideSize: pultSide,
+          ),
+        );
+      }
+      if (onRestore != null) {
+        bodyPults.add(
+          Pult(
+            spec: PultSpec(
+              id: 'restore_${routine.id}',
+              icon: Icons.restore,
+              selected: true,
+              confirm: true,
+              onTap: onRestore,
             ),
             fg: fg,
             bg: bg,

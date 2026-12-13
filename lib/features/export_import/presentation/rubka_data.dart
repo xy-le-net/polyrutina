@@ -84,6 +84,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       final dir = await getApplicationDocumentsDirectory();
       final file = File(p.join(dir.path, 'polyrutina.sqlite'));
       if (!await file.exists()) {
+        if (!mounted) return;
         await showNotice(context, title: i18n.t('media.save_failed'));
         return;
       }

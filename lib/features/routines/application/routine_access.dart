@@ -35,6 +35,8 @@ abstract interface class RoutineAccess implements Listenable {
     int? at,
   });
   Future<void> deleteRoutine(JournalLayer journal, int id, {int? at});
+  // Clears the tombstone and returns the routine to the ordinary lists.
+  Future<void> restoreRoutine(JournalLayer journal, int id, {int? at});
   Future<void> setFlags(JournalLayer journal, int id, int flags, {int? at});
   Future<void> setSchedule(
     JournalLayer journal,

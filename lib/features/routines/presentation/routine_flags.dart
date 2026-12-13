@@ -31,6 +31,11 @@ const List<IconData> kFlagIcons = [
   Icons.fitness_center,
 ];
 
+// Bits visible through kFlagBits. A routine may carry other bits in
+// its flags field (disputable, synced, correction, ...), but only the
+// bits in this mask are painted on the plate or by the flag pult.
+final int kFlagBitsMask = kFlagBits.fold(0, (acc, bit) => acc | bit);
+
 List<PultSpec> buildFlagSubs({
   required int flags,
   required I18n i18n,
