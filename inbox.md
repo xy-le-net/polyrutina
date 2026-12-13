@@ -1,7 +1,66 @@
+**лог тикеров — введён целиком.**
 
+- модель: `RoutineLogEntry` (свёрнутая запись `kind/start/end`) в `Routine.log`; `startBlockAt`/`pauseBlockAt` пишут в лог; `completeAt`, `markDeleted` идут чрез те же методы. снимок несёт лог в `toJson`/`fromJson`; компакция сохраняет его без правок.
+- вывоз: `report_json::buildRoutine` пишет `log` в манифест; `import_manifest::ParsedLogEntry`/`ParsedRoutine.log` его читают; `import_service::_applyParsed` переносит в тело рутины и пишет снимком.
+- просмотр: новый `time_log_dialog.dart` — единый виджет в две колонки (время справа, название слева), с прокруткой месяца для смены/борта, без него — для рутины; share/save у всех. `action_dialog.dart` стал обёрткою над `showSeriesLog`; `routine_block_view` в шапке итога время сделал `LinkText` на `showRoutineLog`.
 
-13.12.26
-**отчёт.**
+**надгробие удалённого.**
+
+- модель: `Routine.deleted`, `markDeleted`, `restore`; `hasTicker`, `isOverdueAt`, `noticeMoment`, `startBlockAt` отказывают надгробию.
+- слой: `deleteRoutine` снимает бегущие блоки и ставит надгробие; `restoreRoutine`; `_applyEntry` чтит `delete`/`restore`; все мутаторы отказывают.
+- интерфейс: карточка и плашка дают пульт «восстановить»; у плашки цвет `mid`, тикер завершения заменён `restore`; карточка надгробия только для чтения. `report.dart` пропускает надгробия в state ZIP.
+
+**пульты и плашка.**
+
+- `PultGeometry` вынесен в `pult_core`; корневой пульт — одна рамка; `ControlRow` даёт `minHeight`; сплющивание смены и календаря снято.
+- артефакт нулевой подложки: `kFlagBitsMask` — колонка флагов и цвет имени только по живым битам.
+- плашка: `tickerRow` первою строкою; единый `LinkText` следов без счёта — открывает медиа при наличии; `_mediaIcon` и `traceCount` изъяты как мёртвые.
+- мозаика: новый `PultMosaic` с осью `column`/`row`; `trace_media_row` — на строку, `routine_block_view` — на колонки.
+
+**левая рука.**
+
+- `rubka_columns`: своп колонок восстановлен, align не меняются; `pult_sheet`: Directional-выравнивание; в `routine_plate` время тикера справа от пульта.
+
+**языки.**
+
+- `i18n.json`: секции `la` и `zh` полные, ~140 ключей каждая; добавлен `routine.new_on_branch`; `days.today`/`days.today.empty`; латынь — Neo-Latin, китайский — путунхуа.
+
+**поле ввода и след.**
+
+- `trace_field`: `_locked` изъят, `readOnly: false` — текстовый след редактируем после первого сохранения чрез `updateText`; размер символов следов в `caption`.
+- `bort_field`: резерв под горизонтальный скроллбар при `maxLines == 1`; цвета рамки/текста/курсора по режиму.
+
+**календарь и picker.**
+
+- `wheel_picker`: `side` упирается и в высоту экрана; сетка 7×6, ярлык месяца `caption` строчными с закреплённою шириною, слайд-переход.
+- `days_tab`: блок «сегодня» под легендою с путём поля.
+
+**рубка.**
+
+- главный экран: без подписи, значок отражает выбор; в подменю текущий сигнальный; четыре языка с флагами.
+- `rubka_data`: размер журнала как `LinkText`, сохраняющий сырой `polirutina.sqlite`; DLO вынесено отдельной строкою.
+
+**прочее.**
+
+- `routine_plate.dart` — чистка мёртвых `_mediaIcon` и `traceCount`.
+- `media_viewer`: путь ветвей `LinkText`; `const` на `EdgeInsets`.
+- `main.dart`: `rootSide = side`; `mainScreen` и `_mainScreenTab`; `_handleBack`/`_handleEscape` возвращают на главный экран.
+
+**тесты поправлены по шести падениям.**
+
+- `defaults_localization` — вами (`serialPhoto` false); `rubka_columns` — своп восстановлен, ожидание исходное; `rubka_language_menu` — четыре языка; `trace_field_layout` — `lessThanOrEqualTo(400)`; `widget_test` — ControlRow «не короче» и прокрутка до «отмены» в date picker; `routine_plate_test` — `AppTicker` получает `dispose` в tearDown.
+
+**открыто.**
+
+- `.md` — по вашему «отложим».
+- `routine_plate_test` — правка от `AppTicker` ждёт прогона; если зависание останется — виноват не тикер, надобно отдельно воспроизводить первый и второй тесты поимённо.
+- прогон `flutter analyze` и `flutter test` после последних правок — жду вывода.
+
+**замечание о рисках.**
+
+- китайский и латынь — без носителя; термины «рутина», «след», «борт», «шифт» могут быть поправлены.
+- `wheel_picker` ужимает `side` приблизительной оценкою вертикальной потребности; на нестандартных экранах возможен остаток — прокрутка `DialogFrame` его ловит, но раскладка кнопок внизу может потребовать прокрутки.
+- `Routine.log` не участвует в журнале как отдельная запись; при миграциях старый лог потеряется у рутин, у коих ещё не было снимка с логом.
 
 **поставлено и проведено** нижеследующее, с оговорками по незакрытому.
 

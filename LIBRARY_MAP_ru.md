@@ -805,8 +805,8 @@ last modified: 2026-12-05 21:00.
 
 `TraceLayer extends ChangeNotifier implements TraceAccess` — проекция журнала
 для следов (тип `trace`). `_applyEntry` воспроизводит
-create/attach_file/update_items и отвергает неведомые действия явно
-(мёртвое письмо вместо молчаливого пустого следа). индексы: по объекту
+create/attach_file/update_items; неведомые действия трактуются как no-op
+(прямая совместимость, сообразно `ARCHITECTURE.md`). индексы: по объекту
 (`attachedTo`), по полю (`attachedToField`, `traceCountForField`), по слоту
 (`findFirstBySlot`, `findFirstByKindSlot`), имена медиа
 (`attachedMediaNames`). изменяющие методы: `createText`, `createChecklist`,
@@ -1143,140 +1143,15 @@ last modified: 2026-12-02 17:18.
 каталог не предан закреплению, посему времена изменения суть единственная
 его история.
 
-**[`tools/pisar/pisar.dart`](tools/pisar/pisar.dart)** — точка входа и конвейер породителя испытательных данных pisar.
+ныне здесь nightscribe — породитель детерминированных испытательных данных,
+заместивший pisar (тот, в свою очередь, argen). конвейер устраивает слои,
+ведёт исторический курсор сквозь них, внедряет отказы и конфликты импорта,
+уплотняет, вывозит и поверяет, что вывезенный ZIP ввозится чисто в свежую
+базу; дымовая оснастка прогоняет три пасса — clean, raw и dirty.
 
-last modified: 2026-12-09 00:12.
-
-устрояет слои, проводит исторический курсор сквозь них, внедряет отказы,
-записывает DLO, уплотняет, вывозит и проверяет, что вывезенный ZIP ввозится
-чисто в свежую базу. запускается `flutter test tools/pisar/pisar.dart`;
-доводы приходят из `PISAR_ARGS`. `runGenerator(args)` — конвейер;
-`resolveArgs()` — читает `PISAR_ARGS`. `_verifyImport({zipPath, originKey,
-verifyDir, verbose})` — ввозит ZIP чрез `ArchiveImportService` в свежую базу
-и терпит неудачу при ошибках ввоза, несовпадении числа строк с ZIP, пустом
-имени рутины либо пустой проекции следов. `_PisarPathProvider` — каталог
-документов на прогон; `_StubIdentity` — заглушка идентичности с общим ключом
-происхождения; `_ZipReader`, `_TempMediaRepo` — встроенные порты ввоза;
-`_buildGenParams`, `_buildGolden`, `_buildReport`, `_countZipEntries`,
-`_looksLikePisarOutput` — средства отчёта и выхода.
-
-**[`tools/pisar/pisar_smoker.dart`](tools/pisar/pisar_smoker.dart)** — трёхпроходная дымовая оснастка для pisar.
-
-last modified: 2026-12-09 00:13.
-
-проходы: `clean` (без внедрений; уплотнение и круговой прогон чрез
-`ArchiveImportService` приложения), `raw` (тот же план без уплотнения, ZIP
-сохраняется для осмотра; по желанию чрез `PISAR_KEEP_RAW`), `dirty` (с
-внедрениями; проверяет, что DLO порождается и уплотнение не срывается на
-спорных отказах). запускается `flutter test tools/pisar/pisar_smoker.dart`;
-параметры `PISAR_SEED`, `PISAR_K`, `PISAR_ENTRIES`, `PISAR_COMPACTIONS`,
-`PISAR_OUT`, `PISAR_KEEP_RAW`. состояние делится с `pisar.dart` чрез
-`pisar_state.json`, посему проходы резервируют непересекающиеся окна `seq`.
-`runSmoke()` — ведущий; `_boot(root, originKey)` — фабрика оснастки: свежая
-база над частным файлом SQLite, заглушка идентичности и производное
-соединение слоёв (`_PisarFixture` держит конкретные слои; без
-`journal.start()`, план ведёт каждую запись синхронно). `_runPass(...)` —
-устроение, резерв `seq`, план, сохранение снимков, необязательное внедрение,
-необязательное уплотнение, вывоз, запись `golden.json` и необязательная
-проверка; `_verifyRoundtrip(...)` — ввозит ZIP в свежую базу и проверяет,
-что каждая запись ложится новой строкой; `_writePassGolden(...)` — опорный
-файл для прохода.
-
-**[`tools/pisar/pisar_config.dart`](tools/pisar/pisar_config.dart)** — коэффициентная настройка породителя.
-
-last modified: 2026-12-08 23:01.
-
-`PisarConfig` — масштабный коэффициент `k` (лог-линейно по 1, 10, 100, 1000)
-приводит как горизонт (`timeSpanDays`), так и плотностные квоты (корни
-полей, ветви и глубина; рутины; следы по видам; внедряемые отказы по видам;
-медиа; конфликты импорта; отказы DLO; циклы уплотнения); `journalEntries`,
-коли положительно, ограничивает общее число строк. также несёт темп машины
-времени (`userTapSec`, `userShiftMin`, `userOffMin`), переключатели вывоза,
-`locale` и флаги прогона. `estimatePisarEntries(cfg)` — грубая оценка числа
-строк; `scaleConfigToTarget(cfg, target)` — масштабирует квоты к целевому
-числу строк, сохраняя `k`.
-
-**[`tools/pisar/pisar_state.dart`](tools/pisar/pisar_state.dart)** — постоянное состояние, разделяемое породителем и дымовой оснасткой.
-
-last modified: 2026-12-08 19:04.
-
-`PisarState` — `originKey`, `seq` (последнее потреблённое значение
-последовательности), `coefficients` (карта за последним порождением) и
-`generation`; `nextGeneration(...)` продвигает последовательность, посему
-прогоны и проходы никогда не делят окно `seq`. `stateFile()` —
-`tools/pisar/pisar_state.json`, разрешаемый относительно текущего рабочего
-каталога; `loadOrCreateState(...)` — загружает его либо пишет свежее
-(`PISAR_RESET_STATE=1` принуждает к свежему); `saveState(...)` — атомарная
-запись чрез временный файл.
-
-**[`tools/pisar/pisar_vocab.dart`](tools/pisar/pisar_vocab.dart)** — словарь породителя: по мотивам «Пикника на обочине», встроен в Dart, а не загружается из JSON.
-
-last modified: 2026-12-08 19:06.
-
-`NoteLength {short, medium, long}` и `PisarVocab` — имена коренных зон
-(`roots`), ключуемые слотом тексты заметок в трёх ярусах длины
-(`slotTextsShort`, `slotTextsMedium`, `slotTextsLong`) и сюжетные нити,
-отображающие каждый слот в список событий; `pickNote(rng, slot, length)` и
-`pickPlotNote(rng, plot, slot)` черпают из них.
-
-**[`tools/pisar/pisar_cursor.dart`](tools/pisar/pisar_cursor.dart)** — исторический курсор и машина состояний смены и отдыха.
-
-last modified: 2026-12-09 00:10.
-
-`PisarCursor` — проводит окно от `baseTime - spanDays` дней до `baseTime`:
-`start()` ставит его в начало и отверзает первую смену; `next()` возвращает
-`CursorMoment` (`at`, `phase`, `shiftStarted`, `shiftEnding`) либо null по
-исчерпании горизонта. касания разнесены на 1..`tapSec` секунд, смены длятся
-до `shiftMin` минут, отдых — до `offMin` минут; метки времени строго
-возрастают. `deterministicBaseTime(seed)` — конец горизонта, взятый с
-текущих стенных часов, дабы порождённая история заканчивалась сегодня.
-
-**[`tools/pisar/pisar_actions.dart`](tools/pisar/pisar_actions.dart)** — таблица действий: каждый вид действия, его вес и предикат, решающий, применимо ли оно ныне.
-
-last modified: 2026-12-08 23:32.
-
-`PisarActionKind` — структурные (поля, рутины, следы), временные (блоки,
-завершение, расписание, напоминания) и правительные действия; `PlanRoutine`,
-`PlanTrace`, `PisarPlanState` — снимок плана, который читают предикаты;
-`PisarActionSpec` — одна строка (вид, вес, предикат); `PisarActionTable` —
-веса относительны и перенормируются по применимым видам;
-`hasRunningRoutine(state)` — есть ли хотя бы одна рутина в движении.
-
-**[`tools/pisar/pisar_plan.dart`](tools/pisar/pisar_plan.dart)** — исполнитель: проводит одно полное порождение против набора живых слоёв.
-
-last modified: 2026-12-09 00:12.
-
-`PisarPlan` — `run()` сеет корни полей и проводит курсор до конца горизонта.
-каждый вид действия имеет одну ветвь исполнителя, вызывающую соответственный
-изменяющий метод прикладного слоя с исторической меткой времени и
-обновляющую `PisarPlanState`, дабы предусловия таблицы оставались точными.
-исполнитель берёт конкретные слои, ибо некоторые действия (`startBlock`,
-`createNode`, `createChecklist`) живут лишь на осуществлениях.
-
-**[`tools/pisar/pisar_injections.dart`](tools/pisar/pisar_injections.dart)** — внедрения отказов, мёртвых писем, конфликтов импорта и DLO.
-
-last modified: 2026-12-08 22:53.
-
-`injectFailures(...)` — одна спорная строка журнала на единицу `errorsByType`;
-`recordDeadLetters(...)` — мёртвые письма для первых `dloFailureCount`
-внедрённых отказов (идемпотентный upsert); `injectImportConflicts(...)` —
-клонирует идентичность существующей строки с расходящимся телом чрез
-`insertImported`, так что хранилище фиксирует конфликт; `writeDlo(...)` —
-`dlo.json` с неразрешёнными отказами проекций и конфликтами импорта,
-записанный до уплотнения; `runInjections(...)` — весь проход, который затем
-разрешает внедрённые конфликты как `keep_existing`, дабы уплотнение не было
-заблокировано. `InjectedFailure`, `PisarInjectionReport` — типы результатов.
-
-**[`tools/pisar/pisar_export.dart`](tools/pisar/pisar_export.dart)** — вывозной проход породителя.
-
-last modified: 2026-12-08 23:49.
-
-`PisarExportReport` — пути записанных изделий, null где пропущено;
-`exportJournalCopy(...)` — пишет ZIP-копию журнала (манифест, события NDJSON,
-индекс медиа, файлы медиа и `gen-params.json`, когда есть) с рыхлыми
-копиями рядом для осмотра, плюс заготовку состояния `data.json`, когда
-запрошено; `readJournalCopy(zipPath)` — читает ZIP обратно чрез строгий
-декодер приложения: null при отсутствии, бросает при повреждении.
+постатейная опись каталога здесь не держится: опись файлов, вес действий и
+пересмотр наполнения суть в `CHANGELOG.md`, открытые оговорки — в
+`ROADMAP.md`.
 
 ## с чего начать
 
@@ -1290,6 +1165,5 @@ last modified: 2026-12-08 23:49.
   отверзать связанный экран представления.
 - для общих границ и потока данных и журнала употреблять
   [`ARCHITECTURE.md`](ARCHITECTURE.md).
-- для порождения испытательного журнала вручную запускать
-  [`tools/pisar/pisar_smoker.dart`](tools/pisar/pisar_smoker.dart); параметры
-  см. в его шапке.
+- для порождения испытательного журнала вручную запускать дымовую оснастку
+  породителя из `tools/`; параметры см. в её шапке.

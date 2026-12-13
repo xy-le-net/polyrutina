@@ -175,9 +175,11 @@ class RubkaInterface extends ConsumerWidget {
       listen: false,
     ).read(i18nProvider)!;
 
-    final currentLabel = bort.mainScreen == 'days'
-        ? i18n.t('tab.days')
-        : i18n.t('tab.routines');
+    // The current landing screen is signalled by the icon alone: the
+    // closed pult carries no label, and its icon reflects the choice.
+    final currentIcon = bort.mainScreen == 'days'
+        ? Icons.calendar_month
+        : Icons.checklist;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -193,9 +195,7 @@ class RubkaInterface extends ConsumerWidget {
         controls: Pult(
           spec: PultSpec(
             id: 'main_screen_current',
-            icon: Icons.home_outlined,
-            label: currentLabel,
-            alwaysLabel: true,
+            icon: currentIcon,
             selected: true,
             subsBuilder: () => [
               PultSpec(

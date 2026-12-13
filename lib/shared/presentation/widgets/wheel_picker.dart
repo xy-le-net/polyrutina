@@ -10,6 +10,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 
 import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
+import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
@@ -19,6 +20,22 @@ double _availableDialogContentWidth(BuildContext context, BortMetrics metrics) {
   return (MediaQuery.sizeOf(context).width - frameSpace * 2)
       .clamp(0.0, double.infinity)
       .toDouble();
+}
+
+// The height the dialog's content can occupy before it overflows the
+// screen: screen minus keyboard, minus the root pult reserve the
+// DialogFrame sits below, minus the frame's own padding, then capped
+// at 0.9 the way DialogFrame caps its body.
+double _availableDialogContentHeight(
+  BuildContext context,
+  BortMetrics metrics,
+) {
+  final size = MediaQuery.sizeOf(context);
+  final insets = MediaQuery.viewInsetsOf(context);
+  final reserve = ControlRow.reserve(PultScope.of(context).smallSide);
+  final frameSpace = metrics.framePadding * 2 + metrics.stroke * 2;
+  final available = size.height - insets.bottom - reserve - frameSpace;
+  return (available * 0.9).clamp(0.0, double.infinity).toDouble();
 }
 
 // Widest month name in the current language at the caption size, with
@@ -213,11 +230,20 @@ class WheelValuePicker extends StatelessWidget {
     final container = ProviderScope.containerOf(context, listen: false);
     final i18n = container.read(i18nProvider)!;
     final metrics = BortMetrics.of(context, compact: true);
-    // Cell size drives the dialog width: seven cells per row at 0.9 of
-    // the pult side, six rows of weekdays.
-    final side = metrics.side
-        .clamp(0.0, _availableDialogContentWidth(context, metrics) / 4.9)
-        .toDouble();
+    // The side is capped by both axes: horizontally by seven cells at
+    // 0.9 side each, vertically by the header, the six-row grid, the
+    // time wheel and the reset pult. A large pult side on a short
+    // screen used to overflow the dialog past the buttons.
+    final availableW = _availableDialogContentWidth(context, metrics);
+    final availableH = _availableDialogContentHeight(context, metrics);
+    // Approximate per-side vertical demand: header 1.0, gap 0.3, grid
+    // 5.4, gap 0.5 (with time), wheel 2.8, gap 0.3, pult 1.0 — about
+    // 11.3 with time and 8.0 without. A small margin covers rounding.
+    final verticalDemand = withTime ? 11.5 : 8.2;
+    final sideFromW = availableW / 4.9;
+    final sideFromH = availableH / verticalDemand;
+    final ceiling = sideFromW < sideFromH ? sideFromW : sideFromH;
+    final side = metrics.side.clamp(0.0, ceiling).toDouble();
     final cellSize = side * 0.9;
     final gridW = cellSize * 7;
     final gridH = cellSize * 6;

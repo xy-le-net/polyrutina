@@ -16,6 +16,8 @@ import 'package:polyrutina/features/export_import/application/journal_archive_fo
 import 'package:polyrutina/features/routines/application/routine_access.dart';
 import 'package:polyrutina/features/traces/application/trace_access.dart';
 import 'package:polyrutina/features/traces/domain/trace.dart';
+import 'package:polyrutina/features/routines/domain/routine.dart'
+    show RoutineLogEntry;
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/domain/import_manifest.dart';
 import 'package:polyrutina/features/fields/domain/field_node.dart';
@@ -696,6 +698,16 @@ Future<void> _applyParsed(
   if (live != null) {
     if (p.lastPulseAt != null) live.lastPulseAt = p.lastPulseAt;
     if (p.completedAt != null) live.completedAt = p.completedAt;
+    // Copy the collapsed start/stop log from the manifest into the
+    // routine body. Imported log entries are ordinary routine data:
+    // they survive compaction and later replay, and they do not add
+    // journal rows of their own.
+    live.log
+      ..clear()
+      ..addAll([
+        for (final e in p.log)
+          RoutineLogEntry(kind: e.kind, start: e.start, end: e.end),
+      ]);
     await routineLayer.writeSnapshot(journal, live, at: at);
   }
 }

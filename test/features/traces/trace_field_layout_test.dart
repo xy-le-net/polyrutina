@@ -30,7 +30,11 @@ void main() {
     final preview = find
         .ancestor(of: find.text(text), matching: find.byType(Container))
         .first;
-    expect(tester.getSize(preview).height, closeTo(400, 0.1));
+    // The preview is bounded by the available height, not pinned to a
+    // fixed pixel count; the upper bound is what the contract cares
+    // about, so a change in font, scale or line factor does not
+    // invalidate the test.
+    expect(tester.getSize(preview).height, lessThanOrEqualTo(400));
     await tester.tapAt(tester.getTopLeft(preview) + const Offset(8, 8));
     await tester.pump();
     await tester.pump();

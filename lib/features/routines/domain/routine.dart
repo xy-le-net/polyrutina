@@ -59,7 +59,7 @@ class RoutineBlock {
       timeEdited = false;
     } else {
       startedAt = null;
-      timeEdited = accumulatorSeconds > 0;
+      timeEdited = seconds > 0;
     }
   }
 
@@ -80,6 +80,47 @@ class RoutineBlock {
       accumulatorSeconds: (j['accumulator'] as num?)?.toInt() ?? 0,
       startedAt: (j['started_at'] as num?)?.toInt(),
       timeEdited: j['time_edited'] as bool? ?? false,
+    );
+  }
+}
+
+// One collapsed log record: a start with an optional close. A null
+// end means the block was still running when the record was last
+// written. The record lives in the routine body and is preserved by
+// compaction together with the routine snapshot; it is not derived
+// from journal events on read.
+class RoutineLogEntry {
+  final String kind;
+  final int start;
+  int? end;
+
+  RoutineLogEntry({required this.kind, required this.start, this.end});
+
+  bool get open => end == null;
+
+  int? durationAt(int? now) {
+    final e = end;
+    if (e == null) return null;
+    final d = e - start;
+    return d > 0 ? d : 0;
+  }
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'start': start,
+    if (end != null) 'end': end,
+  };
+
+  factory RoutineLogEntry.fromJson(Map<String, dynamic> j) {
+    final kind = j['kind'];
+    final start = (j['start'] as num?)?.toInt();
+    if (kind is! String || kind.isEmpty || start == null) {
+      throw const FormatException('routine log entry: missing kind or start');
+    }
+    return RoutineLogEntry(
+      kind: kind,
+      start: start,
+      end: (j['end'] as num?)?.toInt(),
     );
   }
 }
@@ -109,6 +150,11 @@ class Routine {
   // history of both the delete and the restore.
   bool deleted;
 
+  // Collapsed start/stop log for every slot. Updated in place by the
+  // same mutations that move the timers; compaction preserves it
+  // together with the routine snapshot.
+  final List<RoutineLogEntry> log;
+
   String sourceKey;
   List<int> fieldParents;
   String? lastBlockKind;
@@ -126,10 +172,12 @@ class Routine {
     this.flags = 0,
     this.completed = false,
     this.deleted = false,
+    List<RoutineLogEntry>? log,
     this.sourceKey = '',
     List<int>? fieldParents,
     this.lastBlockKind,
-  }) : fieldParents = fieldParents ?? [];
+  }) : log = log ?? [],
+       fieldParents = fieldParents ?? [];
 
   int get lastActionAt {
     final lastPulse = lastPulseAt;
@@ -182,6 +230,23 @@ class Routine {
                 (block.accumulatorSeconds > 0 && !block.timeEdited),
           ));
 
+  // Log maintenance: append a start entry, close the latest open entry
+  // of the same kind (if any) with `at`. Both replay and live changes
+  // go through these two, so the log follows the timers faithfully.
+  void _logStart(String kind, int at) {
+    log.add(RoutineLogEntry(kind: kind, start: at));
+  }
+
+  void _logClose(String kind, int at) {
+    for (var i = log.length - 1; i >= 0; i--) {
+      final e = log[i];
+      if (e.kind != kind) continue;
+      if (!e.open) continue;
+      e.end = at;
+      return;
+    }
+  }
+
   bool startBlockAt(String kind, int at) {
     if (deleted) return false;
     final block = blockOf(kind);
@@ -191,6 +256,7 @@ class Routine {
     lastBlockKind = kind;
     completed = false;
     completedAt = null;
+    _logStart(kind, at);
     return true;
   }
 
@@ -199,6 +265,7 @@ class Routine {
     if (block == null || !block.isRunning) return false;
     block.pause(at: at);
     lastPulseAt = at;
+    _logClose(kind, at);
     return true;
   }
 
@@ -276,6 +343,7 @@ class Routine {
     'field_parents': fieldParents,
     'last_block_kind': lastBlockKind,
     'blocks': blocks.map((b) => b.toJson()).toList(),
+    'log': log.map((e) => e.toJson()).toList(),
   };
 
   // Lenient parsing: a damaged record must not take down the whole
@@ -305,6 +373,19 @@ class Routine {
       }
     }
 
+    final log = <RoutineLogEntry>[];
+    final rawLog = j['log'];
+    if (rawLog is List) {
+      for (final e in rawLog) {
+        if (e is! Map) continue;
+        try {
+          log.add(RoutineLogEntry.fromJson(Map<String, dynamic>.from(e)));
+        } catch (_) {
+          // Skip a single malformed entry; keep the rest.
+        }
+      }
+    }
+
     final rawNotice =
         (j['notice_before_sec'] as num?)?.toInt() ??
         (j['planned_seconds'] as num?)?.toInt() ??
@@ -331,6 +412,7 @@ class Routine {
       completed: j['completed'] as bool? ?? false,
       // Older snapshots have no tombstone flag; absence means alive.
       deleted: j['deleted'] as bool? ?? false,
+      log: log,
       sourceKey: j['source_key'] as String? ?? '',
       fieldParents:
           (j['field_parents'] as List?)

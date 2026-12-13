@@ -60,12 +60,13 @@ Future<void> showPultSheet({
         closeSheet: closeNow,
         leftHanded: leftHanded,
       );
-      // Physical alignment rather than directional: the root pult
-      // lands on the right in left-handed mode (PositionedDirectional
-      // mirrors under RTL), so its submenu belongs there too, and every
-      // other pult sheet follows the same rule.
+      // Directional alignment: `centerEnd` reads as the left edge under
+      // RTL, so in left-handed mode the sheet sits on the same side as
+      // the pults and the root pult's submenu stays next to the pult.
       return Align(
-        alignment: leftHanded ? Alignment.centerRight : Alignment.centerLeft,
+        alignment: leftHanded
+            ? AlignmentDirectional.centerEnd
+            : AlignmentDirectional.centerStart,
         child: Padding(
           // Keep the submenu clear of the fixed root pult.
           padding: EdgeInsets.only(top: ControlRow.reserve(state.smallSide)),

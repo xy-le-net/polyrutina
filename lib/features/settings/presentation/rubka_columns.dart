@@ -18,37 +18,26 @@ class RubkaColumns extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The columns keep their places in both hands: content on the left,
-    // controls on the right. Only the alignment flips in left-handed
-    // mode, so content hugs the outer edge (which is now on the right
-    // for content) and the controls hug the inner edge. The previous
-    // version swapped the columns and kept the alignment, pushing the
-    // two columns towards opposite screen edges and leaving pults on
-    // the wrong side of their sheets.
+    // Left-handed mode swaps the columns; the alignments stay put.
+    // Under RTL `centerStart` reads as the right edge and `centerEnd`
+    // as the left, so keeping both aligns makes the pults and labels
+    // hug the same central gap in both hands: the pult sits on the
+    // side its sheet expects, and the label lines up with it.
     final contentColumn = Expanded(
       flex: 3,
-      child: Align(
-        alignment: leftHanded
-            ? AlignmentDirectional.centerStart
-            : AlignmentDirectional.centerEnd,
-        child: content,
-      ),
+      child: Align(alignment: AlignmentDirectional.centerEnd, child: content),
     );
     final controlsColumn = Expanded(
       child: Align(
-        alignment: leftHanded
-            ? AlignmentDirectional.centerEnd
-            : AlignmentDirectional.centerStart,
+        alignment: AlignmentDirectional.centerStart,
         child: controls,
       ),
     );
     return Row(
       textDirection: TextDirection.ltr,
-      children: [
-        contentColumn,
-        SizedBox(width: side * 0.8),
-        controlsColumn,
-      ],
+      children: leftHanded
+          ? [controlsColumn, SizedBox(width: side * 0.8), contentColumn]
+          : [contentColumn, SizedBox(width: side * 0.8), controlsColumn],
     );
   }
 }

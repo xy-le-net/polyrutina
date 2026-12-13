@@ -3,17 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 void main() {
-  testWidgets('left-handed mode mirrors the 3:1 columns and their alignment', (
-    tester,
-  ) async {
+  testWidgets('left-handed mode swaps the 3:1 columns', (tester) async {
     Future<Rect> contentRect(bool leftHanded) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Directionality(
-              textDirection: leftHanded
-                  ? TextDirection.rtl
-                  : TextDirection.ltr,
+              textDirection: leftHanded ? TextDirection.rtl : TextDirection.ltr,
               child: SizedBox(
                 width: 400,
                 height: 50,
@@ -45,6 +41,9 @@ void main() {
     );
     expect(rightHandedContent.left, lessThan(rightHandedControls.left));
 
+    // Left-handed mode swaps the columns; alignments stay put, so
+    // under RTL the pult lands on the left and the label on the right
+    // — both hugging the central gap.
     final leftHandedContent = await contentRect(true);
     final leftHandedControls = tester.getRect(
       find.byKey(const ValueKey('controls')),

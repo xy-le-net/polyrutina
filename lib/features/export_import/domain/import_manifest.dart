@@ -35,6 +35,28 @@ class ImportManifest {
       }
     }
 
+    // Collapsed start/stop intervals for the routine's slots. The
+    // routine's own body carries the log; the archive copies it as a
+    // plain list of {kind, start, end?} objects. A malformed entry is
+    // skipped, the rest of the log and the routine survive.
+    final log = <ParsedLogEntry>[];
+    final rawLog = json['log'];
+    if (rawLog is List) {
+      for (final entry in rawLog) {
+        if (entry is! Map) continue;
+        final kind = entry['kind'] as String? ?? '';
+        final start = (entry['start'] as num?)?.toInt();
+        if (kind.isEmpty || start == null) continue;
+        log.add(
+          ParsedLogEntry(
+            kind: kind,
+            start: start,
+            end: (entry['end'] as num?)?.toInt(),
+          ),
+        );
+      }
+    }
+
     final traces = <ParsedTrace>[];
     final rawTraces = json['traces'];
     if (rawTraces is List) {
@@ -112,6 +134,7 @@ class ImportManifest {
       fieldParents: fieldParents,
       blocks: blocks,
       traces: traces,
+      log: log,
     );
   }
 
@@ -181,6 +204,7 @@ class ParsedRoutine {
     required this.lastActionAt,
     required this.blocks,
     required this.traces,
+    required this.log,
     this.lastPulseAt,
     this.completedAt,
     this.scheduledAt,
@@ -205,6 +229,7 @@ class ParsedRoutine {
   final List<int> fieldParents;
   final List<ParsedBlock> blocks;
   final List<ParsedTrace> traces;
+  final List<ParsedLogEntry> log;
 
   String get key => '$sourceDevice/$sourceFirstRun/$sourceRoutineId';
 }
@@ -219,6 +244,17 @@ class ParsedBlock {
   final String kind;
   final int accumulator;
   final bool timeEdited;
+}
+
+// One collapsed interval: a slot start with an optional end. The
+// archive log lives beside the routine in the manifest; on import it
+// is copied into the routine body unchanged.
+class ParsedLogEntry {
+  const ParsedLogEntry({required this.kind, required this.start, this.end});
+
+  final String kind;
+  final int start;
+  final int? end;
 }
 
 class ParsedTrace {

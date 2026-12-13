@@ -17,9 +17,12 @@ import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/features/routines/presentation/routine_flags.dart';
 import 'package:polyrutina/features/routines/presentation/timer_text.dart';
 import 'package:polyrutina/features/traces/presentation/trace_field.dart';
+import 'package:polyrutina/features/settings/presentation/time_log_dialog.dart';
 import 'package:polyrutina/shared/presentation/pults/pulse.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
+import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 
 /// Renders one routine block with its timer, trace inputs, and controls.
 ///
@@ -190,20 +193,20 @@ class RoutineBlockView extends ConsumerWidget {
       }
       cornerTop = pulse;
     } else if (showTotals && onToggleCompleted != null) {
-      // Header for the merged slot: total time on the left, the
-      // completion tick on the right.
+      // Header for the merged slot: total time (a link to the slot
+      // log) on the left, the completion tick on the right.
       cornerTop = Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (seconds > 0)
-            TimerText(
-              seconds: seconds,
-              running: false,
-              fg: fg,
-              dim: dim,
-              numberSize: numberSize,
-              colonVisible: colonVisible,
-              t: i18n.t,
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showRoutineLog(context, routine: routine),
+              child: LinkText(
+                text: fmtTime(seconds, i18n.t),
+                fontSize: numberSize,
+                onTap: () => showRoutineLog(context, routine: routine),
+              ),
             ),
           SizedBox(width: side * 0.15),
           PultTick(
@@ -482,34 +485,19 @@ class RoutineBlockView extends ConsumerWidget {
       }
     }
 
-    // The side column stays a vertical stack while it fits in four
-    // pults; beyond that it becomes a mosaic filled left to right,
-    // top to bottom. The mosaic width is two pult columns; if it does
-    // not fit, it wraps onto more rows and the slot grows in height.
+    // The side column follows the same rule as every other pult strip:
+    // a short list is a plain column, a long one becomes a two-column
+    // mosaic filled left to right, top to bottom. Block caps the
+    // column at a third of the body width, so an over-long mosaic
+    // wraps onto more rows and the slot grows in height rather than
+    // overflowing sideways.
     Widget? bodyTrailing;
     if (bodyPults.isNotEmpty) {
-      if (bodyPults.length > 4) {
-        bodyTrailing = SizedBox(
-          width: pultSide * 2 + side * 0.15,
-          child: Wrap(
-            spacing: side * 0.15,
-            runSpacing: side * 0.15,
-            alignment: WrapAlignment.end,
-            children: bodyPults,
-          ),
-        );
-      } else {
-        bodyTrailing = Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (var i = 0; i < bodyPults.length; i++) ...[
-              if (i > 0) SizedBox(height: side * 0.15),
-              bodyPults[i],
-            ],
-          ],
-        );
-      }
+      bodyTrailing = PultMosaic(
+        tileSize: pultSide,
+        spacing: side * 0.15,
+        children: bodyPults,
+      );
     }
 
     final headerPults = cornerTop;

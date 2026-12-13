@@ -262,8 +262,14 @@ Future<_RoutinePlateApp> _routinePlateApp(
   final resolvedTraceLayer = traceLayer ?? TraceLayer(_EmptyTraceRepository());
   final state = PultState();
   final i18n = await I18n.load('ru');
+  // The ticker owns a Timer from its constructor; pause() cancels it,
+  // but the ChangeNotifier survives unless it is disposed. Leaving it
+  // alive across tests used to hang the next testWidgets at pumpWidget,
+  // because the FakeAsync zone keeps the object subscribed.
+  addTearDown(ticker.dispose);
 
   return _RoutinePlateApp(
+    ticker: ticker,
     widget: ProviderScope(
       overrides: [
         operationalLayerProvider.overrideWith((ref) => bort),
@@ -300,13 +306,16 @@ class _RoutinePlateApp {
   final VoidCallback dispose;
   final Color checklistSignalBackground;
   final Color checklistSignalForeground;
+  // Kept so teardown can dispose it; see _routinePlateApp.
+  final AppTicker ticker;
 
-  const _RoutinePlateApp({
+  _RoutinePlateApp({
     required this.widget,
     required this.notifyListeners,
     required this.dispose,
     required this.checklistSignalBackground,
     required this.checklistSignalForeground,
+    required this.ticker,
   });
 }
 

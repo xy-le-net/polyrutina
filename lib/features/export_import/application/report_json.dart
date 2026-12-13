@@ -98,6 +98,10 @@ class ReportJson {
             'time_edited': block.timeEdited,
           },
       ],
+      // Collapsed start/stop log travels with the routine body. The
+      // routine archive carries it verbatim; the importer copies it
+      // back into the routine after the other fields are applied.
+      'log': [for (final entry in routine.log) entry.toJson()],
       'traces': traces,
     };
   }

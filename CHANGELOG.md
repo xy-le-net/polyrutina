@@ -8,7 +8,116 @@ releases are not reconstructed from incomplete commit messages. `0.1.2+23` in
 `pubspec.yaml` is the current package/build version, not evidence that a
 release was published.
 
+Updates are prepended at the top of this file, each block carrying a date and
+time mark; older entries are never reordered below newer ones.
+
 ## [Unreleased]
+
+### 2026-12-13 19:20 — nightscribe rework; disputable rows preserved through compaction
+
+Ten files were touched across nine editing sessions: six under
+`tools/nightscribe/`, one under `lib/features/export_import/application/`, plus
+two JSON configuration files and one auxiliary import in the compactor. The
+folder `tools/` is not committed, so the entries below are the record of that
+work rather than of a tracked diff; the three caveats are carried in
+`ROADMAP.md`.
+
+- `nightscribe_config.json` — the per-key comments were recast as "recommended
+  default …, value here …", and a `base_time` key with the value `null` was
+  added, meaning "the date of the current day". The divergence of the actual
+  `k = 10` from the recommended `3`, and of `d = 2` from `3`, is now explicit.
+- `nightscribe_config.dart` — a nullable `baseTime` field is parsed as
+  `(json['base_time'] as num?)?.toInt()`, and an absent key leaves the plan to
+  compute the date from the current day. `targetRoutines` changed from `2 * d`
+  to `20 * d`, without which the raised scheduling weight would have hit a
+  ceiling of four routines at `d = 2`; `toString` was extended with `baseTime`
+  and the absent-file fallback aligned with the new formula.
+- `nightscribe_actions.dart` — the base weight of `scheduleRoutine` was raised
+  from fifteen to a hundred fifty. `_grow` gained a named `floor` parameter
+  defaulting to `0.1`, with structural creations passing `0.02` so the graph
+  does not run ahead of the quota; `_shrink` is capped at one through
+  `min(1.0, …)`, having previously grown without bound above the target,
+  contrary to its own description.
+- `nightscribe_vocab.dart` — a five-value `ThreadArchetype` enum was added
+  (inspection, pursuit, interrogation, incident, routine shift); `PlotThread`
+  gained a required `archetype`, while `routineName` remains the preferred name
+  so the earlier plan keeps working. The thread list grew from six to twelve,
+  spread across the archetypes; routine names grew from ten to twenty and are
+  split by archetype in `routineNamesByArchetype`, the flat `routineNames`
+  remaining their union so `pickName(rng, routineNames)` is unbroken.
+  Checklists grew from four sets to eleven; the `pickRoutineName` and
+  `pickChecklistItemsForArchetype` pickers were added.
+- `nightscribe_injections.dart` — three public entry points were introduced:
+  `injectOneFailure` (a random kind of four, with the time `at`),
+  `recordDeadLetter` (a wrapper over the private helper), and
+  `injectOneConflict` (cloning a row with a divergent body, returning `null` on
+  failure). `runInjections` is kept as a batch helper but is marked as unused by
+  the plan; the injected conflict `sourceId` became
+  `900000 + rng.nextInt(100000)`, so rare in-pass injections do not collide.
+- `nightscribe_plan.dart` — the largest block. An `injectionsEnabled`
+  constructor flag gates the injection block, leaving clean and raw passes free
+  of it; `baseTime` comes from `config.baseTime ?? deterministicBaseTime()`.
+  Each moment rolls a failure (0.003) or a conflict (0.0008); trace and template
+  write an explicit letter, while the routine and field projections throw
+  themselves, and dead letters are not deferred — the model is honest: the
+  projection threw, the layer recorded. Routine selection became weighted: the
+  maps `_routineLastTouch` and `_routineScheduledAt`, `_pickRoutineWeighted`
+  over the five nearest past and five nearest future touches, a contribution of
+  `exp(-d/τ)` with τ of a day, a `0.3` multiplier for the future, weights
+  `0.1 + prox` for advancing actions and `0.5 + (1 − prox) · 0.5` for edits;
+  the `_advanceRoutine` and `_editRoutine` wrappers replaced `_currentRoutine`
+  everywhere. `_tryCreateThread` matches by exact name, then by the archetype
+  pool, then creates a new routine from the pool, with an optional decorative
+  rename at probability `0.1`. `_updateChecklistItems` now decrements at most
+  two items instead of all at once; `flagPortalBusted` sets
+  `JournalFlag.busted` rather than `complexOp`. The counters
+  `actionsExecuted`, `unknownActions`, `blocksAttempted/Succeeded/Failed`, and
+  `injectedFailures/DeadLetters/Conflicts` are public; `_execute` gained a
+  `default` branch with a counter and a log, and the empty `catch` blocks around
+  `startBlock`, `toggleBlockMutex`, and `respondToCall` were replaced by
+  counters and stderr logging under `verbose`. Status messages are tied to shift
+  endings through `_totalShiftEnds` and `_shiftEndsPerLog`.
+- `nightscribe.dart` — `runOnePass` passes `injectionsEnabled: inject`, the
+  `runInjections` call and `injectionReport` are gone, and `writeDlo` runs after
+  compaction and only under `inject`. `NightscribePassResult` was extended with
+  `injectedDeadLetters`, `actionsExecuted`, `unknownActions`, the block
+  counters, and `facts`; `facts` is copied, so the report holds no reference
+  into the disarmed plan.
+- `nightscribe_export.dart` — both export functions return
+  `({String path, int media})`, where `media` is the length of the list actually
+  added to the archive. `exportBoth` no longer scans the directory by the
+  `media_` prefix, an old approach that yielded zeros because inside the ZIP the
+  files sit under other names.
+- `nightscribe_smoker.dart` — `_withCompactions` threads `baseTime`, removing
+  the analyzer error "missing required argument". `PassSummary` was extended
+  with the pass result fields, including `factsCounts`, which are diagnostic
+  because `_writeReport` clears the categories. Clean and raw verification now
+  also requires zero `failures`, `conflicts`, and `injectedDeadLetters`, so the
+  disabling of injections is checked by the plan counters and not merely by an
+  empty DLO. The `_isInjectionArtifact` filter lets a dirty pass through when it
+  fails only on the `__nightscribe_injected_` and `__nightscribe_conflict`
+  markers, and a non-zero `unknownActions` count fails the smoke run, since it
+  means a desynchronization between the table and the executor.
+- `journal_compactor.dart` — `CompactResult` was extended with
+  `preservedEntries` and `preserveErrors`, both defaulting to empty so earlier
+  calls do not break. Every row flagged `disputable` is collected before
+  `clearEntries()` and fed back through `journal.importEntry(e)` at the end of
+  the transaction — the only known path that accepts ready-made `originKey` and
+  `seq`. A conflict or an exception is written to `preserveErrors` and the
+  transaction continues: half preserved is better than the fall of the whole
+  compaction. Dead letters are not carried over by hand: a `reread()` after the
+  transaction lets the projections throw again on the disputable rows, and
+  `recordProjectionFailure` creates fresh letters.
+
+**Consequences.** The number of scheduled routines grows by roughly an order of
+magnitude through the `20d` formula and the scheduling weight of 150; injections
+are spread across the whole horizon and survive compaction with their
+`origin_key` and `seq` intact; routine selection no longer strikes at the first
+unfinished routine but distributes by proximity weights with an asymmetry in
+favour of the past; twelve threads activate without depending on an exact
+routine name; status messages by shift endings give ten progress points across
+the horizon; clean and raw passes are guaranteed free of injections at the plan
+level, and not merely by an absent DLO.
 
 ### Added
 
