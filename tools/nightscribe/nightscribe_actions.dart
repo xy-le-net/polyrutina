@@ -324,7 +324,7 @@ class NightscribeActionTable {
       // Block 1 — structural.
       NightscribeActionSpec(
         kind: ActionKind.createFieldNode,
-        base: 20,
+        base: 60,
         adaptive: (s) => _grow(s.fields, s.targetFields, floor: 0.02),
       ),
       NightscribeActionSpec(
@@ -334,7 +334,7 @@ class NightscribeActionTable {
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachNode,
-        base: 10,
+        base: 20,
         adaptive: (s) => _grow(s.branches, s.targetBranches, floor: 0.02),
       ),
       NightscribeActionSpec(
@@ -371,8 +371,8 @@ class NightscribeActionTable {
       ),
       NightscribeActionSpec(
         kind: ActionKind.completeRoutine,
-        base: 5,
-        adaptive: (s) => min(3.0, s.openCount.toDouble() / 2.0),
+        base: 2,
+        adaptive: (s) => min(1.0, s.openCount.toDouble() / 2.0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.reopenRoutine,
@@ -388,7 +388,7 @@ class NightscribeActionTable {
       // action pool and starving productive work.
       NightscribeActionSpec(
         kind: ActionKind.scheduleRoutine,
-        base: 300,
+        base: 200,
         adaptive: (s) => _grow(s.scheduledCount, s.routines.length),
       ),
       NightscribeActionSpec(
@@ -440,11 +440,14 @@ class NightscribeActionTable {
       // Block 4 — timer.
       NightscribeActionSpec(
         kind: ActionKind.startBlock,
-        base: 25,
+        base: 10,
         adaptive: (s) => s.routines.isEmpty
             ? 0.0
-            : (1.0 - s.runningCount / s.routines.length) *
-                  max(1, s.routines.length),
+            : min(
+                5.0,
+                (1.0 - s.runningCount / s.routines.length) *
+                    max(1, s.routines.length),
+              ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.pauseBlock,
@@ -465,7 +468,7 @@ class NightscribeActionTable {
       // Block 5 — traces.
       NightscribeActionSpec(
         kind: ActionKind.writeTextTrace,
-        base: 20,
+        base: 30,
         adaptive: (s) => _threadMult(s, ActionKind.writeTextTrace),
       ),
       NightscribeActionSpec(
@@ -484,27 +487,27 @@ class NightscribeActionTable {
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachPhoto,
-        base: 10,
+        base: 20,
         adaptive: (s) => _grow(s.mediaPhotos, s.targetPhoto),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachAudio,
-        base: 5,
+        base: 10,
         adaptive: (s) => _grow(s.mediaAudios, s.targetAudio),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachVideo,
-        base: 3,
+        base: 6,
         adaptive: (s) => _grow(s.mediaVideos, s.targetVideo),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachGeo,
-        base: 4,
+        base: 8,
         adaptive: (s) => _grow(s.mediaGeos, s.targetGeo),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachFile,
-        base: 2,
+        base: 4,
         adaptive: (s) => _grow(s.mediaFiles, s.targetFile),
       ),
       NightscribeActionSpec(

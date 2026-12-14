@@ -165,8 +165,8 @@ class NightscribeConfig {
       return NightscribeConfig(
         seed: 2024,
         k: 3,
-        d: 3,
-        compactions: 1,
+        d: 2,
+        compactions: 2,
         out: Directory('tools/nightscribe/out'),
         keepRaw: false,
         locale: 'ru',

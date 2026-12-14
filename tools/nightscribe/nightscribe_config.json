@@ -5,10 +5,10 @@
   "seed": 2024,
 
   "_k_comment": "Recommended default 3. Horizon in months: past window and scheduling depth. Value here overrides the recommended default.",
-  "k": 1,
+  "k": 3,
 
   "_d_comment": "Recommended default 3. Density coefficient: target journal rows per day is d * 10. Value here overrides the recommended default.",
-  "d": 1,
+  "d": 2,
 
   "_compactions_comment": "Recommended default 1. How many mid-run compactions the pipeline performs after the plan finishes. Value here matches the recommended default.",
   "compactions": 2,

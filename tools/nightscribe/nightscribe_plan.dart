@@ -18,18 +18,31 @@
 // weight, and future carries a 0.3 multiplier.
 //
 // Completion is soft on scheduled work. A routine scheduled within the
-// next five days is picked for completion with a 0.01 multiplier; a
-// routine scheduled further out gets 0.1; an unscheduled routine gets
-// 1.0. Only unscheduled routines are completed at the full rate, so
-// the population of scheduled routines is preserved against
+// next five days is almost never completed; a routine scheduled
+// further out is 10x protected; unscheduled routines complete at the
+// full rate. Only unscheduled routines are completed at the full rate,
+// so the population of scheduled routines is preserved against
 // completion. Scheduling weight is raised in the action table so the
 // population of scheduled routines grows.
+//
+// Scheduling targets the future only. The due date is drawn uniformly
+// from [baseTime + 6d, baseTime + k*30d], so every schedule sits
+// strictly after the horizon's end. The former window started at
+// `at + 1d` and clamped at `baseTime`, which meant roughly half of all
+// schedules piled onto `baseTime` — i.e. "now" at end of run.
+//
+// Shift and bort series are accumulated by the plan itself. The
+// wall-clock `OperationalLayer.tickBort()` path barely advances during
+// a fast historical run, so the plan tracks per-day totals and calls
+// `applySeriesMonth` on each midnight crossing; without this both
+// `shift_history.json` and `bort_history.json` stayed as `{}`.
 //
 // Injections are inline: the cycle rolls a small probability each step
 // and, when it fires, writes a disputable row through injectOneFailure
 // (or an import conflict through injectOneConflict).
 //
-// Status messages are emitted on ten distributed shift-end moments.
+// Status is emitted on ten distributed shift-end moments, in three
+// sections: [timeline], [actions], [state].
 //
 // Shift phase transitions come from the cursor (phaseStarted/phaseEnded)
 // and are applied directly, bypassing the action table.
@@ -85,12 +98,19 @@ class NightscribePlan {
     this.onProgress,
     this.onStep,
     this.verbose = false,
-  });
+  }) : _injectionRng = Random(
+         config.seed ^ 0x5DEECE66D, // distinct stream, still deterministic
+       );
 
   final NightscribeLayers layers;
   final NightscribeConfig config;
   final NightscribePlanState state;
   final Random rng;
+
+  /// Separate RNG for injection rolls, so that enabling injections does
+  /// not perturb the plan's own trajectory. Both are seeded from
+  /// config.seed, but drawn independently.
+  final Random _injectionRng;
   final Directory mediaDir;
 
   final void Function(double)? onProgress;
@@ -129,6 +149,14 @@ class NightscribePlan {
   /// schedule due dates so they never point past the horizon.
   int _baseTime = 0;
 
+  /// Historical day tracking. The wall-clock `tickBort` path never
+  /// advances during a fast historical run, so the plan accumulates
+  /// per-day totals itself and flushes them to the series via
+  /// `applySeriesMonth` on each midnight crossing.
+  int _lastDayStart = 0;
+  int _shiftSecondsOnDay = 0;
+  int _bortSecondsOnDay = 0;
+
   // Status cadence, computed once at run start.
   int _totalShiftEnds = 0;
   int _shiftEndsPerLog = 1;
@@ -136,6 +164,12 @@ class NightscribePlan {
 
   double get _failureProbability => 0.003;
   double get _conflictProbability => 0.0008;
+
+  /// Midnight (unix seconds) of the day containing [unixSec].
+  static int _dayStartOf(int unixSec) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
+    return DateTime(dt.year, dt.month, dt.day).millisecondsSinceEpoch ~/ 1000;
+  }
 
   Future<void> run() async {
     await mediaDir.create(recursive: true);
@@ -168,6 +202,7 @@ class NightscribePlan {
     );
     final startTime = baseTime - config.k * 30 * 86400;
     final totalSpan = baseTime - startTime;
+    _lastDayStart = _dayStartOf(startTime);
 
     _totalShiftEnds =
         (totalSpan /
@@ -189,6 +224,18 @@ class NightscribePlan {
       final moment = cursor.next();
       if (moment == null) break;
       _currentAt = moment.at;
+
+      // Accumulate the step into the current historical day; flush any
+      // days that closed. The step runs entirely in `moment.phase`
+      // (shift or off) because the cursor cuts at phase boundaries.
+      final step = moment.at - moment.prevAt;
+      _bortSecondsOnDay += step;
+      if (moment.phase == 'shift') _shiftSecondsOnDay += step;
+      final currentDayStart = _dayStartOf(moment.at);
+      if (currentDayStart > _lastDayStart) {
+        await _flushDay();
+        _lastDayStart = currentDayStart;
+      }
 
       if (moment.phaseStarted) {
         await _startShift(moment.at);
@@ -212,9 +259,13 @@ class NightscribePlan {
       }
 
       if (injectionsEnabled) {
-        if (rng.nextDouble() < _failureProbability) {
+        // Injection rolls use their own RNG so that enabling injections
+        // does not perturb the plan's trajectory; without this, dirty
+        // diverges from clean/raw and can end with, say, no field nodes
+        // at all.
+        if (_injectionRng.nextDouble() < _failureProbability) {
           await _inlineFailure(moment.at);
-        } else if (rng.nextDouble() < _conflictProbability) {
+        } else if (_injectionRng.nextDouble() < _conflictProbability) {
           await _inlineConflict(moment.at);
         }
       }
@@ -247,14 +298,46 @@ class NightscribePlan {
       final elapsed = moment.at - startTime;
       onProgress?.call(elapsed / totalSpan);
     }
+
+    // Flush the last partial day and persist every series to disk
+    // before the caller proceeds to compaction and export. Without the
+    // explicit save the pending per-series timers would be cancelled
+    // during dispose, and bort_history.json / shift_history.json would
+    // stay as `{}`.
+    await _flushDay();
+    for (final s in layers.operationalLayer.series.values) {
+      try {
+        await s.saveNow();
+      } catch (_) {}
+    }
     onProgress?.call(1.0);
+  }
+
+  /// Persists the counters of `_lastDayStart` into the shift and bort
+  /// series and journals the month entry, then resets them.
+  Future<void> _flushDay() async {
+    if (_shiftSecondsOnDay <= 0 && _bortSecondsOnDay <= 0) return;
+    final dt = DateTime.fromMillisecondsSinceEpoch(_lastDayStart * 1000);
+    final atFlush = _lastDayStart + 86400;
+    if (_shiftSecondsOnDay > 0) {
+      layers.operationalLayer.applySeriesMonth('shift', 0, dt.year, dt.month, {
+        dt.day: min(86400, _shiftSecondsOnDay),
+      }, at: atFlush);
+    }
+    if (_bortSecondsOnDay > 0) {
+      layers.operationalLayer.applySeriesMonth('bort', 0, dt.year, dt.month, {
+        dt.day: min(86400, _bortSecondsOnDay),
+      }, at: atFlush);
+    }
+    _shiftSecondsOnDay = 0;
+    _bortSecondsOnDay = 0;
   }
 
   // ---- Inline injections ----
 
   Future<void> _inlineFailure(int at) async {
     try {
-      final failure = await injectOneFailure(layers, rng, at);
+      final failure = await injectOneFailure(layers, _injectionRng, at);
       if (failure == null) return;
       injectedFailures++;
       if (failure.kind == 'trace' || failure.kind == 'template') {
@@ -270,7 +353,7 @@ class NightscribePlan {
 
   Future<void> _inlineConflict(int at) async {
     try {
-      final conflict = await injectOneConflict(layers, rng, at);
+      final conflict = await injectOneConflict(layers, _injectionRng, at);
       if (conflict != null) injectedConflicts++;
     } catch (error) {
       if (verbose) {
@@ -292,8 +375,6 @@ class NightscribePlan {
     final pct = ((at - startTime) / totalSpan * 100).toStringAsFixed(0);
     final rows = await _safeCount();
 
-    // Section 1 — timeline: progress, historical and wall time, shift
-    // position, portal state. Independent of plan action counts.
     stderr.writeln(
       'nightscribe [timeline] $pct% hist=$date wall=${wall}s '
       'shifts=$_shiftEndsSeen/$_totalShiftEnds '
@@ -301,8 +382,6 @@ class NightscribePlan {
       'portal=${state.portalOpen ? "open" : "closed"}'
       '(${state.portalAgeSteps})',
     );
-
-    // Section 2 — actions: what the executor has dispatched so far.
     stderr.writeln(
       'nightscribe [actions] executed=$actionsExecuted '
       'unknown=$unknownActions '
@@ -310,11 +389,10 @@ class NightscribePlan {
       'attempt=$blocksAttempted '
       'fail=$blocksFailed',
     );
-
-    // Section 3 — state: journal, routines, threads, Others, media,
-    // facts, totals, and the injection counters. The densest line.
     stderr.writeln(
       'nightscribe [state] rows=$rows '
+      'fields=${state.fields}/${state.targetFields} '
+      'branches=${state.branches}/${state.targetBranches} '
       'routines total=${state.routines.length} '
       'open=${state.openCount} '
       'done=${state.completedCount} '
@@ -555,10 +633,27 @@ class NightscribePlan {
     final rootId = layers.fieldLayer.rootId;
     if (rootId == null) return;
     final name = NightscribeVocab.pickName(rng, NightscribeVocab.fieldBranches);
+    // Pick a parent that builds depth. With only the root present, root
+    // is the natural choice; once a few nodes exist, prefer one that
+    // already has children (60%), otherwise any node. This makes the
+    // field graph a real tree rather than a flat fan under root, and
+    // gives `attachNode` a foundation to build multi-parent edges on.
+    final allNodes = layers.fieldLayer.nodes.values.toList();
+    int parentId = rootId;
+    if (allNodes.length > 1) {
+      final withChildren = allNodes
+          .where((n) => n.children.isNotEmpty)
+          .toList();
+      if (withChildren.isNotEmpty && rng.nextDouble() < 0.6) {
+        parentId = withChildren[rng.nextInt(withChildren.length)].id;
+      } else {
+        parentId = allNodes[rng.nextInt(allNodes.length)].id;
+      }
+    }
     await layers.fieldLayer.createNode(
       layers.journal,
       name: name,
-      parentId: rootId,
+      parentId: parentId,
       at: at,
     );
     state.fields++;
@@ -738,28 +833,17 @@ class NightscribePlan {
     if (pool.isEmpty) return;
     final pr = _pickRoutineWeighted(pool: pool, advancing: false);
     if (pr == null) return;
-    // Sample uniformly over the truly available future window,
-    // skipping the first six days. The earlier formula drew
-    // [at+1d, at+1d+schedulingDepthSec] and clamped at baseTime, so
-    // ~51% of draws landed exactly at baseTime and the rest skewed
-    // toward it; combined with the suppressed completion weight in
-    // [at, at+5d], schedules piled up at "now" at end of run. Mixing
-    // near [at+6d, at+30d] with far [at+30d, baseTime] keeps the
-    // distribution smooth and pushes everything past the quiet zone.
-    final windowStart = at + 6 * 86400;
-    if (windowStart >= _baseTime) return;
-    final nearEnd = min(windowStart + 24 * 86400, _baseTime);
-    final farStart = nearEnd;
-    int due;
-    if (rng.nextDouble() < 0.4 || farStart >= _baseTime) {
-      final span = nearEnd - windowStart;
-      due = span <= 0
-          ? windowStart
-          : windowStart + (rng.nextDouble() * span).floor();
-    } else {
-      final span = _baseTime - farStart;
-      due = span <= 0 ? farStart : farStart + (rng.nextDouble() * span).floor();
-    }
+    // Target the future only: draw uniformly from [baseTime + 6d,
+    // baseTime + k*30d], so every schedule sits strictly after the
+    // horizon's end. The earlier window started at `at + 1d` and
+    // clamped at `baseTime`, so roughly half of all schedules piled
+    // onto `baseTime` — i.e. "now" at end of run.
+    final horizonSec = config.k * 30 * 86400;
+    final windowStart = _baseTime + 6 * 86400;
+    final windowEnd = _baseTime + horizonSec;
+    if (windowStart >= windowEnd) return;
+    final span = windowEnd - windowStart;
+    final due = windowStart + (rng.nextDouble() * span).floor();
     if (due <= at) return;
     await layers.routineLayer.setSchedule(
       layers.journal,

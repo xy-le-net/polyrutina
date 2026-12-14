@@ -39,6 +39,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
@@ -507,6 +508,12 @@ Future<List<PassSummary>> runSmoke({
 void main() {
   test('nightscribe smoke: clean, raw, dirty', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // Each pass opens a fresh in-memory AppDb, and _verifyRoundtrip
+    // opens another for the verifier. They share no QueryExecutor
+    // (every one is NativeDatabase.memory()), so the drift
+    // multiple-database warning is noise in this harness. The flag is
+    // global per isolate; setting it here covers all three passes.
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final config = await NightscribeConfig.load();
     final state = await loadOrCreateState();
     final summaries = await runSmoke(

@@ -31,6 +31,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:archive/archive_io.dart';
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart' show Brightness;
 import 'package:flutter_test/flutter_test.dart';
@@ -677,6 +678,18 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       errors.add('$emptyRoutineNames routine(s) have empty names after import');
     }
 
+    // The field graph must survive the roundtrip: more than the single
+    // root node means createFieldNode and attachNode actually produced
+    // a tree, not a fan of one. A flat tree is a plan-side signal that
+    // the weight balance is wrong; a flat tree after import is a real
+    // bug and should fail verification.
+    final fieldCount = verifier.fieldLayer.nodes.length;
+    if (fieldCount < 2) {
+      errors.add(
+        'field projection is degenerate after import: $fieldCount node(s)',
+      );
+    }
+
     return (verified: errors.isEmpty, errors: errors);
   } finally {
     await verifier.dispose();
@@ -749,6 +762,11 @@ Future<void> runPipeline({String? configPath}) async {
 void main() {
   test('nightscribe pipeline', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // Every pass opens a fresh in-memory AppDb, and the roundtrip check
+    // opens another for the verifier. They share no QueryExecutor (each
+    // is NativeDatabase.memory()), so the drift multiple-database
+    // warning is noise in this harness; silence it.
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     await runPipeline();
   }, timeout: const Timeout(Duration(minutes: 10)));
 }

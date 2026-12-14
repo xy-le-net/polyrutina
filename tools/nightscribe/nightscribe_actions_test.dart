@@ -32,7 +32,7 @@ NightscribePlanState _state({int d = 3}) => NightscribePlanState(
   targetGeo: 2 * d,
   targetFile: d,
   targetOthers: d,
-  targetThreads: 1 + d ~/ 3,
+  targetThreads: 1 + d,
 );
 
 PlanRoutine _routine({
@@ -233,22 +233,22 @@ void main() {
     test('createFieldNode at target uses the 0.02 floor', () {
       final s = _state(d: 3);
       s.fields = 3;
-      // base 20 * 0.02 = 0.4
-      expect(_w(ActionKind.createFieldNode, s), closeTo(0.4, 1e-9));
+      // base 60 * 0.02 = 1.2
+      expect(_w(ActionKind.createFieldNode, s), closeTo(1.2, 1e-9));
     });
 
     test('attachNode at target uses the 0.02 floor', () {
       final s = _state(d: 3);
       s.branches = 3;
-      // base 10 * 0.02 = 0.2
-      expect(_w(ActionKind.attachNode, s), closeTo(0.2, 1e-9));
+      // base 20 * 0.02 = 0.4
+      expect(_w(ActionKind.attachNode, s), closeTo(0.4, 1e-9));
     });
 
     test('scheduleRoutine at 0/0 falls back to 1.0 (empty pool)', () {
       // _grow returns 1.0 when target <= 0; with no routines, target
       // is 0, so scheduleRoutine keeps its full base.
       final s = _state(d: 3);
-      expect(_w(ActionKind.scheduleRoutine, s), closeTo(300.0, 1e-9));
+      expect(_w(ActionKind.scheduleRoutine, s), closeTo(200.0, 1e-9));
     });
   });
 
@@ -392,7 +392,7 @@ void main() {
     test('writeTextTrace doubles with a matching thread beat', () {
       final s = _state();
       // No thread: adaptive 1.0.
-      expect(_w(ActionKind.writeTextTrace, s), closeTo(20.0, 1e-9));
+      expect(_w(ActionKind.writeTextTrace, s), closeTo(30.0, 1e-9));
       // With a thread whose next beat is writeTextTrace.
       s.threads.add(
         PlanThread(
@@ -402,8 +402,8 @@ void main() {
           otherName: 'X',
         ),
       );
-      // adaptive 2.0; base 20 * 2 = 40
-      expect(_w(ActionKind.writeTextTrace, s), closeTo(40.0, 1e-9));
+      // adaptive 2.0; base 30 * 2 = 60
+      expect(_w(ActionKind.writeTextTrace, s), closeTo(60.0, 1e-9));
     });
 
     test(
@@ -490,9 +490,12 @@ void main() {
         if (k == ActionKind.scheduleRoutine) scheduled++;
       }
       // scheduleRoutine's share on an empty state is roughly
-      // 300 / total; total is dominated by 300 plus a few hundred from
-      // other positive kinds. Expect at least a third of the picks.
-      expect(scheduled, greaterThan(trials ~/ 3));
+      // 200 / total; total carries 200 from scheduleRoutine, 200 from
+      // startShift (excluded only by the plan's picker, not by the
+      // table's), and a few hundred from the rest. Expect a quarter of
+      // the picks; a stronger floor would be brittle to further weight
+      // changes.
+      expect(scheduled, greaterThan(trials ~/ 4));
     });
   });
 }
