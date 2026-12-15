@@ -15,7 +15,6 @@ import 'package:polyrutina/features/routines/application/routine_layer.dart';
 import 'package:polyrutina/features/fields/application/field_layer.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
-import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
@@ -78,23 +77,18 @@ class _RoutineListModel {
   }
 }
 
-// Visible buckets for one field node. Ordering on screen is fixed:
-// active, today, overdue, other, done, deleted.
+// Visible buckets for one field node. Categories are independent
+// filter buckets: each routine is classified into exactly one bucket,
+// and the flag selects which buckets show. Sort order is fixed:
+// running -> open -> scheduled -> completed.
 class _RoutineGroups {
-  final List<Routine> active = [];
-  final List<Routine> today = [];
-  final List<Routine> overdue = [];
-  final List<Routine> other = [];
-  final List<Routine> done = [];
-  final List<Routine> deleted = [];
+  final List<Routine> running = [];
+  final List<Routine> open = [];
+  final List<Routine> scheduled = [];
+  final List<Routine> completed = [];
 
   bool get isEmpty =>
-      active.isEmpty &&
-      today.isEmpty &&
-      overdue.isEmpty &&
-      other.isEmpty &&
-      done.isEmpty &&
-      deleted.isEmpty;
+      running.isEmpty && open.isEmpty && scheduled.isEmpty && completed.isEmpty;
 }
 
 class _FieldTreePlan {
@@ -104,7 +98,6 @@ class _FieldTreePlan {
     required this.expanded,
     required this.hasChildren,
     required this.groups,
-    required this.doneExpanded,
     required this.traceCount,
     required this.children,
     required this.childEnds,
@@ -117,7 +110,6 @@ class _FieldTreePlan {
   final bool expanded;
   final bool hasChildren;
   final _RoutineGroups groups;
-  final bool doneExpanded;
   final int traceCount;
   final List<_FieldTreePlan> children;
   final List<int> childEnds;
@@ -132,15 +124,6 @@ class _DividerRow extends _NodeRow {}
 class _RoutineRow extends _NodeRow {
   _RoutineRow(this.routine);
   final Routine routine;
-}
-
-class _TraceListRow extends _NodeRow {}
-
-class _DoneHeaderRow extends _NodeRow {
-  _DoneHeaderRow(this.count, this.expanded, this.nodeId);
-  final int count;
-  final bool expanded;
-  final int nodeId;
 }
 
 class RoutinesTab extends ConsumerStatefulWidget {
@@ -161,11 +144,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   bool _orphansDoneExpanded = false;
   bool _activeExpanded = false;
   bool _allDoneExpanded = false;
-  bool _onlyRunning = false;
-  // Display filters. Routines that do not match stay hidden.
-  bool _showCompleted = true;
-  bool _showScheduled = true;
-  bool _showDeleted = false;
   bool _initializedTreeState = false;
 
   int _lastMinute = 0;
@@ -282,19 +260,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     _saveTreeState();
   }
 
-  void _toggleDone(int id) {
-    setState(() {
-      _activeExpanded = false;
-      _allDoneExpanded = false;
-      if (_expandedDone.contains(id)) {
-        _expandedDone.remove(id);
-      } else {
-        _expandedDone.add(id);
-      }
-    });
-    _saveTreeState();
-  }
-
   void _toggleAllField(int id) {
     setState(() {
       _activeExpanded = false;
@@ -323,18 +288,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         _expandedAllFields.clear();
       }
       _orphansExpanded = expanded;
-    });
-    _saveTreeState();
-  }
-
-  void _setAllDoneExpanded(bool expanded) {
-    final fields = ref.read(fieldLayerProvider);
-    setState(() {
-      _expandedDone
-        ..clear()
-        ..addAll(expanded ? fields.nodes.keys : const <int>{});
-      _orphansDoneExpanded = expanded;
-      _allDoneExpanded = expanded;
     });
     _saveTreeState();
   }
@@ -956,87 +909,55 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  _RoutineGroups _splitRoutines(
-    List<Routine> routines,
-    int now, {
-    Set<int> excludedIds = const {},
-    bool sortRunningByLastAction = false,
-  }) {
+  // Classify routines into the four filter buckets and apply the
+  // current visibility flags from the operational layer. The `open`
+  // flag is broad ("not completed") and subsumes running and scheduled
+  // routines; the narrower flags select those subsets when `open` is
+  // off.
+  _RoutineGroups _splitRoutines(List<Routine> routines) {
     final groups = _RoutineGroups();
-    final dayStart = BortTime().dayStartBefore(DateTime.now());
-    final dayEnd = dayStart + Duration.secondsPerDay;
+    final bort = ref.read(operationalLayerProvider);
+
+    bool visible(Routine r) {
+      if (r.deleted) return false;
+      if (r.completed) return bort.routineShowCompleted;
+      if (bort.routineShowOpen) return true;
+      if (bort.routineShowRunning && r.runningBlock != null) return true;
+      if (bort.routineShowScheduled && r.scheduledAt != null) return true;
+      return false;
+    }
 
     int sortPulse(Routine r) => r.lastPulseAt ?? r.lastActionAt;
-    int scheduleDistance(Routine r) => (r.scheduledAt! - now).abs();
 
     for (final r in routines) {
-      if (excludedIds.contains(r.id)) continue;
-      if (r.deleted) {
-        if (_showDeleted) groups.deleted.add(r);
-        continue;
-      }
+      if (!visible(r)) continue;
       if (r.completed) {
-        if (_showCompleted) groups.done.add(r);
-        continue;
-      }
-      final scheduled = r.scheduledAt;
-      if (scheduled != null &&
-          _showScheduled &&
-          scheduled >= dayStart &&
-          scheduled < dayEnd) {
-        groups.today.add(r);
-        continue;
-      }
-      if (r.isOverdueAt(now)) {
-        groups.overdue.add(r);
+        groups.completed.add(r);
+      } else if (r.runningBlock != null) {
+        groups.running.add(r);
+      } else if (r.scheduledAt != null) {
+        groups.scheduled.add(r);
       } else {
-        final running = r.runningBlock != null;
-        if (running || (scheduled != null && scheduled >= dayEnd)) {
-          groups.active.add(r);
-        } else {
-          groups.other.add(r);
-        }
+        groups.open.add(r);
       }
     }
 
-    void sortActive(List<Routine> list) {
-      list.sort((a, b) {
-        final aRun = a.runningBlock != null;
-        final bRun = b.runningBlock != null;
-        if (aRun && !bRun) return -1;
-        if (!aRun && bRun) return 1;
-        if (aRun && bRun) {
-          if (sortRunningByLastAction) {
-            return b.lastActionAt.compareTo(a.lastActionAt);
-          }
-          final at = a.runningBlock?.startedAt ?? 0;
-          final bt = b.runningBlock?.startedAt ?? 0;
-          return bt.compareTo(at);
-        }
-        final aSchedule = a.scheduledAt;
-        final bSchedule = b.scheduledAt;
-        if (aSchedule != null && bSchedule != null) {
-          final byDistance = scheduleDistance(a).compareTo(scheduleDistance(b));
-          if (byDistance != 0) return byDistance;
-        } else if (aSchedule != null) {
-          return -1;
-        } else if (bSchedule != null) {
-          return 1;
-        }
-        return sortPulse(b).compareTo(sortPulse(a));
-      });
-    }
-
-    sortActive(groups.active);
-    groups.today.sort((a, b) => a.scheduledAt!.compareTo(b.scheduledAt!));
-    sortActive(groups.overdue);
-    sortActive(groups.other);
-    groups.done.sort((a, b) {
-      final aCompleted = a.completedAt ?? sortPulse(a);
-      final bCompleted = b.completedAt ?? sortPulse(b);
-      return bCompleted.compareTo(aCompleted);
+    groups.running.sort((a, b) {
+      final at = a.runningBlock?.startedAt ?? 0;
+      final bt = b.runningBlock?.startedAt ?? 0;
+      return bt.compareTo(at);
     });
-    groups.deleted.sort((a, b) => b.id.compareTo(a.id));
+    groups.open.sort((a, b) => sortPulse(b).compareTo(sortPulse(a)));
+    groups.scheduled.sort((a, b) {
+      final as = a.scheduledAt ?? 0;
+      final bs = b.scheduledAt ?? 0;
+      return as.compareTo(bs);
+    });
+    groups.completed.sort((a, b) {
+      final ac = a.completedAt ?? sortPulse(a);
+      final bc = b.completedAt ?? sortPulse(b);
+      return bc.compareTo(ac);
+    });
 
     return groups;
   }
@@ -1119,12 +1040,9 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  void _collectGroupRows(
-    _RoutineGroups groups,
-    int nodeId,
-    List<_NodeRow> out, {
-    required bool doneExpanded,
-  }) {
+  // Append routine rows for each group in the fixed display order:
+  // running -> open -> scheduled -> completed, separated by dividers.
+  void _collectGroupRows(_RoutineGroups groups, List<_NodeRow> out) {
     void appendGroup(List<Routine> list) {
       for (final r in list) {
         out.add(_RoutineRow(r));
@@ -1137,30 +1055,21 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       added = true;
     }
 
-    if (groups.active.isNotEmpty) {
+    if (groups.running.isNotEmpty) {
       addDividerBetween();
-      appendGroup(groups.active);
+      appendGroup(groups.running);
     }
-    if (groups.today.isNotEmpty) {
+    if (groups.open.isNotEmpty) {
       addDividerBetween();
-      appendGroup(groups.today);
+      appendGroup(groups.open);
     }
-    if (groups.overdue.isNotEmpty) {
+    if (groups.scheduled.isNotEmpty) {
       addDividerBetween();
-      appendGroup(groups.overdue);
+      appendGroup(groups.scheduled);
     }
-    if (groups.other.isNotEmpty) {
+    if (groups.completed.isNotEmpty) {
       addDividerBetween();
-      appendGroup(groups.other);
-    }
-    if (groups.done.isNotEmpty && _showCompleted) {
-      addDividerBetween();
-      out.add(_DoneHeaderRow(groups.done.length, doneExpanded, nodeId));
-      if (doneExpanded) appendGroup(groups.done);
-    }
-    if (groups.deleted.isNotEmpty && _showDeleted) {
-      addDividerBetween();
-      appendGroup(groups.deleted);
+      appendGroup(groups.completed);
     }
   }
 
@@ -1171,59 +1080,25 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     required FieldLayer fieldLayer,
     required RoutineLayer routineLayer,
     required TraceLayer traceLayer,
-    required int now,
-    required Set<int> excludedRoutineIds,
     required bool includeOrphans,
     required List<Routine> orphans,
-    Set<int>? includedRoutineIds,
-    Set<int>? visibleFieldIds,
   }) {
     final node = fieldLayer.nodes[nodeId];
     if (node == null || !visited.add(nodeId)) return null;
 
-    final nodeRoutines = routineLayer
-        .routinesForNode(nodeId)
-        .where(
-          (routine) =>
-              includedRoutineIds == null ||
-              includedRoutineIds.contains(routine.id),
-        )
-        .toList();
+    final nodeRoutines = routineLayer.routinesForNode(nodeId).toList();
     if (includeOrphans && nodeId == fieldLayer.rootId) {
-      nodeRoutines.addAll(
-        orphans.where(
-          (routine) =>
-              includedRoutineIds == null ||
-              includedRoutineIds.contains(routine.id),
-        ),
-      );
+      nodeRoutines.addAll(orphans);
     }
 
-    final traceCount = includedRoutineIds == null
-        ? traceLayer.traceCountForField(nodeId)
-        : 0;
-    final expanded = visibleFieldIds != null
-        ? visibleFieldIds.contains(nodeId) || node.isRoot
-        : _expanded.contains(nodeId) || node.isRoot;
-    final groups = expanded
-        ? _splitRoutines(
-            nodeRoutines,
-            now,
-            excludedIds: excludedRoutineIds,
-            sortRunningByLastAction: includedRoutineIds != null,
-          )
-        : _RoutineGroups();
-    final doneExpanded = _expandedDone.contains(nodeId);
-    final hasVisibleChildren = visibleFieldIds == null
-        ? node.children.isNotEmpty
-        : node.children.any(visibleFieldIds.contains);
+    final traceCount = traceLayer.traceCountForField(nodeId);
+    final expanded = node.isRoot || _expanded.contains(nodeId);
+    final groups = expanded ? _splitRoutines(nodeRoutines) : _RoutineGroups();
+    final hasVisibleChildren = node.children.isNotEmpty;
 
     final children = <_FieldTreePlan>[];
     if (expanded) {
       for (final childId in node.children) {
-        if (visibleFieldIds != null && !visibleFieldIds.contains(childId)) {
-          continue;
-        }
         final child = _buildFieldTreePlan(
           nodeId: childId,
           depth: depth + 1,
@@ -1231,12 +1106,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           fieldLayer: fieldLayer,
           routineLayer: routineLayer,
           traceLayer: traceLayer,
-          now: now,
-          excludedRoutineIds: excludedRoutineIds,
-          includeOrphans: includeOrphans,
-          orphans: orphans,
-          includedRoutineIds: includedRoutineIds,
-          visibleFieldIds: visibleFieldIds,
+          includeOrphans: false,
+          orphans: const [],
         );
         if (child != null) children.add(child);
       }
@@ -1245,7 +1116,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
     final groupItems = <_NodeRow>[];
     if (expanded) {
-      _collectGroupRows(groups, nodeId, groupItems, doneExpanded: doneExpanded);
+      _collectGroupRows(groups, groupItems);
     }
 
     var itemCount = node.isRoot ? 0 : 1;
@@ -1267,7 +1138,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       expanded: expanded,
       hasChildren: hasVisibleChildren || !groups.isEmpty || traceCount > 0,
       groups: groups,
-      doneExpanded: doneExpanded,
       traceCount: traceCount,
       children: children,
       childEnds: childEnds,
@@ -1317,14 +1187,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       return switch (row) {
         _DividerRow() => _bareDivider(plateIndent),
         _RoutineRow(routine: final r) => routineRow(r),
-        _DoneHeaderRow(count: final c, expanded: final e, nodeId: final id) =>
-          _doneDivider(
-            plateIndent,
-            count: c,
-            expanded: e,
-            onTap: () => _toggleDone(id),
-          ),
-        _TraceListRow() => throw StateError('Trace row not expected here'),
       };
     }
     index -= plan.groupItems.length;
@@ -1418,10 +1280,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     required FieldLayer fieldLayer,
     required RoutineLayer routineLayer,
     required TraceLayer traceLayer,
-    required int now,
-    required Set<int> excludedRoutineIds,
-    Set<int>? includedRoutineIds,
-    Set<int>? visibleFieldIds,
   }) {
     final roots = fieldLayer.nodes.values.where((node) => node.isRoot).toList()
       ..sort((a, b) {
@@ -1441,24 +1299,23 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       ..addAll(rootIds);
 
     final routines = routineLayer.routines;
-    final orphans = routines
-        .where(
-          (r) =>
-              r.fieldParents.isEmpty &&
-              (includedRoutineIds == null || includedRoutineIds.contains(r.id)),
-        )
-        .toList();
+    final orphans = routines.where((r) => r.fieldParents.isEmpty).toList();
     final i18n = ref.read(i18nProvider)!;
-    if (orphans.isNotEmpty) {
+    final orphanGroups = _splitRoutines(orphans);
+    if (!orphanGroups.isEmpty) {
+      final visibleCount =
+          orphanGroups.running.length +
+          orphanGroups.open.length +
+          orphanGroups.scheduled.length +
+          orphanGroups.completed.length;
       _addSingleSection(
         sections,
         (_) => _doneDivider(
           _indent(1),
           title: i18n.t('field.orphans'),
-          count: orphans.length,
-          expanded: _onlyRunning || _orphansExpanded,
+          count: visibleCount,
+          expanded: _orphansExpanded,
           onTap: () {
-            if (_onlyRunning) return;
             setState(() {
               _activeExpanded = false;
               _orphansExpanded = !_orphansExpanded;
@@ -1468,55 +1325,22 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         ),
       );
       if (_orphansExpanded) {
-        final groups = _splitRoutines(
-          orphans,
-          now,
-          excludedIds: excludedRoutineIds,
-          sortRunningByLastAction: includedRoutineIds != null,
-        );
         final rows = <_NodeRow>[];
-        _collectGroupRows(groups, 0, rows, doneExpanded: false);
+        _collectGroupRows(orphanGroups, rows);
         for (final row in rows) {
           switch (row) {
             case _DividerRow():
               _addSingleSection(sections, (_) => _bareDivider(_indent(1)));
             case _RoutineRow(routine: final r):
               _addRoutineRows(sections, [r], indent: _indent(1));
-            case _DoneHeaderRow(:final count):
-              _addSingleSection(
-                sections,
-                (_) => _doneDivider(
-                  _indent(1),
-                  count: count,
-                  expanded: _orphansDoneExpanded,
-                  onTap: () {
-                    setState(() {
-                      _activeExpanded = false;
-                      _orphansDoneExpanded = !_orphansDoneExpanded;
-                      _allDoneExpanded = false;
-                    });
-                    _saveTreeState();
-                  },
-                ),
-              );
-              if (_orphansDoneExpanded) {
-                _addRoutineRows(sections, groups.done, indent: _indent(1));
-              }
-            case _TraceListRow():
-              break;
           }
         }
       }
     }
 
     for (final root in roots) {
-      if (visibleFieldIds != null && !visibleFieldIds.contains(root.id)) {
-        continue;
-      }
       final expanded =
-          visibleFieldIds != null ||
-          root.id == fieldLayer.rootId ||
-          _expandedAllFields.contains(root.id);
+          root.id == fieldLayer.rootId || _expandedAllFields.contains(root.id);
       if (root.id != fieldLayer.rootId && root.name != i18n.t('field.root')) {
         _addSingleSection(
           sections,
@@ -1539,12 +1363,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         fieldLayer: fieldLayer,
         routineLayer: routineLayer,
         traceLayer: traceLayer,
-        now: now,
-        excludedRoutineIds: excludedRoutineIds,
         includeOrphans: false,
         orphans: const [],
-        includedRoutineIds: includedRoutineIds,
-        visibleFieldIds: visibleFieldIds,
       );
       if (plan == null || plan.itemCount == 0) continue;
       sections.add(
@@ -1568,57 +1388,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  List<Routine> _runningRoutinesForCurrentField(
-    FieldLayer fieldLayer,
-    RoutineLayer routineLayer,
-  ) {
-    final activeId = fieldLayer.activeFieldId;
-    if (activeId == null) return const [];
-
-    final fieldIds = <int>{};
-    final pending = <int>[activeId];
-    while (pending.isNotEmpty) {
-      final id = pending.removeLast();
-      if (!fieldIds.add(id)) continue;
-      pending.addAll(fieldLayer.nodes[id]?.children ?? const <int>[]);
-    }
-
-    final isAllFields = activeId == fieldLayer.rootId;
-    final running = routineLayer.routines.where((routine) {
-      if (routine.deleted) return false;
-      if (routine.runningBlock == null) return false;
-      if (routine.fieldParents.isEmpty) return isAllFields;
-      return routine.fieldParents.any(fieldIds.contains);
-    }).toList();
-    running.sort((a, b) {
-      final byAction = b.lastActionAt.compareTo(a.lastActionAt);
-      return byAction != 0 ? byAction : b.id.compareTo(a.id);
-    });
-    return running;
-  }
-
-  Widget _filterPult({
-    required String id,
-    required IconData icon,
-    required bool selected,
-    required VoidCallback onTap,
-    required Color fg,
-    required Color bg,
-    required Color signal,
-    required double side,
-  }) {
-    return Padding(
-      padding: EdgeInsets.all(side * 0.05),
-      child: Pult(
-        spec: PultSpec(id: id, icon: icon, selected: selected, onTap: onTap),
-        fg: selected ? signal : fg,
-        bg: bg,
-        signal: signal,
-        overrideSize: side * 0.5,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
@@ -1638,61 +1407,18 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final routineLayer = ref.read(routineLayerProvider);
     final traceLayer = ref.read(traceLayerProvider);
     final activeFieldId = fieldLayer.activeFieldId;
-    final runningRoutines = _runningRoutinesForCurrentField(
-      fieldLayer,
-      routineLayer,
-    );
-    final runningIds = runningRoutines.map((routine) => routine.id).toSet();
-    final runningFieldIds = <int>{};
-    if (_onlyRunning) {
-      for (final routine in runningRoutines) {
-        runningFieldIds.addAll(_routineFieldPathIds(routine));
-      }
-    }
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
     final sections = <_RoutineListSection>[];
-    if (runningRoutines.isNotEmpty && !_onlyRunning) {
-      _addSingleSection(
-        sections,
-        (context) => Padding(
-          padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-          child: Text(
-            '${i18n.t('routine.in_work')} (${runningRoutines.length})',
-            style: TextStyle(
-              color: dim,
-              fontSize: BortMetrics.of(context).textSize(BortTextRole.caption),
-            ),
-          ),
-        ),
-      );
-      sections.add(
-        _RoutineListSection(
-          itemCount: runningRoutines.length,
-          itemBuilder: (context, index) => Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-            child: _routinePlate(runningRoutines[index]),
-          ),
-        ),
-      );
-    }
     if (activeFieldId != null && activeFieldId == fieldLayer.rootId) {
       _appendAllFieldSections(
         sections,
         fieldLayer: fieldLayer,
         routineLayer: routineLayer,
         traceLayer: traceLayer,
-        now: now,
-        excludedRoutineIds: _onlyRunning ? const <int>{} : runningIds,
-        includedRoutineIds: _onlyRunning ? runningIds : null,
-        visibleFieldIds: _onlyRunning ? runningFieldIds : null,
       );
     } else if (activeFieldId != null) {
       final orphans = routineLayer.routines
-          .where(
-            (routine) =>
-                routine.fieldParents.isEmpty &&
-                (!_onlyRunning || runningIds.contains(routine.id)),
-          )
+          .where((routine) => routine.fieldParents.isEmpty)
           .toList();
       final plan = _buildFieldTreePlan(
         nodeId: activeFieldId,
@@ -1701,12 +1427,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         fieldLayer: fieldLayer,
         routineLayer: routineLayer,
         traceLayer: traceLayer,
-        now: now,
-        excludedRoutineIds: _onlyRunning ? const <int>{} : runningIds,
         includeOrphans: true,
         orphans: orphans,
-        includedRoutineIds: _onlyRunning ? runningIds : null,
-        visibleFieldIds: _onlyRunning ? runningFieldIds : null,
       );
       if (plan != null && plan.itemCount > 0) {
         sections.add(
@@ -1718,6 +1440,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       }
     }
     final listModel = _RoutineListModel(sections);
+
+    // Unified size for both the left control pults and the right
+    // filter toggles: 0.75 of the smallSide (1.5x the old 0.5 toggle
+    // size, and a matching reduction for the left controls).
+    final toggleSize = side * 0.75;
+    final spacing = toggleSize * 0.1;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1741,6 +1469,80 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         final fieldName = activeFieldId == fieldLayer.rootId
             ? i18n.t('field.root')
             : activeNode?.name ?? '';
+
+        final toggles = <Widget>[
+          _filterPult(
+            id: 'show_running',
+            icon: bort.routineShowRunning
+                ? Icons.play_circle
+                : Icons.play_circle_outline,
+            selected: bort.routineShowRunning,
+            onTap: () => bort.setRoutineShowRunning(!bort.routineShowRunning),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            size: toggleSize,
+          ),
+          _filterPult(
+            id: 'show_open',
+            icon: bort.routineShowOpen
+                ? Icons.radio_button_checked
+                : Icons.radio_button_unchecked,
+            selected: bort.routineShowOpen,
+            onTap: () => bort.setRoutineShowOpen(!bort.routineShowOpen),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            size: toggleSize,
+          ),
+          _filterPult(
+            id: 'show_scheduled',
+            icon: bort.routineShowScheduled
+                ? Icons.event
+                : Icons.event_outlined,
+            selected: bort.routineShowScheduled,
+            onTap: () =>
+                bort.setRoutineShowScheduled(!bort.routineShowScheduled),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            size: toggleSize,
+          ),
+          _filterPult(
+            id: 'show_completed',
+            icon: bort.routineShowCompleted
+                ? Icons.check_circle
+                : Icons.check_circle_outline,
+            selected: bort.routineShowCompleted,
+            onTap: () =>
+                bort.setRoutineShowCompleted(!bort.routineShowCompleted),
+            fg: fg,
+            bg: bg,
+            signal: signal,
+            size: toggleSize,
+          ),
+        ];
+
+        Widget toggleBox = bort.routineFiltersHorizontal
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < toggles.length; i++) ...[
+                    if (i > 0) SizedBox(width: spacing),
+                    toggles[i],
+                  ],
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < toggles.length; i++) ...[
+                    if (i > 0) SizedBox(height: spacing),
+                    toggles[i],
+                  ],
+                ],
+              );
 
         return Stack(
           children: [
@@ -1802,12 +1604,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                     fg: fg,
                     bg: bg,
                     signal: signal,
-                    overrideSize: side,
+                    overrideSize: toggleSize,
                   ),
-                  SizedBox(width: side * 0.25),
+                  SizedBox(width: spacing),
                   Pult(
                     spec: PultSpec(
-                      id: 'expand_active_routines',
+                      id: 'expand_all',
                       icon: _activeExpanded
                           ? Icons.unfold_less
                           : Icons.unfold_more,
@@ -1816,81 +1618,34 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                     fg: fg,
                     bg: bg,
                     signal: signal,
-                    overrideSize: side,
-                  ),
-                  SizedBox(width: side * 0.25),
-                  Pult(
-                    spec: PultSpec(
-                      id: 'expand_all_done',
-                      icon: _allDoneExpanded
-                          ? Icons.unfold_less
-                          : Icons.unfold_more,
-                      onTap: () => _setAllDoneExpanded(!_allDoneExpanded),
-                    ),
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    overrideSize: side,
+                    overrideSize: toggleSize,
                   ),
                 ],
               ),
             ),
-            PositionedDirectional(
-              end: 12,
-              bottom: 12,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (runningRoutines.isNotEmpty || _onlyRunning)
-                    _filterPult(
-                      id: 'filter_running_routines',
-                      icon: Icons.filter_alt,
-                      selected: _onlyRunning,
-                      onTap: () => setState(() => _onlyRunning = !_onlyRunning),
-                      fg: fg,
-                      bg: bg,
-                      signal: signal,
-                      side: side,
-                    ),
-                  _filterPult(
-                    id: 'filter_completed',
-                    icon: Icons.check_box_outlined,
-                    selected: _showCompleted,
-                    onTap: () =>
-                        setState(() => _showCompleted = !_showCompleted),
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    side: side,
-                  ),
-                  _filterPult(
-                    id: 'filter_scheduled',
-                    icon: Icons.event_outlined,
-                    selected: _showScheduled,
-                    onTap: () =>
-                        setState(() => _showScheduled = !_showScheduled),
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    side: side,
-                  ),
-                  _filterPult(
-                    id: 'filter_deleted',
-                    icon: Icons.delete_outline,
-                    selected: _showDeleted,
-                    onTap: () => setState(() => _showDeleted = !_showDeleted),
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    side: side,
-                  ),
-                ],
-              ),
-            ),
+            PositionedDirectional(end: 12, bottom: 12, child: toggleBox),
           ],
         );
       },
+    );
+  }
+
+  Widget _filterPult({
+    required String id,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+    required Color fg,
+    required Color bg,
+    required Color signal,
+    required double size,
+  }) {
+    return Pult(
+      spec: PultSpec(id: id, icon: icon, selected: selected, onTap: onTap),
+      fg: selected ? signal : fg,
+      bg: bg,
+      signal: signal,
+      overrideSize: size,
     );
   }
 }

@@ -203,7 +203,16 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
 
     _scheduleSave();
     notifyListeners();
-    return nodes[id]!;
+    // The journal may not have applied the entry to `nodes` by the time
+    // log() returns. Materialise the node so the caller gets a valid
+    // reference; _applyEntry guards against double creation.
+    final existing = nodes[id];
+    if (existing != null) return existing;
+    final node = FieldNode(id: id, name: name, parents: const [], isRoot: true);
+    nodes[id] = node;
+    rootId ??= id;
+    activeFieldId ??= id;
+    return node;
   }
 
   Future<FieldNode> createField(
@@ -218,7 +227,13 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     );
     _scheduleSave();
     notifyListeners();
-    return nodes[id]!;
+    // See createRootIfNeeded: apply may lag behind log(), materialise.
+    final existing = nodes[id];
+    if (existing != null) return existing;
+    final node = FieldNode(id: id, name: name, parents: const [], isRoot: true);
+    nodes[id] = node;
+    activeFieldId ??= id;
+    return node;
   }
 
   Future<FieldNode> createNode(
@@ -238,7 +253,20 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     );
     _scheduleSave();
     notifyListeners();
-    return nodes[id]!;
+    // See createRootIfNeeded: apply may lag behind log(), materialise
+    // the node so the caller never dereferences a null. _applyEntry
+    // skips existing ids, so the late apply is harmless.
+    final existing = nodes[id];
+    if (existing != null) return existing;
+    final node = FieldNode(
+      id: id,
+      name: name,
+      parents: [parentId],
+      isRoot: false,
+    );
+    nodes[id] = node;
+    nodes[parentId]?.children.add(id);
+    return node;
   }
 
   Future<void> renameNode(

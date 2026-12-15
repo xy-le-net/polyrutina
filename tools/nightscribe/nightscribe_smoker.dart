@@ -30,6 +30,10 @@
 // the injections surviving to export. Errors that do not match the
 // injection pattern still fail the pass.
 //
+// The drift multiple-database warning is silenced in this file's main;
+// the pipeline entry point (nightscribe.dart) silences it in its own
+// main as well, so both entry points run clean.
+//
 // Run with: flutter test tools/nightscribe/nightscribe_smoker.dart
 //
 // routine_plate_test.dart is intentionally out of scope for this harness
@@ -80,6 +84,10 @@ class PassSummary {
   final int totalLicenses;
   final int totalApprehensions;
 
+  /// Path of the JSON tree dump produced by the pass, or null when the
+  /// dump was disabled or failed to write.
+  final String? treeDumpPath;
+
   const PassSummary({
     required this.pass,
     required this.startSeq,
@@ -103,6 +111,7 @@ class PassSummary {
     required this.totalPortals,
     required this.totalLicenses,
     required this.totalApprehensions,
+    required this.treeDumpPath,
   });
 
   Map<String, dynamic> toJson() => {
@@ -128,6 +137,7 @@ class PassSummary {
     'total_portals': totalPortals,
     'total_licenses': totalLicenses,
     'total_apprehensions': totalApprehensions,
+    'tree_dump': treeDumpPath,
   };
 
   @override
@@ -140,35 +150,16 @@ class PassSummary {
       'dlo(failures=$dloFailures, conflicts=$dloConflicts), '
       'totals(portals=$totalPortals, licenses=$totalLicenses, '
       'apprehensions=$totalApprehensions), '
+      'tree=${treeDumpPath ?? "-"}, '
       'verified=$verified${errors.isEmpty ? '' : ', errors: $errors'}';
 }
 
 /// Builds a copy of [config] with a different compactions count. Used to
 /// run the raw pass with no compaction while sharing every other field,
-/// including baseTime.
-NightscribeConfig _withCompactions(NightscribeConfig config, int n) {
-  return NightscribeConfig(
-    seed: config.seed,
-    k: config.k,
-    d: config.d,
-    compactions: n,
-    out: config.out,
-    keepRaw: config.keepRaw,
-    locale: config.locale,
-    baseTime: config.baseTime,
-    targetFields: config.targetFields,
-    targetBranches: config.targetBranches,
-    targetRoutines: config.targetRoutines,
-    targetTraces: config.targetTraces,
-    targetPhoto: config.targetPhoto,
-    targetAudio: config.targetAudio,
-    targetVideo: config.targetVideo,
-    targetGeo: config.targetGeo,
-    targetFile: config.targetFile,
-    targetOthers: config.targetOthers,
-    targetThreads: config.targetThreads,
-  );
-}
+/// including baseTime. Routed through copyWith so that adding a field to
+/// NightscribeConfig never requires touching this harness.
+NightscribeConfig _withCompactions(NightscribeConfig config, int n) =>
+    config.copyWith(compactions: n);
 
 /// Reads the DLO JSON produced by the dirty pass and returns its entry
 /// counts. Returns (0, 0) when the file is absent or malformed.
@@ -218,6 +209,7 @@ PassSummary _summarize(
     totalPortals: result.totalPortals,
     totalLicenses: result.totalLicenses,
     totalApprehensions: result.totalApprehensions,
+    treeDumpPath: result.treeDumpPath,
   );
 }
 
@@ -238,9 +230,6 @@ Future<List<PassSummary>> runSmoke({
   bool verbose = false,
 }) async {
   // Snapshot the sequence cursor before wiping the output directory.
-  // The state file lives outside `out`, so the wipe does not touch it;
-  // the snapshot guarantees the cursor survives even if that layout
-  // changes.
   final startSeq = initialState.seq;
   if (verbose) {
     stderr.writeln(
@@ -256,8 +245,6 @@ Future<List<PassSummary>> runSmoke({
   final summaries = <PassSummary>[];
   var state = initialState;
 
-  // Shared base time — from config when provided, otherwise the current
-  // date, resolved once so all three passes end on the same day.
   final baseTime = config.baseTime ?? NightscribeCursor.deterministicBaseTime();
   if (verbose) {
     stderr.writeln(
@@ -315,8 +302,6 @@ Future<List<PassSummary>> runSmoke({
       verify: true,
       verbose: verbose,
     );
-    // When keep_raw is off, remove the raw artifacts. Verification has
-    // already been done inside runOnePass, so this is post-hoc cleanup.
     if (!config.keepRaw) {
       for (final name in [
         'nightscribe_state_raw.zip',
@@ -378,8 +363,6 @@ Future<List<PassSummary>> runSmoke({
   }
 
   // ---- Cross-pass checks ----
-  // Windows must be disjoint and adjacent: each pass begins where the
-  // prior one ended (empty ranges are allowed for an empty pass).
   for (var i = 0; i < summaries.length - 1; i++) {
     final a = summaries[i];
     final b = summaries[i + 1];
@@ -399,9 +382,6 @@ Future<List<PassSummary>> runSmoke({
     }
   }
 
-  // Clean and raw must have zero injections and zero DLO entries: the
-  // plan-level counters verify that inject:false actually disabled the
-  // inline path.
   for (final s in summaries) {
     if (s.pass == 'clean' || s.pass == 'raw') {
       if (s.failures != 0 || s.conflicts != 0 || s.injectedDeadLetters != 0) {
@@ -420,34 +400,23 @@ Future<List<PassSummary>> runSmoke({
     }
   }
 
-  // Dirty must have non-empty DLO.
   final dirty = summaries.firstWhere((s) => s.pass == 'dirty');
   if (dirty.dloFailures == 0 && dirty.dloConflicts == 0) {
     throw StateError('dirty pass produced an empty DLO');
   }
 
-  // Every pass must have verified its roundtrip. The dirty pass may
-  // carry errors that stem from the injected unknown-action rows:
-  // the importer reports them, and _verifyRoundtrip bubbles them up.
-  // That is the visible symptom of injections surviving to export, so
-  // accept a dirty pass whose only errors match the injection pattern.
   for (final s in summaries) {
     if (s.verified) continue;
     if (s.pass == 'dirty' && s.errors.every(_isInjectionArtifact)) continue;
     throw StateError('${s.pass} pass did not verify: ${s.errors}');
   }
 
-  // Every pass must have produced a non-empty history. A pass with zero
-  // rows is a plan failure, not a legitimate edge case.
   for (final s in summaries) {
     if (s.rows == 0) {
       throw StateError('${s.pass} pass produced zero journal rows');
     }
   }
 
-  // A non-zero unknown-action count in any pass means the action table
-  // and the executor disagreed on a kind; that is a bug, not a runtime
-  // condition to absorb silently.
   for (final s in summaries) {
     if (s.unknownActions != 0) {
       throw StateError(
@@ -456,11 +425,6 @@ Future<List<PassSummary>> runSmoke({
     }
   }
 
-  // Residual facts counts cannot exceed the pass totals: the totals are
-  // cumulative, and the per-category lists are cleared after each
-  // report, so at any moment the residual is at most the cumulative
-  // minus the last cleared batch. A strictly larger residual would mean
-  // the list was mutated after the counter, which is a wiring bug.
   for (final s in summaries) {
     if (s.factsCounts['portals'] != null &&
         s.factsCounts['portals']! > s.totalPortals) {
@@ -486,13 +450,10 @@ Future<List<PassSummary>> runSmoke({
     }
   }
 
-  // baseTime sanity: must be in the future relative to plan start, else
-  // the plan would walk an empty window.
   if (baseTime <= 0) {
     throw StateError('baseTime must be positive; got $baseTime');
   }
 
-  // Write the smoke report.
   final reportFile = File(p.join(outDir.path, 'smoke_report.json'));
   await reportFile.writeAsString(
     const JsonEncoder.withIndent('  ').convert({
@@ -508,11 +469,9 @@ Future<List<PassSummary>> runSmoke({
 void main() {
   test('nightscribe smoke: clean, raw, dirty', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    // Each pass opens a fresh in-memory AppDb, and _verifyRoundtrip
-    // opens another for the verifier. They share no QueryExecutor
-    // (every one is NativeDatabase.memory()), so the drift
-    // multiple-database warning is noise in this harness. The flag is
-    // global per isolate; setting it here covers all three passes.
+    // Every pass opens a fresh in-memory AppDb, and the roundtrip check
+    // opens another for the verifier. They share no QueryExecutor, so
+    // the drift multiple-database warning is noise here.
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final config = await NightscribeConfig.load();
     final state = await loadOrCreateState();
@@ -523,7 +482,6 @@ void main() {
       verbose: true,
     );
     for (final s in summaries) {
-      // Printed for the CI log; a failing assertion always precedes.
       // ignore: avoid_print
       print(s.toString());
     }
@@ -531,7 +489,6 @@ void main() {
     expect(summaries.every((s) => s.rows > 0), isTrue);
     final dirty = summaries.firstWhere((s) => s.pass == 'dirty');
     expect(dirty.dloFailures + dirty.dloConflicts, greaterThan(0));
-    // Verification may be strict for clean and raw, tolerant for dirty.
     for (final s in summaries) {
       if (s.pass == 'dirty') continue;
       expect(s.verified, isTrue, reason: '${s.pass} verification: ${s.errors}');

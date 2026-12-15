@@ -1,11 +1,17 @@
 // tools/nightscribe/nightscribe.dart
 // Pipeline entry point and reusable per-pass runner. A pass boots a
 // fresh in-memory SQLite database and a fresh documents directory,
-// seeds the database sequence from the shared state, runs the plan,
-// optionally compacts and injects failures, exports the state ZIP and
+// seeds the database sequence from the shared state, runs the plan
+// (which also fires distributed mid-run compactions through the
+// onCompaction callback), writes the DLO, exports the state ZIP and
 // the journal-copy ZIP directly through the application encoders, then
 // optionally verifies a clean import of the journal copy into another
 // fresh database.
+//
+// The horizon end (base time) is resolved once at pass start and pinned
+// into a config copy, so the plan, the tree dump, and any other
+// consumer agree on the same value even if the run crosses local
+// midnight.
 //
 // State semantics: NightscribeState.seq is the last consumed sequence
 // value before the pass. The pass seeds the database so its first
@@ -14,17 +20,20 @@
 // is needed: the DB is in-memory and destroyed after each pass, so
 // passes cannot overlap in storage; the state file only orders passes.
 //
-// Injections are inline: the plan rolls small per-step probabilities
-// and writes disputable rows itself. The pass therefore writes the DLO
-// document after compaction, capturing whatever survived; there is no
-// separate post-plan injection phase. A failure of the DLO write is
-// recorded in the verification error list, not thrown, so the export
-// and roundtrip checks still run.
+// Compaction happens inside the plan: `effectiveCompactions = compactions
+// * k` milestones at i/(N+1) plus one at the end. The callback here
+// resolves any unresolved import conflicts before each compaction (the
+// compactor refuses to clear the journal while one exists) and calls
+// JournalCompactor.compact. A compaction failure is recorded in the
+// error list rather than thrown, so the pass can still complete.
+//
+// Injections are inline; the DLO is written after the plan (thus after
+// the final compaction) and captures whatever survived.
 //
 // The path provider is overridden per pass so that snapshots and media
 // land under the pass's own root. The shared origin key is provided by
-// a stub identity store; the SQLite database never touches the
-// platform keystore or Credential Manager.
+// a stub identity store; the SQLite database never touches the platform
+// keystore or Credential Manager.
 
 import 'dart:convert';
 import 'dart:io';
@@ -59,6 +68,8 @@ import 'package:polyrutina/features/traces/data/json_trace_repository.dart';
 
 import 'nightscribe_actions.dart' show NightscribePlanState;
 import 'nightscribe_config.dart';
+import 'nightscribe_cursor.dart';
+import 'nightscribe_dump.dart';
 import 'nightscribe_export.dart';
 import 'nightscribe_injections.dart' show writeDlo;
 import 'nightscribe_plan.dart';
@@ -136,10 +147,6 @@ class _NightscribeFixture {
           .init(Brightness.light)
           .timeout(const Duration(seconds: 15));
     } catch (error) {
-      // init touches device_info_plus and the asset bundle; in a bare
-      // test context some of those may be unavailable. The plan only
-      // needs `shifts` (created on first access) and an empty `series`,
-      // both of which exist regardless of init's success.
       stderr.writeln('nightscribe: operational init incomplete: $error');
     }
 
@@ -230,41 +237,23 @@ class NightscribePassResult {
   final int journalMedia;
   final int stateRoutines;
   final int stateFields;
-
-  /// Number of injected failures written through the plan's inline path.
   final int failures;
-
-  /// Number of injected import conflicts written through the plan.
   final int conflicts;
-
-  /// Number of explicit dead letters written for lenient or absent
-  /// projections. Automatic dead letters are not counted here.
   final int injectedDeadLetters;
-
   final int actionsExecuted;
   final int unknownActions;
   final int blocksAttempted;
   final int blocksSucceeded;
   final int blocksFailed;
-
-  /// Facts accumulated by the plan: portals, licenses, apprehensions.
-  /// Snapshot of the plan's map at pass end. This map is cleared by the
-  /// plan after each report, so its contents are residual.
   final Map<String, List<String>> facts;
-
-  /// Cumulative counts per fact category, never cleared by a report.
-  /// These give the full pass total regardless of report timing.
   final int totalPortals;
   final int totalLicenses;
   final int totalApprehensions;
-
   final String? stateZipPath;
   final String? journalCopyPath;
   final String? dloPath;
+  final String? treeDumpPath;
   final bool verified;
-
-  /// Verification errors, plus any non-fatal failure that occurred
-  /// during the export phase (for example, the DLO write).
   final List<String> verificationErrors;
 
   const NightscribePassResult({
@@ -290,6 +279,7 @@ class NightscribePassResult {
     required this.stateZipPath,
     required this.journalCopyPath,
     required this.dloPath,
+    required this.treeDumpPath,
     required this.verified,
     required this.verificationErrors,
   });
@@ -317,6 +307,7 @@ class NightscribePassResult {
     'state_zip': stateZipPath,
     'journal_copy': journalCopyPath,
     'dlo': dloPath,
+    'tree_dump': treeDumpPath,
     'verified': verified,
     'verification_errors': verificationErrors,
   };
@@ -328,7 +319,8 @@ class NightscribePassResult {
       'actions=$actionsExecuted, blocks=$blocksSucceeded/$blocksAttempted, '
       'failures=$failures, conflicts=$conflicts, '
       'totals(portals=$totalPortals, licenses=$totalLicenses, '
-      'apprehensions=$totalApprehensions), verified=$verified)';
+      'apprehensions=$totalApprehensions), '
+      'tree=${treeDumpPath ?? "-"}, verified=$verified)';
 }
 
 /// Runs one full pass against a fresh fixture and returns its result.
@@ -336,6 +328,12 @@ class NightscribePassResult {
 /// insert of this pass lands at state.seq + 1. When [inject] is true,
 /// the plan enables inline injections; the DLO is written after
 /// compaction and captures whatever survived.
+///
+/// Compaction is handled by the plan through the `onCompaction`
+/// callback built here: the callback resolves any unresolved import
+/// conflicts before calling JournalCompactor.compact, since the
+/// compactor refuses to clear the journal while one exists. A
+/// compaction failure is recorded in the error list rather than thrown.
 Future<NightscribePassResult> runOnePass({
   required String passName,
   required NightscribeConfig config,
@@ -351,6 +349,14 @@ Future<NightscribePassResult> runOnePass({
     stderr.writeln('nightscribe: $passName starting from seq $startSeq');
   }
 
+  // Pin the horizon end once so the plan and the tree dump agree on the
+  // same base time even if the pass crosses local midnight.
+  final resolvedBaseTime =
+      config.baseTime ?? NightscribeCursor.deterministicBaseTime();
+  final passConfig = config.copyWith(baseTime: resolvedBaseTime);
+
+  final wallStart = DateTime.now();
+
   final fixture = await _NightscribeFixture.create(
     originKey: state.originKey,
     root: runRoot.path,
@@ -363,65 +369,65 @@ Future<NightscribePassResult> runOnePass({
   String? stateZipPath;
   String? journalCopyPath;
   String? dloPath;
+  String? treeDumpPath;
 
   try {
-    // Accumulator for non-fatal diagnostics shared by the conflict
-    // resolution, the DLO write, and the roundtrip verification. A
-    // failure in any of these is recorded here rather than thrown, so
-    // the pass can still return a result.
     final errors = <String>[];
 
-    final rng = Random(config.seed);
+    final rng = Random(passConfig.seed);
     final planState = NightscribePlanState(
-      targetFields: config.targetFields,
-      targetBranches: config.targetBranches,
-      targetRoutines: config.targetRoutines,
-      targetTraces: config.targetTraces,
-      targetPhoto: config.targetPhoto,
-      targetAudio: config.targetAudio,
-      targetVideo: config.targetVideo,
-      targetGeo: config.targetGeo,
-      targetFile: config.targetFile,
-      targetOthers: config.targetOthers,
-      targetThreads: config.targetThreads,
+      targetFields: passConfig.targetFields,
+      targetBranches: passConfig.targetBranches,
+      targetDepth: passConfig.targetDepth,
+      targetRoutines: passConfig.targetRoutines,
+      targetTraces: passConfig.targetTraces,
+      targetPhoto: passConfig.targetPhoto,
+      targetAudio: passConfig.targetAudio,
+      targetVideo: passConfig.targetVideo,
+      targetGeo: passConfig.targetGeo,
+      targetFile: passConfig.targetFile,
+      targetOthers: passConfig.targetOthers,
+      targetThreads: passConfig.targetThreads,
     );
     final plan = NightscribePlan(
       layers: fixture.layers,
-      config: config,
+      config: passConfig,
       state: planState,
       rng: rng,
       mediaDir: mediaDir,
       injectionsEnabled: inject,
       verbose: verbose,
+      onCompaction: () async {
+        // Resolve any unresolved import conflicts first — the compactor
+        // refuses to clear the journal while one exists, and inline
+        // injection creates conflicts throughout the plan. Failure to
+        // resolve is recorded, not thrown: a lingering conflict only
+        // leaves the pass without compaction at this milestone.
+        try {
+          await _resolveAllConflicts(fixture.layers.journal.repository, errors);
+        } catch (error) {
+          errors.add('resolveConflicts failed: $error');
+        }
+        try {
+          await JournalCompactor.compact(
+            journal: fixture.journal,
+            routineLayer: fixture.routineLayer,
+            traceLayer: fixture.traceLayer,
+            fieldLayer: fixture.fieldLayer,
+            bort: fixture.operationalLayer,
+          );
+        } catch (error) {
+          errors.add('compaction failed: $error');
+          if (verbose) {
+            stderr.writeln('nightscribe: compaction failed: $error');
+          }
+        }
+      },
     );
     await plan.run();
 
-    // Resolve every unresolved import conflict as "choose_new" before
-    // compaction. The compactor refuses to clear the journal while a
-    // conflict is unresolved, and the inline injection path creates
-    // conflicts throughout the plan. Resolving them here keeps the
-    // disputed rows and the injected bodies in the history instead of
-    // aborting the pass.
-    if (inject) {
-      await _resolveAllConflicts(fixture.layers.journal.repository, errors);
-    }
-
-    if (config.compactions > 0) {
-      for (var i = 0; i < config.compactions; i++) {
-        await JournalCompactor.compact(
-          journal: fixture.journal,
-          routineLayer: fixture.routineLayer,
-          traceLayer: fixture.traceLayer,
-          fieldLayer: fixture.fieldLayer,
-          bort: fixture.operationalLayer,
-        );
-      }
-    }
-
-    // Write DLO after compaction so it reflects surviving failures and
-    // conflicts. Only the injecting pass needs a DLO; the clean pass
-    // would write an empty one and the smoker treats a missing DLO as
-    // (0, 0), which is the same outcome.
+    // DLO write: after the plan (thus after the final compaction) so it
+    // captures whatever survived. Only the injecting pass needs a DLO.
     if (inject) {
       try {
         dloPath = await writeDlo(fixture.layers, outDir);
@@ -443,6 +449,30 @@ Future<NightscribePassResult> runOnePass({
     journalCopyPath = export.journalCopyPath;
 
     final endSeq = await fixture.currentMaxSeq(fallback: startSeq);
+
+    // Tree dump: a diagnostic snapshot of the whole world after export
+    // and before verification.
+    if (passConfig.dumpTree) {
+      try {
+        treeDumpPath = await writeTreeDump(
+          passName: passName,
+          layers: fixture.layers,
+          state: planState,
+          facts: plan.facts,
+          config: passConfig,
+          outDir: outDir,
+          baseTime: resolvedBaseTime,
+          startSeq: startSeq,
+          endSeq: endSeq,
+          wallSeconds: DateTime.now().difference(wallStart).inSeconds,
+        );
+      } catch (error) {
+        errors.add('writeTreeDump failed: $error');
+        if (verbose) {
+          stderr.writeln('nightscribe: writeTreeDump failed: $error');
+        }
+      }
+    }
 
     var verified = false;
     if (verify && journalCopyPath != null) {
@@ -483,6 +513,7 @@ Future<NightscribePassResult> runOnePass({
       stateZipPath: stateZipPath,
       journalCopyPath: journalCopyPath,
       dloPath: dloPath,
+      treeDumpPath: treeDumpPath,
       verified: verified,
       verificationErrors: errors,
     );
@@ -494,7 +525,8 @@ Future<NightscribePassResult> runOnePass({
 /// Resolves every unresolved import conflict as "choose_new" so that
 /// the compactor can clear the journal. Failures are recorded in
 /// [errors] and do not abort the pass: a resolution that fails leaves
-/// the conflict in place, and the pass can proceed without compaction.
+/// the conflict in place, and compaction then refuses (caught by the
+/// caller) rather than corrupting anything.
 Future<void> _resolveAllConflicts(
   JournalRepository repository,
   List<String> errors,
@@ -531,11 +563,9 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
   }
 
   // Pre-scan the NDJSON for duplicate positions and identities before
-  // importing. JournalArchiveFormat.decode does not reject duplicate
-  // positions today, so this invariant is checked here, independent of
-  // the library fix. The scan also counts disputable rows: the importer
-  // does not project them, so the expected row count in the target
-  // database is the reported total minus the disputable rows.
+  // importing. The scan also counts disputable rows: the importer does
+  // not project them, so the expected row count in the target database
+  // is the reported total minus the disputable rows.
   var disputableCount = 0;
   final input = InputFileStream(journalCopyPath);
   try {
@@ -649,9 +679,6 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
         .getSingle()
         .then((r) => r.read<int>('c'));
 
-    // Disputable rows are not projected: they are not expected to land
-    // as ordinary rows. The expected count is therefore the reported
-    // total minus the disputable rows observed in the NDJSON.
     final expectedRows = max(0, importResult.journalRows - disputableCount);
     if (importedRows != expectedRows) {
       errors.add(
@@ -671,18 +698,20 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       errors.add('routine projection is empty after import');
     }
 
+    // The plan defers rename after create with 95% probability, so a
+    // fraction of routines can legitimately have empty names after the
+    // roundtrip. Allow up to 10% (a margin over the expected 5%).
     final emptyRoutineNames = verifier.routineLayer.routines
         .where((r) => r.name.isEmpty)
         .length;
-    if (emptyRoutineNames > 0) {
-      errors.add('$emptyRoutineNames routine(s) have empty names after import');
+    final allowedEmpty = (routineCount * 0.1).ceil();
+    if (emptyRoutineNames > allowedEmpty) {
+      errors.add(
+        '$emptyRoutineNames routine(s) have empty names after import '
+        '(allowed: $allowedEmpty of $routineCount)',
+      );
     }
 
-    // The field graph must survive the roundtrip: more than the single
-    // root node means createFieldNode and attachNode actually produced
-    // a tree, not a fan of one. A flat tree is a plan-side signal that
-    // the weight balance is wrong; a flat tree after import is a real
-    // bug and should fail verification.
     final fieldCount = verifier.fieldLayer.nodes.length;
     if (fieldCount < 2) {
       errors.add(
@@ -697,25 +726,15 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
 }
 
 /// Single-run pipeline entry point. Loads config and state, runs one
-/// pass, saves state with the actual consumed seq. Intended for
-/// `flutter test tools/nightscribe/nightscribe.dart` or a small
-/// `flutter pub run` wrapper; see the smoke harness for the three-pass
-/// driver.
+/// pass, saves state with the actual consumed seq.
 Future<void> runPipeline({String? configPath}) async {
   final config = await NightscribeConfig.load(configPath);
 
-  // Read the shared state first so the sequence cursor is captured
-  // before any destructive filesystem action. The state file lives
-  // outside `out`, but taking the snapshot here keeps the pipeline
-  // correct even if that layout ever changes.
   final state = await loadOrCreateState();
   stderr.writeln(
     'nightscribe: resuming from seq ${state.seq}; wiping ${config.out.path}',
   );
 
-  // Fresh output directory for this run: delete `out` entirely, then
-  // recreate it. Any prior zips, DLO, and reports are discarded; the
-  // new ones are written into the empty directory during the pass.
   if (await config.out.exists()) {
     await config.out.delete(recursive: true);
   }
@@ -762,10 +781,6 @@ Future<void> runPipeline({String? configPath}) async {
 void main() {
   test('nightscribe pipeline', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
-    // Every pass opens a fresh in-memory AppDb, and the roundtrip check
-    // opens another for the verifier. They share no QueryExecutor (each
-    // is NativeDatabase.memory()), so the drift multiple-database
-    // warning is noise in this harness; silence it.
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     await runPipeline();
   }, timeout: const Timeout(Duration(minutes: 10)));

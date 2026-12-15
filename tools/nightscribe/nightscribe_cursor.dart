@@ -1,27 +1,17 @@
 // tools/nightscribe/nightscribe_cursor.dart
-// Historical cursor and shift/off state machine. Walks from
-// baseTime - k * 30 days to baseTime, emitting CursorMoment steps with
-// uniform intervals in [2, 3600] seconds. Each step carries a phase
-// ('shift' or 'off'), transition flags when a step ends a shift or
-// starts one, and an hour multiplier that biases the density of events
-// toward night hours (22:00–06:00 ×1.5, 06:00–10:00 ×1.0, 10:00–18:00
-// ×0.5, 18:00–22:00 ×1.2). Shifts are 8 hours, off periods 16 hours.
+// Historical cursor and shift/off state machine. Every cadence knob —
+// shift and off lengths, step range, the four hour-band multipliers —
+// comes from NightscribeConfig, so the schedule is tuned in one place.
+// The free `hourMultiplier` function is gone; the same operation is a
+// method on the cursor, using the config values.
 //
-// History ends today: deterministicBaseTime() returns the midnight
-// following the current local date, so a run begun at any hour on the
-// same day produces the same baseTime.
+// History ends at `baseTime`: deterministicBaseTime() returns the
+// midnight following the current local date, so a run begun at any hour
+// on the same day produces the same baseTime.
 
 import 'dart:math';
 
-/// Density multiplier for a given hour of the day (0..23). Night is
-/// denser, day is sparser; the result biases the per-step event
-/// probability in the plan.
-double hourMultiplier(int hour) {
-  if (hour >= 22 || hour < 6) return 1.5; // night
-  if (hour >= 6 && hour < 10) return 1.0; // morning
-  if (hour >= 10 && hour < 18) return 0.5; // day
-  return 1.2; // evening (18..21)
-}
+import 'nightscribe_config.dart';
 
 /// One step of the cursor: the timestamp `at` is reached from `prevAt`,
 /// the step ran during `phase` ('shift' or 'off'), and exactly one of
@@ -50,11 +40,7 @@ class CursorMoment {
 /// Walks the historical window and yields CursorMoment steps until the
 /// horizon is exhausted.
 class NightscribeCursor {
-  static const int shiftLengthSec = 8 * 3600;
-  static const int offLengthSec = 16 * 3600;
-  static const int minStepSec = 2;
-  static const int maxStepSec = 3600;
-
+  final NightscribeConfig config;
   final int baseTime;
   final int startTime;
   final Random _rng;
@@ -64,6 +50,7 @@ class NightscribeCursor {
   String _phase = 'off';
 
   NightscribeCursor({
+    required this.config,
     required this.baseTime,
     required this.startTime,
     required Random rng,
@@ -71,34 +58,46 @@ class NightscribeCursor {
     _start();
   }
 
-  /// Convenience factory: starts from baseTime - k * 30 days.
+  /// Convenience factory for the plan: starts from
+  /// `baseTime - k * 30 days` and uses the seed from the config.
   factory NightscribeCursor.forHorizon({
+    required NightscribeConfig config,
     required int baseTime,
-    required int k,
-    required int seed,
   }) {
-    final startTime = baseTime - k * 30 * 86400;
+    final startTime = baseTime - config.k * 30 * 86400;
     return NightscribeCursor(
+      config: config,
       baseTime: baseTime,
       startTime: startTime,
-      rng: Random(seed),
+      rng: Random(config.seed),
     );
+  }
+
+  /// Density multiplier for a given hour of the day (0..23). The four
+  /// values come from config; bands are fixed: night 22–05, morning
+  /// 06–09, day 10–17, evening 18–21.
+  double hourMultiplier(int hour) {
+    if (hour >= 22 || hour < 6) return config.hourMultNight;
+    if (hour < 10) return config.hourMultMorning;
+    if (hour < 18) return config.hourMultDay;
+    return config.hourMultEvening;
   }
 
   // First shift begins at startTime plus a uniform offset within one
   // off-length; this puts shifts on a different alignment per seed.
   void _start() {
-    final jitter = _rng.nextInt(offLengthSec);
+    final jitter = _rng.nextInt(config.offLengthSec);
     _now = startTime + jitter;
     _phase = 'shift';
-    _phaseEnd = _now + shiftLengthSec;
+    _phaseEnd = _now + config.shiftLengthSec;
   }
 
   /// Returns the next step, or null once the horizon is exhausted.
   CursorMoment? next() {
     if (_now >= baseTime) return null;
     final prev = _now;
-    final step = minStepSec + _rng.nextInt(maxStepSec - minStepSec + 1);
+    final range = config.maxStepSec - config.minStepSec + 1;
+    final step = config.minStepSec + _rng.nextInt(range);
     var at = _now + step;
     if (at >= _phaseEnd) at = _phaseEnd;
     if (at > baseTime) at = baseTime;
@@ -111,11 +110,11 @@ class NightscribeCursor {
       if (_phase == 'shift') {
         ended = true;
         _phase = 'off';
-        _phaseEnd = _now + offLengthSec;
+        _phaseEnd = _now + config.offLengthSec;
       } else {
         started = true;
         _phase = 'shift';
-        _phaseEnd = _now + shiftLengthSec;
+        _phaseEnd = _now + config.shiftLengthSec;
       }
     }
 

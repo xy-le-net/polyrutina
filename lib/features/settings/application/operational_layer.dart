@@ -33,13 +33,9 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
   JournalLayer? _journal;
 
-  // Registry of registered time series (shift, bort).
   @override
   final Map<String, TimeSeries> series = {};
 
-  // State of the unified shift. Serialized under the zero-field key
-  // in the file, but single-instance in memory. shiftFor() ignores
-  // the caller's field argument.
   final Map<int, FieldShiftState> shifts = {};
 
   Color get bg => _themes.bg;
@@ -102,8 +98,54 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     notifyListeners();
   }
 
+  // Routine list display toggles. Categories are non-exclusive: the
+  // list shows the union of categories whose flag is true, sorted as
+  // running -> open -> scheduled -> completed. Defaults: only open.
+  bool routineShowRunning = false;
+  bool routineShowOpen = true;
+  bool routineShowScheduled = false;
+  bool routineShowCompleted = false;
+
+  // Layout flag: right-hand filter toggles laid out horizontally when
+  // true, vertically otherwise. Default true.
+  bool routineFiltersHorizontal = true;
+
+  void setRoutineShowRunning(bool v) {
+    if (v == routineShowRunning) return;
+    routineShowRunning = v;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void setRoutineShowOpen(bool v) {
+    if (v == routineShowOpen) return;
+    routineShowOpen = v;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void setRoutineShowScheduled(bool v) {
+    if (v == routineShowScheduled) return;
+    routineShowScheduled = v;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void setRoutineShowCompleted(bool v) {
+    if (v == routineShowCompleted) return;
+    routineShowCompleted = v;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  void setRoutineFiltersHorizontal(bool v) {
+    if (v == routineFiltersHorizontal) return;
+    routineFiltersHorizontal = v;
+    _scheduleSave();
+    notifyListeners();
+  }
+
   String lang = 'ru';
-  // Landing screen for back/escape gestures: 'routines' or 'days'.
   String mainScreen = 'routines';
   String anchor = 'tl';
   bool labelsButtons = true;
@@ -118,9 +160,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   bool blockControl = false;
   bool blockPermissions = false;
 
-  // True once the first-run layout has been applied and persisted.
   bool firstRunDone = false;
-  // Transient: whether the current init applied the first-run layout.
   bool _wasFirstLaunch = false;
   bool get wasFirstLaunch => _wasFirstLaunch;
 
@@ -129,8 +169,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   bool mutexRoutines = false;
   bool mutexSlots = true;
 
-  // Unified shift toggle. When false, the shift has
-  // no state, no history, no start/stop and no mutex.
   bool shiftEnabled = true;
 
   int selectedType = 4;
@@ -138,9 +176,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int lastExportId = 0;
   int lastRereadId = 0;
 
-  /// Unix seconds of the first day of the last month the calendar was
-  /// showing. Null means "no record"; the tab falls back to the current
-  /// month in that case.
   int? lastOpenedCalendarMonth;
   Map<int, Set<String>> collapsedBlocks = {};
   Set<int> routineTreeExpanded = {};
@@ -156,8 +191,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
   Map<String, Map<String, int>> exportCounters = {};
 
-  // Layout dimensions are multipliers of the shared pult side. The pult
-  // size itself is owned by PultState; only secondary offsets live here.
   double kBlockGap = 0.1;
   double kFramePad = 0.1875;
   double kNumberSmall = 0.3;
@@ -168,7 +201,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
   OperationalLayer();
 
-  // The single shift. The argument is kept for source compatibility
   FieldShiftState shiftFor(int fieldId) =>
       shifts.putIfAbsent(0, FieldShiftState.new);
 
@@ -177,10 +209,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   int? shiftStartedAt(int fieldId) => shiftFor(0).shiftStartedAt;
   bool shiftEdited(int fieldId) => shiftFor(0).shiftEdited;
 
-  // Applies the first-run layout — expanded control and interface
-  // sections — exactly once per installation, then clears the pending
-  // flag. Called from init() and from resetCache(), so a cache reset
-  // also returns the user to a first-run experience.
   void _applyFirstLaunchLayout() {
     if (firstRunDone) return;
     _wasFirstLaunch = true;
@@ -340,8 +368,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     for (final total in totals) {
       final dt = DateTime.fromMillisecondsSinceEpoch(total.dayStart * 1000);
       shiftHistory.addDay(0, dt.year, dt.month, dt.day, total.seconds);
-      // The series row reflects the day being closed, so the journal
-      // row receives that day's midnight rather than the wall clock.
       _logSeriesMonth('shift', 0, dt.year, dt.month, at: total.dayStart);
     }
   }
@@ -354,8 +380,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     final at = skipped && oldPrev > 0 ? oldPrev : (curMid - 86400);
     final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000);
     bortHistory.addDay(0, dt.year, dt.month, dt.day, capped);
-    // The series row reflects the day being closed, so the journal
-    // row receives that day's midnight rather than the wall clock.
     _logSeriesMonth('bort', 0, dt.year, dt.month, at: at);
   }
 
@@ -463,8 +487,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     blockData = data['block_data'] as bool? ?? blockData;
     blockControl = data['block_control'] as bool? ?? blockControl;
     blockPermissions = data['block_permissions'] as bool? ?? blockPermissions;
-    // A missing key means the file predates the first-run flag, so an
-    // existing user is treated as having already seen the layout.
     firstRunDone = data['first_run_done'] as bool? ?? true;
     shiftEnabled = data['shift_enabled'] as bool? ?? shiftEnabled;
     mutexRoutines = data['mutex_routines'] as bool? ?? mutexRoutines;
@@ -548,6 +570,15 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     routineTreeStateSaved =
         data['routine_tree_state_saved'] as bool? ??
         data.containsKey('routine_tree_expanded');
+    routineShowRunning =
+        data['routine_show_running'] as bool? ?? routineShowRunning;
+    routineShowOpen = data['routine_show_open'] as bool? ?? routineShowOpen;
+    routineShowScheduled =
+        data['routine_show_scheduled'] as bool? ?? routineShowScheduled;
+    routineShowCompleted =
+        data['routine_show_completed'] as bool? ?? routineShowCompleted;
+    routineFiltersHorizontal =
+        data['routine_filters_horizontal'] as bool? ?? routineFiltersHorizontal;
 
     final ec = data['export_counters'];
     if (ec is Map) {
@@ -564,18 +595,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       }
     }
 
-    //
-    // v1 → v2: shift collapse (per-field map → single instance).
-    //          Pick the running one; else the first by field id;
-    //          else empty. Totals are not added across fields, to
-    //          avoid distorting «today».
-    //
-    // v2 → v3: undo the wrong custom-palette inversion that v2 did.
-    //          v2 flipped the stored palette AND the defaults; the
-    //          defaults are fixed in code, but a palette already
-    //          saved by v2 needs to be flipped back. v1 data is not
-    //          touched here: what the user saw in v1 is already the
-    //          night form under the new convention.
     if (schema < 2) {
       FieldShiftState? picked;
       final ids = shifts.keys.toList()..sort();
@@ -696,8 +715,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     notifyListeners();
   }
 
-  /// Remembers which month the calendar was showing so the next visit
-  /// opens on the same month rather than on today.
   void setLastOpenedCalendarMonth(int unixSec) {
     lastOpenedCalendarMonth = unixSec;
     _scheduleSave();
@@ -791,6 +808,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     routineTreeExpandedAll = false;
     routineTreeDoneExpandedAll = false;
     routineTreeStateSaved = false;
+    routineShowRunning = false;
+    routineShowOpen = true;
+    routineShowScheduled = false;
+    routineShowCompleted = false;
+    routineFiltersHorizontal = true;
     exportCounters = {};
     defaultSlots = {'work'};
     mutexRoutines = false;
@@ -991,7 +1013,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
         selectedFlags = int.tryParse(value) ?? selectedFlags;
         break;
       case 'midnight':
-        // Ignore the removed configurable day boundary.
         break;
       case 'map_scale':
         mapScale = int.tryParse(value) ?? mapScale;
@@ -1091,6 +1112,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'routine_tree_expanded_all': routineTreeExpandedAll,
       'routine_tree_done_expanded_all': routineTreeDoneExpandedAll,
       'routine_tree_state_saved': routineTreeStateSaved,
+      'routine_show_running': routineShowRunning,
+      'routine_show_open': routineShowOpen,
+      'routine_show_scheduled': routineShowScheduled,
+      'routine_show_completed': routineShowCompleted,
+      'routine_filters_horizontal': routineFiltersHorizontal,
       'export_counters': ecOut,
       'shifts': sOut,
       ..._bortTime.toJson(),
