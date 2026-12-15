@@ -100,7 +100,7 @@ class NightscribeConfig {
     'renameRoutine': 8,
     'deleteRoutine': 3,
     'duplicateRoutine': 3,
-    'completeRoutine': 5,
+    'completeRoutine': 20,
     'reopenRoutine': 10,
     // -- Schedule and flags --
     'scheduleRoutine': 200,
@@ -149,10 +149,10 @@ class NightscribeConfig {
   // Adaptive multipliers
   // ================================================================
 
-  /// `grow(current, target)` floor (default 0.1).
+  /// `grow(current, target)` floor (default 0.0).
   final double growFloor;
 
-  /// Tighter floor for field and branch kinds (default 0.05).
+  /// Tighter floor for field and branch kinds (default 0.0).
   final double growFloorTight;
 
   /// `shrink(current, target)` floor (default 0.1).
@@ -183,10 +183,10 @@ class NightscribeConfig {
   // Plan behaviour
   // ================================================================
 
-  /// Per-step probability of an inline failure injection (default 0.003).
+  /// Per-step probability of an inline failure injection (default 0.005).
   final double failureProbability;
 
-  /// Per-step probability of an inline import conflict (default 0.0008).
+  /// Per-step probability of an inline import conflict (default 0.005).
   final double conflictProbability;
 
   /// Per-step probability of trying to spawn a new thread (default 0.02).
@@ -263,14 +263,14 @@ class NightscribeConfig {
   // Derived quotas (from d, computed once)
   // ================================================================
 
-  /// Fields and branches: 3*d each.
+  /// Fields and branches: 2 + (d ~/ 10) and 2 + (d ~/ 5) respectively.
   final int targetFields;
   final int targetBranches;
 
-  /// Target depth of the field tree: 2 + d ~/ 2.
+  /// Maximum depth of the field tree: never below 3.
   final int targetDepth;
 
-  /// Routines: 20d.
+  /// Routines: 5*d*k.
   final int targetRoutines;
 
   /// Traces: 6d overall.
@@ -555,8 +555,8 @@ class NightscribeConfig {
       closePortalGrowth: _dbl(json, 'close_portal_growth', 1.0 / 3.0),
       startBlockCap: _dbl(json, 'start_block_cap', 5.0),
 
-      failureProbability: _dbl(json, 'failure_probability', 0.003),
-      conflictProbability: _dbl(json, 'conflict_probability', 0.0008),
+      failureProbability: _dbl(json, 'failure_probability', 0.005),
+      conflictProbability: _dbl(json, 'conflict_probability', 0.005),
       threadCreationProbability: _dbl(
         json,
         'thread_creation_probability',
@@ -587,10 +587,10 @@ class NightscribeConfig {
       ),
       checklistGroupProbability: _dbl(json, 'checklist_group_probability', 0.7),
 
-      targetFields: 3 * d,
-      targetBranches: 3 * d,
-      targetDepth: _int(json, 'target_depth', 2 + d ~/ 2),
-      targetRoutines: 20 * d,
+      targetFields: 2 + (d ~/ 10),
+      targetBranches: 2 + (d ~/ 5),
+      targetDepth: 3,
+      targetRoutines: 5 * d * k,
       targetTraces: 6 * d,
       targetPhoto: 4 * d,
       targetAudio: 2 * d,

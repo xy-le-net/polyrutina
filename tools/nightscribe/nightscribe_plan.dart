@@ -50,7 +50,6 @@ import 'package:polyrutina/features/fields/application/field_layer.dart';
 import 'package:polyrutina/features/routines/application/routine_layer.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
-import 'package:polyrutina/features/settings/domain/field_shift_state.dart';
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
 
 import 'nightscribe_actions.dart';
@@ -501,13 +500,17 @@ class NightscribePlan {
     final dt = DateTime.fromMillisecondsSinceEpoch(_lastDayStart * 1000);
     final atFlush = _lastDayStart + 86400;
     if (_shiftSecondsOnDay > 0) {
+      // Release remainder + jitter ±30s before flushing
+      final released = _shiftSecondsOnDay % 86400 + rng.nextInt(61) - 30;
       layers.operationalLayer.applySeriesMonth('shift', 0, dt.year, dt.month, {
-        dt.day: min(86400, _shiftSecondsOnDay),
+        dt.day: min(86400, released > 0 ? released : 0),
       }, at: atFlush);
     }
     if (_bortSecondsOnDay > 0) {
+      // Release remainder + jitter ±30s before flushing
+      final released = _bortSecondsOnDay % 86400 + rng.nextInt(61) - 30;
       layers.operationalLayer.applySeriesMonth('bort', 0, dt.year, dt.month, {
-        dt.day: min(86400, _bortSecondsOnDay),
+        dt.day: min(86400, released > 0 ? released : 0),
       }, at: atFlush);
     }
     _shiftSecondsOnDay = 0;
@@ -1014,7 +1017,7 @@ class NightscribePlan {
     // Service operation: writes create + snapshot + trace copies within
     // this single step. Explicitly allowed by the "service operations
     // may group" rule.
-    final source = state.routines.values.where((r) => r.completed).toList();
+    final source = state.routines.values.toList();
     if (source.isEmpty) return;
     final pr = source[rng.nextInt(source.length)];
     await layers.routineLayer.duplicateRoutine(
@@ -1847,36 +1850,10 @@ class NightscribePlan {
   }
 
   Future<void> _startShift(int at) async {
-    await layers.journal.log(
-      type: JournalType.actor,
-      body: jsonEncode({'action': 'shift_start', 'field_id': 0}),
-      time: at,
-    );
-    final s = layers.operationalLayer.shifts.putIfAbsent(
-      0,
-      FieldShiftState.new,
-    );
-    s.onShift = true;
-    s.shiftStartedAt = at;
-    s.shiftEdited = false;
+    layers.operationalLayer.startShift(0);
   }
 
   Future<void> _stopShift(int at) async {
-    final s = layers.operationalLayer.shifts[0];
-    if (s != null &&
-        s.onShift &&
-        s.shiftStartedAt != null &&
-        at > s.shiftStartedAt!) {
-      s.totalShiftSeconds += at - s.shiftStartedAt!;
-    }
-    if (s != null) {
-      s.onShift = false;
-      s.shiftStartedAt = null;
-    }
-    await layers.journal.log(
-      type: JournalType.actor,
-      body: jsonEncode({'action': 'shift_stop', 'field_id': 0}),
-      time: at,
-    );
+    layers.operationalLayer.stopShift(0);
   }
 }

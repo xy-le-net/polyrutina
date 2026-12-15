@@ -4,21 +4,18 @@
 class JournalType {
   static const int trace = 0;
   static const int routine = 1;
-  static const int timer = 2;
   static const int actor = 3;
-  static const int bort = 4;
   static const int fieldNode = 5;
   static const int template = 6;
   static const int importResolution = 7;
 
+  /// `timer = 2` and `bort = 4` are reserved but have no projection.
   static const List<int> active = [trace, routine, actor, fieldNode, template];
 
   static const List<int> all = [
     trace,
     routine,
-    timer,
     actor,
-    bort,
     fieldNode,
     template,
     importResolution,

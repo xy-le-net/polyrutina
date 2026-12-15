@@ -468,7 +468,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   Future<Routine?> duplicateRoutine(
     JournalLayer journal,
     int sourceId, {
-    String copyPrefix = 'копия',
+    String copyPrefix = '+',
     int? createdAt,
     int? at,
   }) async {

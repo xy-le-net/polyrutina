@@ -884,6 +884,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     s.onShift = true;
     s.shiftStartedAt = now;
     s.shiftEdited = false;
+    _journal?.log(
+      type: JournalType.actor,
+      body: jsonEncode({'action': 'shift_start', 'field_id': fieldId}),
+      time: now,
+    );
     _scheduleSave();
     notifyListeners();
   }
@@ -897,6 +902,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     }
     s.onShift = false;
     s.shiftStartedAt = null;
+    _journal?.log(
+      type: JournalType.actor,
+      body: jsonEncode({'action': 'shift_stop', 'field_id': fieldId}),
+      time: now,
+    );
     _scheduleSave();
     notifyListeners();
   }
