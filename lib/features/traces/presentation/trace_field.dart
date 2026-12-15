@@ -398,8 +398,11 @@ class _TraceFieldState extends ConsumerState<TraceField>
         // The field stays editable after the first save: further
         // changes go through the journal as corrections of the same
         // trace, not as a new trace.
+        // previewWhenUnfocused is set to false to keep the field editable
+        // when it has text; otherwise the field would enter view mode and
+        // become read-only when unfocused.
         readOnly: false,
-        previewWhenUnfocused: true,
+        previewWhenUnfocused: false,
         minLines: minLines,
         maxLines: maxLines,
         hint: i18n.t('routine.block.note'),
@@ -470,112 +473,6 @@ class _TraceFieldState extends ConsumerState<TraceField>
           ),
         ],
       ],
-    );
-  }
-}
-
-class TraceFieldActions extends ConsumerWidget {
-  const TraceFieldActions({
-    super.key,
-    required this.controller,
-    required this.objectId,
-    required this.slot,
-    required this.blockTitle,
-    required this.routineTitle,
-    required this.side,
-    required this.fg,
-    required this.bg,
-    required this.signal,
-  });
-
-  final TraceFieldActionsController controller;
-  final int objectId;
-  final String slot;
-  final String blockTitle;
-  final String routineTitle;
-  final double side;
-  final Color fg;
-  final Color bg;
-  final Color signal;
-
-  void _openChecklist(BuildContext context) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => ChecklistScreen(
-          objectId: objectId,
-          slot: slot,
-          blockTitle: blockTitle,
-          routineTitle: routineTitle,
-        ),
-      ),
-    );
-  }
-
-  Future<void> _openMediaPicker(BuildContext context) async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    await showMediaPicker(context: context, objectId: objectId, slot: slot);
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final traceLayer = ref.watch(traceLayerProvider);
-    final checklist = traceLayer.findFirstByKindSlot(
-      objectId,
-      TraceKind.checklist,
-      slot,
-    );
-    var done = 0;
-    var total = 0;
-    if (checklist != null) {
-      for (final item in checklist.items) {
-        if (item.text.trim().isEmpty) continue;
-        total++;
-        if (item.done) done++;
-      }
-    }
-    final unchecked = total - done;
-    final pultSide = side;
-
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        final canSend = controller.canSend;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Pult(
-              spec: PultSpec(
-                id: 'checklist',
-                icon: Icons.check_box_outlined,
-                centerText: unchecked > 0 ? '$unchecked' : null,
-                selected: total > 0,
-                onTap: () => _openChecklist(context),
-              ),
-              fg: fg,
-              bg: bg,
-              signal: signal,
-              overrideSize: pultSide,
-            ),
-            SizedBox(width: side * 0.1),
-            Pult(
-              spec: PultSpec(
-                id: 'send_or_media',
-                icon: canSend ? Icons.edit_note : Icons.attach_file,
-                selected: canSend,
-                onTap: canSend
-                    ? controller.send
-                    : () => _openMediaPicker(context),
-              ),
-              fg: fg,
-              bg: bg,
-              signal: signal,
-              overrideSize: pultSide,
-            ),
-          ],
-        );
-      },
     );
   }
 }

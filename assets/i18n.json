@@ -53,6 +53,10 @@
     "routine.expand_completed": "развернуть выполненные",
     "routine.mark_completed": "завершено",
     "routine.overdue": "срочно",
+    "routine.show_running": "выполняемые",
+    "routine.show_open": "открытые",
+    "routine.show_scheduled": "назначенные",
+    "routine.show_completed": "завершённые",
 
     "routine.block.note": "описание",
     "routine.block.prep": "подготовка",
@@ -348,6 +352,10 @@
     "routine.expand_completed": "expand completed",
     "routine.mark_completed": "completed",
     "routine.overdue": "urgent",
+    "routine.show_running": "running",
+    "routine.show_open": "open",
+    "routine.show_scheduled": "scheduled",
+    "routine.show_completed": "completed",
 
     "routine.block.note": "note",
     "routine.block.prep": "prep",
@@ -643,6 +651,10 @@
     "routine.expand_completed": "expande perfecta",
     "routine.mark_completed": "perfice",
     "routine.overdue": "urgens",
+    "routine.show_running": "currentes",
+    "routine.show_open": "apertae",
+    "routine.show_scheduled": "statutae",
+    "routine.show_completed": "perfectae",
 
     "routine.block.note": "nota",
     "routine.block.prep": "praeparatio",
@@ -938,6 +950,10 @@
     "routine.expand_completed": "展开已完成",
     "routine.mark_completed": "标记完成",
     "routine.overdue": "逾期",
+    "routine.show_running": "进行中",
+    "routine.show_open": "未完成",
+    "routine.show_scheduled": "已安排",
+    "routine.show_completed": "已完成",
 
     "routine.block.note": "备注",
     "routine.block.prep": "准备",

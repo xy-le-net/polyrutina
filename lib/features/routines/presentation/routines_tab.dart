@@ -909,11 +909,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  // Classify routines into the four filter buckets and apply the
-  // current visibility flags from the operational layer. The `open`
-  // flag is broad ("not completed") and subsumes running and scheduled
-  // routines; the narrower flags select those subsets when `open` is
-  // off.
+  // Classify routines into the four independent visibility buckets.
+  // Each bucket's flag controls it alone: completed, running,
+  // scheduled (has a due date), and plain open (neither running nor
+  // scheduled). The classification below and this visibility test
+  // must stay in the same order.
   _RoutineGroups _splitRoutines(List<Routine> routines) {
     final groups = _RoutineGroups();
     final bort = ref.read(operationalLayerProvider);
@@ -921,10 +921,9 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     bool visible(Routine r) {
       if (r.deleted) return false;
       if (r.completed) return bort.routineShowCompleted;
-      if (bort.routineShowOpen) return true;
-      if (bort.routineShowRunning && r.runningBlock != null) return true;
-      if (bort.routineShowScheduled && r.scheduledAt != null) return true;
-      return false;
+      if (r.runningBlock != null) return bort.routineShowRunning;
+      if (r.scheduledAt != null) return bort.routineShowScheduled;
+      return bort.routineShowOpen;
     }
 
     int sortPulse(Routine r) => r.lastPulseAt ?? r.lastActionAt;
@@ -1441,11 +1440,9 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
     final listModel = _RoutineListModel(sections);
 
-    // Unified size for both the left control pults and the right
-    // filter toggles: 0.75 of the smallSide (1.5x the old 0.5 toggle
-    // size, and a matching reduction for the left controls).
+    // Unified size for both the left control pult and the right
+    // filter toggle: 0.75 of the smallSide.
     final toggleSize = side * 0.75;
-    final spacing = toggleSize * 0.1;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1470,79 +1467,77 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             ? i18n.t('field.root')
             : activeNode?.name ?? '';
 
-        final toggles = <Widget>[
-          _filterPult(
-            id: 'show_running',
-            icon: bort.routineShowRunning
-                ? Icons.play_circle
-                : Icons.play_circle_outline,
-            selected: bort.routineShowRunning,
-            onTap: () => bort.setRoutineShowRunning(!bort.routineShowRunning),
-            fg: fg,
-            bg: bg,
-            signal: signal,
-            size: toggleSize,
-          ),
-          _filterPult(
-            id: 'show_open',
-            icon: bort.routineShowOpen
-                ? Icons.radio_button_checked
-                : Icons.radio_button_unchecked,
-            selected: bort.routineShowOpen,
-            onTap: () => bort.setRoutineShowOpen(!bort.routineShowOpen),
-            fg: fg,
-            bg: bg,
-            signal: signal,
-            size: toggleSize,
-          ),
-          _filterPult(
-            id: 'show_scheduled',
-            icon: bort.routineShowScheduled
-                ? Icons.event
-                : Icons.event_outlined,
-            selected: bort.routineShowScheduled,
-            onTap: () =>
-                bort.setRoutineShowScheduled(!bort.routineShowScheduled),
-            fg: fg,
-            bg: bg,
-            signal: signal,
-            size: toggleSize,
-          ),
-          _filterPult(
-            id: 'show_completed',
-            icon: bort.routineShowCompleted
-                ? Icons.check_circle
-                : Icons.check_circle_outline,
-            selected: bort.routineShowCompleted,
-            onTap: () =>
-                bort.setRoutineShowCompleted(!bort.routineShowCompleted),
-            fg: fg,
-            bg: bg,
-            signal: signal,
-            size: toggleSize,
-          ),
-        ];
-
-        Widget toggleBox = bort.routineFiltersHorizontal
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < toggles.length; i++) ...[
-                    if (i > 0) SizedBox(width: spacing),
-                    toggles[i],
-                  ],
+        // Single corner toggle: tap collapses or expands the whole
+        // tree, long-press opens the visibility filters as a labeled
+        // sub-pult. This replaces the former group of four filter
+        // toggles in the same corner.
+        final filterToggle = Pult(
+          spec: PultSpec(
+            id: 'expand_all',
+            icon: _activeExpanded ? Icons.unfold_less : Icons.unfold_more,
+            onTap: () => _setActiveExpanded(!_activeExpanded),
+            onLongPress: () {
+              showPultSheet(
+                context: context,
+                subs: [
+                  PultSpec(
+                    id: 'show_running',
+                    icon: bort.routineShowRunning
+                        ? Icons.play_circle
+                        : Icons.play_circle_outline,
+                    label: i18n.t('routine.show_running'),
+                    alwaysLabel: true,
+                    selected: bort.routineShowRunning,
+                    onTap: () =>
+                        bort.setRoutineShowRunning(!bort.routineShowRunning),
+                  ),
+                  PultSpec(
+                    id: 'show_open',
+                    icon: bort.routineShowOpen
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    label: i18n.t('routine.show_open'),
+                    alwaysLabel: true,
+                    selected: bort.routineShowOpen,
+                    onTap: () => bort.setRoutineShowOpen(!bort.routineShowOpen),
+                  ),
+                  PultSpec(
+                    id: 'show_scheduled',
+                    icon: bort.routineShowScheduled
+                        ? Icons.event
+                        : Icons.event_outlined,
+                    label: i18n.t('routine.show_scheduled'),
+                    alwaysLabel: true,
+                    selected: bort.routineShowScheduled,
+                    onTap: () => bort.setRoutineShowScheduled(
+                      !bort.routineShowScheduled,
+                    ),
+                  ),
+                  PultSpec(
+                    id: 'show_completed',
+                    icon: bort.routineShowCompleted
+                        ? Icons.check_circle
+                        : Icons.check_circle_outline,
+                    label: i18n.t('routine.show_completed'),
+                    alwaysLabel: true,
+                    selected: bort.routineShowCompleted,
+                    onTap: () => bort.setRoutineShowCompleted(
+                      !bort.routineShowCompleted,
+                    ),
+                  ),
                 ],
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (var i = 0; i < toggles.length; i++) ...[
-                    if (i > 0) SizedBox(height: spacing),
-                    toggles[i],
-                  ],
-                ],
+                fg: fg,
+                bg: bg,
+                signal: signal,
+                side: side,
               );
+            },
+          ),
+          fg: fg,
+          bg: bg,
+          signal: signal,
+          overrideSize: toggleSize,
+        );
 
         return Stack(
           children: [
@@ -1592,60 +1587,22 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             PositionedDirectional(
               start: 12,
               bottom: 12,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Pult(
-                    spec: PultSpec(
-                      id: 'create_routine',
-                      icon: Icons.add,
-                      onTap: () => _create(context),
-                    ),
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    overrideSize: toggleSize,
-                  ),
-                  SizedBox(width: spacing),
-                  Pult(
-                    spec: PultSpec(
-                      id: 'expand_all',
-                      icon: _activeExpanded
-                          ? Icons.unfold_less
-                          : Icons.unfold_more,
-                      onTap: () => _setActiveExpanded(!_activeExpanded),
-                    ),
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    overrideSize: toggleSize,
-                  ),
-                ],
+              child: Pult(
+                spec: PultSpec(
+                  id: 'create_routine',
+                  icon: Icons.add,
+                  onTap: () => _create(context),
+                ),
+                fg: fg,
+                bg: bg,
+                signal: signal,
+                overrideSize: toggleSize,
               ),
             ),
-            PositionedDirectional(end: 12, bottom: 12, child: toggleBox),
+            PositionedDirectional(end: 12, bottom: 12, child: filterToggle),
           ],
         );
       },
-    );
-  }
-
-  Widget _filterPult({
-    required String id,
-    required IconData icon,
-    required bool selected,
-    required VoidCallback onTap,
-    required Color fg,
-    required Color bg,
-    required Color signal,
-    required double size,
-  }) {
-    return Pult(
-      spec: PultSpec(id: id, icon: icon, selected: selected, onTap: onTap),
-      fg: selected ? signal : fg,
-      bg: bg,
-      signal: signal,
-      overrideSize: size,
     );
   }
 }

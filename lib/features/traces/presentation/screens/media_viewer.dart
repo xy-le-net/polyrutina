@@ -106,7 +106,8 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
   void initState() {
     super.initState();
     if (widget.singleFile && widget.files.isNotEmpty) {
-      _files = [widget.files[widget.startIndex]];
+      final idx = widget.startIndex.clamp(0, widget.files.length - 1);
+      _files = [widget.files[idx]];
     } else {
       _files = List<TraceFile>.from(widget.files);
     }
@@ -166,7 +167,14 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     } else if (ek == MediaKind.audio) {
       final player = AudioPlayer();
       _audio = player;
-      player.setFilePath(f.path).catchError((_) => null);
+      // Rebuild once the duration becomes available so the slider and
+      // duration text appear without waiting for a play tap.
+      player
+          .setFilePath(f.path)
+          .then((_) {
+            if (mounted && _audio == player) setState(() {});
+          })
+          .catchError((_) => null);
       _audioStateSub = player.playerStateStream.listen((s) {
         if (!mounted || _audio != player) return;
         final playing =
@@ -290,9 +298,9 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
     final idx = _files.indexOf(f);
     if (idx < 0) return;
 
-    final originalIdx = widget.singleFile
-        ? widget.startIndex
-        : widget.files.indexOf(f);
+    // Resolve the file's index in the original list, which is valid
+    // for both the full list and the single-file viewer.
+    final originalIdx = widget.files.indexOf(f);
     if (originalIdx < 0) return;
     await traceLayer.removeFile(journal, widget.traceId, originalIdx);
     if (!mounted) return;
@@ -810,7 +818,7 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
               displayName,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: bort.bgsignal,
+                color: bort.fg,
                 fontSize: BortMetrics.of(
                   context,
                   compact: true,

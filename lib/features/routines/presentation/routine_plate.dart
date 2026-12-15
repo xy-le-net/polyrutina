@@ -94,48 +94,31 @@ class RoutinePlate extends ConsumerWidget {
         ? textSoft
         : textMain;
 
-    // Collect non-empty traces and group media by kind for the plate chips.
-    final nonEmptyTraces = <Trace>[];
+    // Collect which trace kinds are present and group media by kind
+    // for the plate chips. Text and checklist are boolean flags; media
+    // stays grouped by kind so each present kind gets its own chip.
+    var hasTextTrace = false;
+    var hasChecklistTrace = false;
     final mediaByKind = <String, List<({Trace trace, int index})>>{};
     var openChecklist = 0;
-    var hasNonEmptyChecklist = false;
     for (final trace in traceLayer.attachedTo(routine.id)) {
-      var nonEmpty = false;
       if (trace.kind == TraceKind.text && trace.text.trim().isNotEmpty) {
-        nonEmpty = true;
+        hasTextTrace = true;
       } else if (trace.kind == TraceKind.checklist) {
         final items = trace.items
             .where((it) => it.text.trim().isNotEmpty)
             .toList();
         if (items.isNotEmpty) {
-          nonEmpty = true;
-          hasNonEmptyChecklist = true;
+          hasChecklistTrace = true;
           openChecklist += items.where((it) => !it.done).length;
         }
       }
-      if (nonEmpty) nonEmptyTraces.add(trace);
       for (var i = 0; i < trace.files.length; i++) {
         mediaByKind.putIfAbsent(trace.files[i].kind, () => []).add((
           trace: trace,
           index: i,
         ));
       }
-    }
-
-    // The trace mark signals only while a checklist still has open
-    // items; the plate carries no count. A closed checklist and a
-    // plain text trace stay neutral.
-    final IconData traceIcon;
-    final Color traceChipBg;
-    if (openChecklist > 0) {
-      traceIcon = Icons.pending_outlined;
-      traceChipBg = accent;
-    } else if (hasNonEmptyChecklist) {
-      traceIcon = Icons.check_box_outlined;
-      traceChipBg = textMain;
-    } else {
-      traceIcon = Icons.edit_note;
-      traceChipBg = textMain;
     }
 
     final frame = borderFor(
@@ -286,16 +269,18 @@ class RoutinePlate extends ConsumerWidget {
 
     // First line: ticker pult with its time. Second line: one row of
     // trace and media signs. The row order is fixed, so the plate
-    // keeps a stable height across routines. In left-handed mode the
-    // whole interface mirrors, but the ticker's time must stay to the
-    // right of its pult, so the row opts out of the mirror and places
-    // the children explicitly.
+    // keeps a stable height across routines. In right-handed mode the
+    // time sits to the left of the pult; in left-handed mode it sits
+    // to the right. The row opts out of the mirror and places the
+    // children explicitly.
     final tickerRow = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       textDirection: TextDirection.ltr,
       children: [
         if (bort.leftHanded && hasTicker) ...[
+          rightControl,
+          SizedBox(width: dateSize * 0.4),
           TimerText(
             seconds: routine.totalSeconds,
             running: running,
@@ -306,12 +291,8 @@ class RoutinePlate extends ConsumerWidget {
             t: i18n.t,
             ticker: ticker,
           ),
-          SizedBox(width: dateSize * 0.4),
-          rightControl,
         ] else ...[
-          rightControl,
           if (hasTicker) ...[
-            SizedBox(width: dateSize * 0.4),
             TimerText(
               seconds: routine.totalSeconds,
               running: running,
@@ -322,31 +303,58 @@ class RoutinePlate extends ConsumerWidget {
               t: i18n.t,
               ticker: ticker,
             ),
+            SizedBox(width: dateSize * 0.4),
           ],
+          rightControl,
         ],
       ],
     );
 
-    // One LinkText for traces: no counts, no per-kind chips. Tapping
-    // it opens the media viewer at the last attached file if the
-    // routine has any; otherwise it falls through to the plate's own
-    // tap, opening the card. The chip style stays signal-coloured
-    // when a checklist still has open items.
-    final List<({Trace trace, int index})> allMedia = [
-      for (final kind in MediaKind.all) ...(mediaByKind[kind] ?? const []),
-    ];
-    final hasAnyTrace = nonEmptyTraces.isNotEmpty;
+    // One chip per present trace kind and per present media kind,
+    // laid out in a single row. Text and checklist chips open the
+    // card; a media chip opens the viewer at the last file of its
+    // kind. Only a checklist with open items is signal-coloured.
+    IconData mediaIcon(String kind) => switch (kind) {
+      MediaKind.audio => Icons.mic,
+      MediaKind.photo => Icons.photo_camera,
+      MediaKind.video => Icons.videocam,
+      MediaKind.geo => Icons.place,
+      _ => Icons.insert_drive_file,
+    };
+
     final chips = <Widget>[];
-    if (hasAnyTrace) {
+    if (hasTextTrace) {
       chips.add(
         _traceLink(
-          icon: traceIcon,
+          icon: Icons.edit_note,
           iconColor: plateBg,
-          chipBg: traceChipBg,
+          chipBg: textMain,
           dateSize: dateSize,
-          onTap: allMedia.isNotEmpty
-              ? () => _openMedia(context, allMedia, i18n)
-              : onTap,
+          onTap: onTap,
+        ),
+      );
+    }
+    if (hasChecklistTrace) {
+      chips.add(
+        _traceLink(
+          icon: Icons.check_box_outlined,
+          iconColor: plateBg,
+          chipBg: openChecklist > 0 ? accent : textMain,
+          dateSize: dateSize,
+          onTap: onTap,
+        ),
+      );
+    }
+    for (final kind in MediaKind.all) {
+      final entries = mediaByKind[kind];
+      if (entries == null || entries.isEmpty) continue;
+      chips.add(
+        _traceLink(
+          icon: mediaIcon(kind),
+          iconColor: plateBg,
+          chipBg: textMain,
+          dateSize: dateSize,
+          onTap: () => _openMedia(context, entries, i18n),
         ),
       );
     }
@@ -358,11 +366,14 @@ class RoutinePlate extends ConsumerWidget {
         tickerRow,
         if (chips.isNotEmpty) ...[
           SizedBox(height: dateSize * 0.35),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: dateSize * 0.35,
-            runSpacing: dateSize * 0.25,
-            children: chips,
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < chips.length; i++) ...[
+                if (i > 0) SizedBox(width: dateSize * 0.35),
+                chips[i],
+              ],
+            ],
           ),
         ],
       ],

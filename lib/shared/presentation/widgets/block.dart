@@ -45,9 +45,13 @@ class Block extends StatelessWidget {
   // Reserve at the bottom under the corner pult.
   final double reserveBottom;
 
+  // Bottom-left corner pult (horizontal mosaic).
+  final Widget? cornerLeftBottom;
+
   const Block({
     super.key,
     required this.title,
+    this.cornerLeftBottom,
     this.titleWidget,
     this.child,
     this.bodyTrailing,
@@ -208,6 +212,13 @@ class Block extends StatelessWidget {
               end: edgePad,
               bottom: edgePad,
               child: cornerRightBottom!,
+            ),
+          // Mosaic — bottom left corner, aligned with pult-edge gaps.
+          if (cornerLeftBottom != null)
+            PositionedDirectional(
+              start: edgePad,
+              bottom: edgePad,
+              child: cornerLeftBottom!,
             ),
         ],
       ),

@@ -1,31 +1,30 @@
-// Shared mosaic for pult-sized tiles: it either leans towards a column
-// (short lists stack, longer ones fill a two-column strip) or towards a
-// row (short lists run horizontally, longer ones fill a single row and
-// wrap onto the next line when the parent narrows).
+// Shared mosaic for pult-sized tiles: arranges tiles along an axis and
+// folds them into an extra line when they reach the available space.
 
 import 'package:material_ui/material_ui.dart';
 
-/// Direction a mosaic leans towards when the short list does not fit.
-/// `column` fills two tiles per line, top to bottom; `row` fills the
-/// available width on one line, wrapping to the next line if needed.
+/// Direction the mosaic fills and folds in.
+/// `column` fills top to bottom and folds left to right (columns);
+/// `row` fills left to right and folds top to bottom (rows).
 enum PultMosaicAxis { column, row }
 
-/// Arranges pult-sized tiles. Up to [stackLimit] children keep a plain
-/// column or row, depending on [axis]. Beyond that:
+/// Arranges pult-sized tiles in a grid that adapts to the available
+/// space. The mosaic is a secondary element: it folds to avoid growing
+/// its parent, and only when the tiles still exceed the grid does it
+/// continue beyond the edge in its own orientation direction.
 ///
-/// - in [PultMosaicAxis.column], the tiles fill a two-tile wide strip,
-///   left to right then top to bottom — a column of rows;
-/// - in [PultMosaicAxis.row], the tiles fill a single line, left to
-///   right, wrapping onto the next line when the parent narrows.
-///
-/// `Block` caps its trailing column at a third of the body width; when
-/// a mosaic does not fit even that, `Wrap` lets tiles fall to extra
-/// lines and the slot grows in height instead of overflowing.
+/// - [PultMosaicAxis.column]: tiles fill a column top to bottom; when
+///   the bottom is reached, the next column starts to the right. The
+///   number of columns is limited by the available width; surplus tiles
+///   extend the last column downward.
+/// - [PultMosaicAxis.row]: tiles fill a row left to right; when the
+///   right edge is reached, the next row starts below. The number of
+///   rows is limited by the available height; surplus tiles extend the
+///   last row rightward.
 class PultMosaic extends StatelessWidget {
   final List<Widget> children;
   final double tileSize;
   final double spacing;
-  final int stackLimit;
   final PultMosaicAxis axis;
 
   const PultMosaic({
@@ -33,61 +32,114 @@ class PultMosaic extends StatelessWidget {
     required this.children,
     required this.tileSize,
     this.spacing = 4,
-    this.stackLimit = 4,
     this.axis = PultMosaicAxis.column,
   });
 
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return axis == PultMosaicAxis.column
+            ? _columnOriented(constraints.maxWidth, constraints.maxHeight)
+            : _rowOriented(constraints.maxWidth, constraints.maxHeight);
+      },
+    );
+  }
 
-    // A short list is easier to scan as a plain strip.
-    if (children.length <= stackLimit) {
-      if (axis == PultMosaicAxis.row) {
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) SizedBox(width: spacing),
-              children[i],
-            ],
-          ],
-        );
-      }
-      return Column(
+  // How many tiles fit along a limit; an unbounded limit holds them all.
+  int _fitAlong(double limit) {
+    if (limit.isInfinite) return children.length;
+    final step = tileSize + spacing;
+    final n = ((limit + spacing) / step).floor();
+    return n < 1 ? 1 : n;
+  }
+
+  // Builds one line of tiles with the given spacing and alignment.
+  Widget _line(List<Widget> tiles, {required bool horizontal}) {
+    if (horizontal) {
+      return Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) SizedBox(height: spacing),
-            children[i],
+          for (var i = 0; i < tiles.length; i++) ...[
+            if (i > 0) SizedBox(width: spacing),
+            tiles[i],
           ],
         ],
       );
     }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (var i = 0; i < tiles.length; i++) ...[
+          if (i > 0) SizedBox(height: spacing),
+          tiles[i],
+        ],
+      ],
+    );
+  }
 
-    // Longer list: column-leaning fills two tiles per row; row-leaning
-    // fills the available width, wrapping as needed.
-    if (axis == PultMosaicAxis.row) {
-      return Wrap(
-        spacing: spacing,
-        runSpacing: spacing,
-        alignment: WrapAlignment.start,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: children,
-      );
+  // Vertical mosaic: columns top to bottom, folding left to right.
+  Widget _columnOriented(double maxW, double maxH) {
+    final perColumn = _fitAlong(maxH);
+    final columnsFit = _fitAlong(maxW);
+    final needed = (children.length / perColumn).ceil();
+    final columns = needed < columnsFit ? needed : columnsFit;
+
+    final lines = <Widget>[];
+    var index = 0;
+    for (var c = 0; c < columns; c++) {
+      final isLast = c == columns - 1;
+      final count = isLast ? children.length - index : perColumn;
+      final tiles = <Widget>[];
+      for (var i = 0; i < count && index < children.length; i++, index++) {
+        tiles.add(children[index]);
+      }
+      lines.add(_line(tiles, horizontal: false));
     }
 
-    final twoColumns = tileSize * 2 + spacing;
-    return SizedBox(
-      width: twoColumns,
-      child: Wrap(
-        spacing: spacing,
-        runSpacing: spacing,
-        alignment: WrapAlignment.end,
-        children: children,
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < lines.length; i++) ...[
+          if (i > 0) SizedBox(width: spacing),
+          lines[i],
+        ],
+      ],
+    );
+  }
+
+  // Horizontal mosaic: rows left to right, folding top to bottom.
+  Widget _rowOriented(double maxW, double maxH) {
+    final perRow = _fitAlong(maxW);
+    final rowsFit = _fitAlong(maxH);
+    final needed = (children.length / perRow).ceil();
+    final rows = needed < rowsFit ? needed : rowsFit;
+
+    final lines = <Widget>[];
+    var index = 0;
+    for (var r = 0; r < rows; r++) {
+      final isLast = r == rows - 1;
+      final count = isLast ? children.length - index : perRow;
+      final tiles = <Widget>[];
+      for (var i = 0; i < count && index < children.length; i++, index++) {
+        tiles.add(children[index]);
+      }
+      lines.add(_line(tiles, horizontal: true));
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < lines.length; i++) ...[
+          if (i > 0) SizedBox(height: spacing),
+          lines[i],
+        ],
+      ],
     );
   }
 }

@@ -201,11 +201,158 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                     : LayoutBuilder(
                         builder: (context, constraints) {
                           final gap = metrics.unit(0.2);
-                          final previewWidth = (constraints.maxWidth / 4 - gap)
-                              .clamp(0.0, double.infinity)
-                              .toDouble();
+                          // Up to three columns; narrow dialogs fall
+                          // back to one or two.
+                          final minCell =
+                              metrics.textSize(BortTextRole.base) * 10;
+                          final columns = (constraints.maxWidth / minCell)
+                              .floor()
+                              .clamp(1, 3);
                           final rows = <Widget>[];
+                          final pending = <_MediaListEntry>[];
                           DateTime? currentDay;
+
+                          // Build one square-preview cell with the owner
+                          // and slot/time below it.
+                          Widget cell(_MediaListEntry entry, DateTime date) {
+                            final mediaIcon = switch (entry.file.kind) {
+                              MediaKind.audio => Icons.mic_none,
+                              MediaKind.video => Icons.videocam_outlined,
+                              MediaKind.geo => Icons.place_outlined,
+                              _ => Icons.attach_file,
+                            };
+                            final preview =
+                                entry.file.kind == MediaKind.photo &&
+                                    entry.file.path.isNotEmpty
+                                ? Image.file(
+                                    File(entry.file.path),
+                                    fit: BoxFit.cover,
+                                    errorBuilder:
+                                        (context, error, stackTrace) => Icon(
+                                          Icons.broken_image_outlined,
+                                          color: metrics.bort.fg,
+                                          size: metrics.numberFontSize,
+                                        ),
+                                  )
+                                : Container(
+                                    color: metrics.bort.bg,
+                                    child: Center(
+                                      child: Icon(
+                                        mediaIcon,
+                                        color: metrics.bort.fg,
+                                        size: metrics.numberFontSize,
+                                      ),
+                                    ),
+                                  );
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () async {
+                                    await Navigator.of(ctx).push<void>(
+                                      MaterialPageRoute(
+                                        builder: (_) => MediaViewer(
+                                          traceId: entry.trace.id,
+                                          objectId: entry.ownerId ?? 0,
+                                          slot: entry.trace.slot,
+                                          files: entry.trace.files,
+                                          startIndex: entry.fileIndex,
+                                          blockTitle: entry.trace.slot,
+                                          routineTitle: entry.isOrphan
+                                              ? i18n.t('media.orphan')
+                                              : entry.owner,
+                                          singleFile: true,
+                                          parentRoutineId: entry.ownerId,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      border: Border.all(
+                                        color: metrics.bort.mid,
+                                        width: metrics.stroke,
+                                      ),
+                                      borderRadius: BorderRadius.circular(
+                                        metrics.radius * 0.5,
+                                      ),
+                                    ),
+                                    padding: EdgeInsets.all(gap * 0.5),
+                                    child: AspectRatio(
+                                      aspectRatio: 1,
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(
+                                          metrics.radius * 0.35,
+                                        ),
+                                        child: preview,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(height: gap * 0.25),
+                                Text(
+                                  entry.owner,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: metrics.bort.fg,
+                                    fontSize: metrics.smallFontSize,
+                                  ),
+                                ),
+                                Text(
+                                  '${entry.trace.slot} '
+                                  '${_formatMediaTime(date)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: metrics.bort.mid,
+                                    fontSize: metrics.smallFontSize,
+                                  ),
+                                ),
+                              ],
+                            );
+                          }
+
+                          // Lay the pending entries into one grid row
+                          // with the fixed column count.
+                          void flush() {
+                            if (pending.isEmpty) return;
+                            final cells = <Widget>[];
+                            for (var i = 0; i < columns; i++) {
+                              if (i > 0) cells.add(SizedBox(width: gap));
+                              if (i < pending.length) {
+                                final entry = pending[i];
+                                cells.add(
+                                  Expanded(
+                                    child: cell(
+                                      entry,
+                                      DateTime.fromMillisecondsSinceEpoch(
+                                        entry.date * 1000,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              } else {
+                                cells.add(
+                                  const Expanded(child: SizedBox.shrink()),
+                                );
+                              }
+                            }
+                            rows.add(
+                              Padding(
+                                padding: EdgeInsets.symmetric(
+                                  vertical: gap * 0.35,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: cells,
+                                ),
+                              ),
+                            );
+                            pending.clear();
+                          }
+
                           for (final entry in entries) {
                             final date = DateTime.fromMillisecondsSinceEpoch(
                               entry.date * 1000,
@@ -219,6 +366,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                                 currentDay.year != day.year ||
                                 currentDay.month != day.month ||
                                 currentDay.day != day.day) {
+                              flush();
                               currentDay = day;
                               rows.add(
                                 Padding(
@@ -256,130 +404,25 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                                 ),
                               );
                             }
-                            final mediaIcon = switch (entry.file.kind) {
-                              MediaKind.audio => Icons.mic_none,
-                              MediaKind.video => Icons.videocam_outlined,
-                              MediaKind.geo => Icons.place_outlined,
-                              _ => Icons.attach_file,
-                            };
-                            final preview =
-                                entry.file.kind == MediaKind.photo &&
-                                    entry.file.path.isNotEmpty
-                                ? Image.file(
-                                    File(entry.file.path),
-                                    fit: BoxFit.cover,
-                                    errorBuilder:
-                                        (context, error, stackTrace) => Icon(
-                                          Icons.broken_image_outlined,
-                                          color: metrics.bort.fg,
-                                          size: metrics.numberFontSize,
-                                        ),
-                                  )
-                                : Container(
-                                    color: metrics.bort.bg,
-                                    child: Center(
-                                      child: Icon(
-                                        mediaIcon,
-                                        color: metrics.bort.fg,
-                                        size: metrics.numberFontSize,
-                                      ),
-                                    ),
-                                  );
-                            rows.add(
-                              Padding(
-                                padding: EdgeInsets.symmetric(
-                                  vertical: gap * 0.35,
-                                ),
-                                child: Row(
-                                  textDirection: TextDirection.ltr,
-                                  children: [
-                                    SizedBox(
-                                      width: previewWidth,
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () async {
-                                          await Navigator.of(ctx).push<void>(
-                                            MaterialPageRoute(
-                                              builder: (_) => MediaViewer(
-                                                traceId: entry.trace.id,
-                                                objectId: entry.ownerId ?? 0,
-                                                slot: entry.trace.slot,
-                                                files: entry.trace.files,
-                                                startIndex: entry.fileIndex,
-                                                blockTitle: entry.trace.slot,
-                                                routineTitle: entry.isOrphan
-                                                    ? i18n.t('media.orphan')
-                                                    : entry.owner,
-                                                singleFile: true,
-                                                parentRoutineId: entry.ownerId,
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                              color: metrics.bort.mid,
-                                              width: metrics.stroke,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              metrics.radius * 0.5,
-                                            ),
-                                          ),
-                                          padding: EdgeInsets.all(gap * 0.5),
-                                          child: AspectRatio(
-                                            aspectRatio: 1,
-                                            child: ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(
-                                                    metrics.radius * 0.35,
-                                                  ),
-                                              child: preview,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(width: gap),
-                                    Expanded(
-                                      child: Directionality(
-                                        textDirection: TextDirection.ltr,
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.end,
-                                          children: [
-                                            Text(
-                                              entry.owner,
-                                              textAlign: TextAlign.right,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: metrics.bort.fg,
-                                                fontSize: metrics.smallFontSize,
-                                              ),
-                                            ),
-                                            Text(
-                                              '${entry.trace.slot} ${_formatMediaTime(date)}',
-                                              textAlign: TextAlign.right,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: metrics.bort.mid,
-                                                fontSize: metrics.smallFontSize,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
+                            pending.add(entry);
+                            if (pending.length == columns) flush();
                           }
+                          flush();
                           return ListView(children: rows);
                         },
                       ),
+              ),
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: metrics.unit(0.2)),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: LinkText(
+                    text: i18n.t('common.ok'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
+                    onTap: () => Navigator.of(ctx).pop(),
+                  ),
+                ),
               ),
             ],
           ),
@@ -998,10 +1041,10 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       child: Container(height: strokeW, color: mid),
     );
 
-    // Journal size in brackets next to the label, as a LinkText that
-    // saves the raw SQLite file to Downloads. The buttons that used to
-    // sit next to the size are now explicit rows below: DLO inspection,
-    // conflict review and DLO export.
+    // Journal row: size in brackets next to the label, as a LinkText
+    // that saves the raw SQLite file to Downloads. The reload pult
+    // sits in the controls; delete and compress are its long-press
+    // sub-pults.
     final journalRow = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
@@ -1032,7 +1075,82 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
             ),
           ],
         ),
-        controls: const SizedBox.shrink(),
+        controls: Pult(
+          spec: PultSpec(
+            id: 'reload',
+            icon: Icons.refresh,
+            label: i18n.t('bort.reload'),
+            confirm: true,
+            onTap: _reload,
+            longSubs: () => [
+              PultSpec(
+                id: 'delete',
+                icon: Icons.delete_outline,
+                label: i18n.t('bort.delete'),
+                confirm: true,
+                onTap: _deleteAll,
+              ),
+              PultSpec(
+                id: 'compress',
+                icon: Icons.compress,
+                label: i18n.t('bort.compress'),
+                confirm: true,
+                onTap: _compacting ? null : _compress,
+              ),
+            ],
+          ),
+          fg: fg,
+          bg: bg,
+          signal: fgsignal,
+          overrideSize: side,
+        ),
+      ),
+    );
+
+    // Media row mirrors the journal row: size in brackets next to the
+    // label, with the orphan-cleanup pult in the controls.
+    final mediaRow = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: RubkaColumns(
+        side: side,
+        leftHanded: bort.leftHanded,
+        content: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HelpLabel(
+              helpKey: 'bort.media',
+              text: i18n.t('bort.media'),
+              style: TextStyle(color: fg),
+              textAlign: TextAlign.end,
+            ),
+            Text(
+              ' (',
+              style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+            ),
+            LinkText(
+              text: _fmtSize(_mediaBytes, i18n.t),
+              fontSize: metrics.numberFontSize,
+              fontFamily: 'monospace',
+              onTap: _showMediaList,
+            ),
+            Text(
+              ')',
+              style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+            ),
+          ],
+        ),
+        controls: Pult(
+          spec: PultSpec(
+            id: 'shake',
+            icon: Icons.cleaning_services,
+            confirm: true,
+            onTap: _shakeOrphans,
+          ),
+          fg: fg,
+          bg: bg,
+          signal: fgsignal,
+          overrideSize: side,
+        ),
       ),
     );
 
@@ -1095,25 +1213,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
     final group1 = <Widget>[
       journalRow,
-      _valueRow(
-        helpKey: 'bort.media',
-        label: i18n.t('bort.media'),
-        value: _fmtSize(_mediaBytes, i18n.t),
-        fg: fg,
-        onTap: _showMediaList,
-        trailing: Pult(
-          spec: PultSpec(
-            id: 'shake',
-            icon: Icons.cleaning_services,
-            confirm: true,
-            onTap: _shakeOrphans,
-          ),
-          fg: fg,
-          bg: bg,
-          signal: fgsignal,
-          overrideSize: side,
-        ),
-      ),
+      mediaRow,
       dloRow,
       if (failures.isNotEmpty) ...[
         for (final failure in failures) ...[
@@ -1154,58 +1254,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           ),
         ],
       ],
-      divider(),
-      _pultRow(
-        helpKey: 'bort.reload',
-        label: i18n.t('bort.reload'),
-        fg: fg,
-        pult: Pult(
-          spec: PultSpec(
-            id: 'reload',
-            icon: Icons.refresh,
-            confirm: true,
-            onTap: _reload,
-          ),
-          fg: fg,
-          bg: bg,
-          signal: fgsignal,
-          overrideSize: side,
-        ),
-      ),
-      _pultRow(
-        helpKey: 'bort.delete',
-        label: i18n.t('bort.delete'),
-        fg: fg,
-        pult: Pult(
-          spec: PultSpec(
-            id: 'delete',
-            icon: Icons.delete_outline,
-            confirm: true,
-            onTap: _deleteAll,
-          ),
-          fg: fg,
-          bg: bg,
-          signal: fgsignal,
-          overrideSize: side,
-        ),
-      ),
-      _pultRow(
-        helpKey: 'bort.compress',
-        label: i18n.t('bort.compress'),
-        fg: fg,
-        pult: Pult(
-          spec: PultSpec(
-            id: 'compress',
-            icon: Icons.compress,
-            confirm: true,
-            onTap: _compacting ? null : _compress,
-          ),
-          fg: _compacting ? mid : fg,
-          bg: bg,
-          signal: fgsignal,
-          overrideSize: side,
-        ),
-      ),
       divider(),
       _pultRow(
         helpKey: 'bort.export',
@@ -1282,49 +1330,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [...group1, divider(), ...group2],
-    );
-  }
-
-  Widget _valueRow({
-    required String helpKey,
-    required String label,
-    required String value,
-    required Color fg,
-    VoidCallback? onTap,
-    Widget? trailing,
-  }) {
-    final bort = ref.read(operationalLayerProvider);
-    final side = PultScope.of(context).smallSide;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: RubkaColumns(
-        side: side,
-        leftHanded: bort.leftHanded,
-        content: HelpLabel(
-          helpKey: helpKey,
-          text: label,
-          style: TextStyle(color: fg),
-          textAlign: TextAlign.end,
-        ),
-        controls: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (onTap == null)
-              Text(
-                value,
-                style: TextStyle(color: fg, fontFamily: 'monospace'),
-              )
-            else
-              LinkText(
-                text: value,
-                fontSize: BortMetrics.of(context, compact: true).numberFontSize,
-                fontFamily: 'monospace',
-                onTap: onTap,
-              ),
-            if (trailing != null) trailing,
-          ],
-        ),
-      ),
     );
   }
 

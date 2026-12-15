@@ -16,6 +16,10 @@ import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/features/routines/presentation/routine_flags.dart';
 import 'package:polyrutina/features/routines/presentation/timer_text.dart';
+import 'package:polyrutina/features/traces/application/providers.dart';
+import 'package:polyrutina/features/traces/domain/trace.dart';
+import 'package:polyrutina/features/traces/presentation/screens/checklist_screen.dart';
+import 'package:polyrutina/features/traces/presentation/services/media_picker.dart';
 import 'package:polyrutina/features/traces/presentation/trace_field.dart';
 import 'package:polyrutina/features/settings/presentation/time_log_dialog.dart';
 import 'package:polyrutina/shared/presentation/pults/pulse.dart';
@@ -26,11 +30,16 @@ import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 
 /// Renders one routine block with its timer, trace inputs, and controls.
 ///
-/// The `note` slot is now the merged "description + total" slot: it
-/// shows the note field, the per-block time totals, and the summary
-/// pults (export, move, delete, completion tick). The `summary` slot
-/// no longer renders on its own; its data stays in the journal and is
-/// simply folded into `note` here.
+/// The `note` slot is the merged "description + total" slot: it shows
+/// the note field, the per-block time totals, and the summary pults.
+/// The `summary` slot no longer renders on its own; its data stays in
+/// the journal and is folded into `note` here.
+///
+/// Pults are arranged in two mosaics: the routine summary pults
+/// (move, export, delete, or restore) run as a horizontal row after
+/// the trace field; every other pult except the ticker sits in a
+/// vertical mosaic to the right of the trace field, its right edge
+/// aligned with the ticker in the header.
 class RoutineBlockView extends ConsumerWidget {
   final Routine routine;
   final String kind;
@@ -116,6 +125,9 @@ class RoutineBlockView extends ConsumerWidget {
     final fieldId =
         ref.watch(fieldLayerProvider).activeFieldId ??
         ref.read(fieldLayerProvider).rootId;
+    // The trace layer drives the checklist badge and the checklist
+    // pult tile; the send tile reads the controller instead.
+    final traceLayer = ref.watch(traceLayerProvider);
 
     final Color bg;
     final Color dim;
@@ -265,62 +277,12 @@ class RoutineBlockView extends ConsumerWidget {
             );
     }
 
-    Widget body;
-    if (kind == 'summary') {
-      // Kept for backward compatibility: a summary block renders the
-      // timings only. The card no longer emits it, but the widget stays
-      // usable in tests.
-      body = totalsBody ?? SizedBox(height: pultSide + side * 0.15);
-    } else {
-      final traceBody = TraceField(
-        objectId: routine.id,
-        slot: kind,
-        fg: fg,
-        dim: dim,
-        bg: bg,
-        signal: signal,
-        fieldBg: running ? bg : bort.bg,
-        side: side,
-        blockTitle: title,
-        routineTitle: routine.name.isEmpty
-            ? i18n.t('routine.no_name')
-            : routine.name,
-        showControls: false,
-        actionsController: traceActionsController,
-      );
-      body = totalsBody == null
-          ? traceBody
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                totalsBody,
-                SizedBox(height: side * 0.1),
-                traceBody,
-              ],
-            );
-    }
-
-    final bool canCollapse = kind != 'summary';
-
-    // Trace actions share the side column with the other pults.
-    final Widget? traceActions = traceActionsController == null
-        ? null
-        : TraceFieldActions(
-            controller: traceActionsController!,
-            objectId: routine.id,
-            slot: kind,
-            blockTitle: title,
-            routineTitle: routine.name.isEmpty
-                ? i18n.t('routine.no_name')
-                : routine.name,
-            side: side,
-            fg: fg,
-            bg: bg,
-            signal: signal,
-          );
-
-    // Collect all body-side pults in display order.
+    // Collect pults for the two mosaics. The vertical mosaic sits to
+    // the right of the trace field, except the ticker which stays in
+    // the header. The horizontal mosaic carries the routine summary
+    // pults and follows the trace field as a left-aligned row.
     final bodyPults = <Widget>[];
+    final horizontalPults = <Widget>[];
 
     if (showFlags) {
       final hasFlags = routine.flags != 0;
@@ -415,13 +377,94 @@ class RoutineBlockView extends ConsumerWidget {
       bodyPults.add(flagsPult);
     }
 
-    if (traceActions != null) {
-      bodyPults.add(traceActions);
+    // Trace actions are split into individual tiles: the checklist
+    // pult and the send-or-attach pult. The summary slot has no trace
+    // field, so it contributes no tiles.
+    if (traceActionsController != null && kind != 'summary') {
+      final checklistTrace = traceLayer.findFirstByKindSlot(
+        routine.id,
+        TraceKind.checklist,
+        kind,
+      );
+      var chkDone = 0;
+      var chkTotal = 0;
+      if (checklistTrace != null) {
+        for (final item in checklistTrace.items) {
+          if (item.text.trim().isEmpty) continue;
+          chkTotal++;
+          if (item.done) chkDone++;
+        }
+      }
+      final chkUnchecked = chkTotal - chkDone;
+      final routineTitle = routine.name.isEmpty
+          ? i18n.t('routine.no_name')
+          : routine.name;
+
+      bodyPults.add(
+        Pult(
+          spec: PultSpec(
+            id: 'checklist_$kind',
+            icon: Icons.check_box_outlined,
+            centerText: chkUnchecked > 0 ? '$chkUnchecked' : null,
+            selected: chkTotal > 0,
+            onTap: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ChecklistScreen(
+                    objectId: routine.id,
+                    slot: kind,
+                    blockTitle: title,
+                    routineTitle: routineTitle,
+                  ),
+                ),
+              );
+            },
+          ),
+          fg: fg,
+          bg: bg,
+          signal: signal,
+          overrideSize: pultSide,
+        ),
+      );
+
+      final controller = traceActionsController!;
+      bodyPults.add(
+        AnimatedBuilder(
+          animation: controller,
+          builder: (context, _) {
+            final canSend = controller.canSend;
+            return Pult(
+              spec: PultSpec(
+                id: 'send_or_media_$kind',
+                icon: canSend ? Icons.edit_note : Icons.attach_file,
+                selected: canSend,
+                onTap: canSend
+                    ? controller.send
+                    : () async {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        await showMediaPicker(
+                          context: context,
+                          objectId: routine.id,
+                          slot: kind,
+                        );
+                      },
+              ),
+              fg: fg,
+              bg: bg,
+              signal: signal,
+              overrideSize: pultSide,
+            );
+          },
+        ),
+      );
     }
 
+    // Summary pults form the horizontal row after the trace field:
+    // move, export, delete for a live routine, restore for a tombstone.
     if (showSummaryPults) {
       if (onMove != null) {
-        bodyPults.add(
+        horizontalPults.add(
           Pult(
             spec: PultSpec(
               id: 'move_${routine.id}',
@@ -436,7 +479,7 @@ class RoutineBlockView extends ConsumerWidget {
         );
       }
       if (onExport != null) {
-        bodyPults.add(
+        horizontalPults.add(
           Pult(
             spec: PultSpec(
               id: 'export_${routine.id}',
@@ -451,7 +494,7 @@ class RoutineBlockView extends ConsumerWidget {
         );
       }
       if (onDelete != null) {
-        bodyPults.add(
+        horizontalPults.add(
           Pult(
             spec: PultSpec(
               id: 'delete_${routine.id}',
@@ -467,7 +510,7 @@ class RoutineBlockView extends ConsumerWidget {
         );
       }
       if (onRestore != null) {
-        bodyPults.add(
+        horizontalPults.add(
           Pult(
             spec: PultSpec(
               id: 'restore_${routine.id}',
@@ -485,20 +528,79 @@ class RoutineBlockView extends ConsumerWidget {
       }
     }
 
-    // The side column follows the same rule as every other pult strip:
-    // a short list is a plain column, a long one becomes a two-column
-    // mosaic filled left to right, top to bottom. Block caps the
-    // column at a third of the body width, so an over-long mosaic
-    // wraps onto more rows and the slot grows in height rather than
-    // overflowing sideways.
-    Widget? bodyTrailing;
-    if (bodyPults.isNotEmpty) {
-      bodyTrailing = PultMosaic(
-        tileSize: pultSide,
-        spacing: side * 0.15,
-        children: bodyPults,
+    final Widget? bodyTrailing = bodyPults.isEmpty
+        ? null
+        : PultMosaic(
+            tileSize: pultSide,
+            spacing: side * 0.15,
+            children: bodyPults,
+          );
+
+    final Widget? horizontalMosaic = horizontalPults.isEmpty
+        ? null
+        : PultMosaic(
+            tileSize: pultSide,
+            spacing: side * 0.15,
+            axis: PultMosaicAxis.row,
+            children: horizontalPults,
+          );
+
+    Widget body;
+    if (kind == 'summary') {
+      // Kept for backward compatibility: a summary block renders the
+      // timings only. The card no longer emits it, but the widget stays
+      // usable in tests.
+      body = totalsBody ?? SizedBox(height: pultSide + side * 0.15);
+      if (horizontalMosaic != null) {
+        body = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            body,
+            SizedBox(height: side * 0.1),
+            horizontalMosaic,
+          ],
+        );
+      }
+    } else {
+      final traceBody = TraceField(
+        objectId: routine.id,
+        slot: kind,
+        fg: fg,
+        dim: dim,
+        bg: bg,
+        signal: signal,
+        fieldBg: running ? bg : bort.bg,
+        side: side,
+        blockTitle: title,
+        routineTitle: routine.name.isEmpty
+            ? i18n.t('routine.no_name')
+            : routine.name,
+        showControls: false,
+        actionsController: traceActionsController,
       );
+      body = totalsBody == null
+          ? traceBody
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                totalsBody,
+                SizedBox(height: side * 0.1),
+                traceBody,
+              ],
+            );
+      if (horizontalMosaic != null) {
+        body = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            body,
+            SizedBox(height: side * 0.1),
+            horizontalMosaic,
+          ],
+        );
+      }
     }
+
+    final bool canCollapse = kind != 'summary';
 
     final headerPults = cornerTop;
 

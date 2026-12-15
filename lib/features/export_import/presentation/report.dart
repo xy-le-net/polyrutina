@@ -218,9 +218,14 @@ class ReportBuilder {
       );
       token.report(0.95);
       if (token.cancelled) return zipFile.path;
-      await Share.shareXFiles([
-        XFile(zipFile.path, mimeType: 'application/zip'),
-      ], subject: name);
+      // The archive is already saved in exports. Sharing may be
+      // unavailable on this platform; treat a share failure as
+      // non-fatal, matching the state export path.
+      try {
+        await Share.shareXFiles([
+          XFile(zipFile.path, mimeType: 'application/zip'),
+        ], subject: name);
+      } catch (_) {}
       token.report(1);
       return zipFile.path;
     } finally {
