@@ -1,7 +1,5 @@
 # AGENTS.md
 
-[русская версия](AGENTS_ru.md)
-
 this file is the operating instruction for coding agents working in the Polyrutina repository. it describes the implementation currently present in the repository, not planned features. it is to be read before any change is made.
 
 **project and stack.**
@@ -14,27 +12,25 @@ this file is the operating instruction for coding agents working in the Polyruti
 
 **required reading.**
 
-before changing code, the documents describing the touched area are to be read:
+before changing code, the documents describing the touched area are to be read; the documentation lives under `MD/`, the overview and the change log stay at the root:
 
-- `README.md` — project overview and current status.
-- `ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO.
-- `LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
-- `UI_FLOWS.md` — supported user journeys and linked presentation code.
-- `ROADMAP.md` — project status, active work plan for journal identity and DLO, agreed contracts, completion criteria.
-- `TODO.md` — actionable checklist derived from `ROADMAP.md`.
+- `README.md` — project overview and current status; `MD/README_RU.md` — its Russian counterpart.
+- `MD/ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO.
+- `MD/LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
+- `MD/UI_FLOWS.md` — supported user journeys and linked presentation code.
+- `MD/ROADMAP.md` — project status, active work plan, agreed contracts, completion criteria.
 - `CHANGELOG.md` — notable changes; the `[Unreleased]` section lists current work.
-- `ADR.md` — architecture decision records: retrospective rationale for decisions visible in the current implementation.
-- `EXAMPLES.md` — illustrative inputs and expected results reflecting current serialized contracts.
-- `GLOSSARY.md` — project glossary; the domain terms listed there are used with the meanings recorded there.
-<<<<<<< HEAD
-- `agent-code-protocol.md` — the code-delivery protocol: code is given only on explicit request, one file per message, with the comment discipline described in the conventions.
-- `genprox-text-protocol.md` — the text-generation protocol applied to all non-code generation and to the house style of the Russian documentation.
-=======
-- `README.md` — the bilingual overview of the product, the journal, and the feature layout.
->>>>>>> ui_wrx
+- `MD/ADR.md` — architecture decision records: retrospective rationale for decisions visible in the current implementation.
+- `MD/EXAMPLES.md` — illustrative inputs and expected results reflecting current serialized contracts.
+- `MD/GLOSSARY.md` — project glossary; the domain terms listed there are used with the meanings recorded there.
+- `MD/JOURNOPS.md` — journal entry format and the operations that write entries.
+- `MD/ACP.md` — the code-delivery protocol: code is given only on explicit request, one file per message, with the comment discipline described in the conventions.
+- `MD/GTP.md` — the text-generation protocol applied to all non-code generation and to the house style of the Russian documentation.
 - feature-specific documentation when present.
 
-documents that have a Russian counterpart (`*_ru.md`) are updated together: a change to the primary file requires the matching `_ru.md` update in the same change.
+incoming corrections for `.md` files are recorded in `MD/_INBOX.md` before being applied to their targets.
+
+`README.md` and `MD/README_RU.md` are updated together: a change to one requires the matching update in the other in the same change. no other Russian counterparts are kept.
 
 **source layout.**
 
@@ -46,6 +42,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 - `lib/shared/` — reusable UI, layout, formatting, navigation, presentation helpers.
 - `tools/` — developer-only Dart entry points; not shipped with the app.
 - `test/` — unit and widget tests, organized around source modules.
+- `MD/` — project documentation; `MD/_INBOX.md` — the register of incoming corrections for the documentation.
 
 **boundaries.**
 
@@ -68,7 +65,7 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 **persistence and data flow.**
 
 - for journal-backed data the normal flow is: a user action calls an application-layer operation; the operation appends a typed JSON entry; `JournalLayer` pumps new entries to registered projections; the owning feature layer applies its registered types, updates its in-memory model, and notifies listeners; the UI rebuilds.
-- `JournalLayer.log()` accepts an optional `time` parameter; when provided, it overrides the wall-clock timestamp in the journal row. Production code omits it; test harnesses (like nightscribe) pass their own historical cursor.
+- `JournalLayer.log()` accepts an optional `time` parameter; when provided, it overrides the wall-clock timestamp in the journal row. Production code omits it; test harnesses pass their own historical cursor.
 - the mutating operations of `FieldLayer`, `RoutineLayer`, `TraceLayer`, and `OperationalLayer`, and `ImportService`, accept an optional `at` parameter threaded to `journal.log(time: at)`; production code omits it, and test harnesses pass historical timestamps through it.
 - `RoutineLayer.duplicateRoutine()` accepts an optional `createdAt`; it defaults to the wall clock.
 - `JournalLayer` tracks a cursor per registered projection; transactions defer the journal pump until the outer transaction completes.
@@ -80,48 +77,57 @@ documents that have a Russian counterpart (`*_ru.md`) are updated together: a ch
 **projection failures and DLO.**
 
 - when applying a journal entry fails, the repository records a dead letter and, for non-disputed failures, marks that projection degraded in one SQLite transaction; the original journal entry is left unchanged.
-- failures marked with `JournalFlag.disputable` are recorded in the DLO but do *not* block or degrade the projection; the cursor advances past the failed row.
+- failures marked with `JournalFlag.disputable` are recorded in the DLO but do not block or degrade the projection; the cursor advances past the failed row.
 - only the affected projection pauses; independent projections continue.
 - failure state is cleared only after replay reaches the latest journal entry.
 - unresolved failures prevent compaction or deletion of their source entries.
 - the affected projection is rebuilt from an empty state by replaying the journal in source order; an old failed event is never applied on top of later projected state.
+- `TraceLayer` treats an unrecognized trace action as a no-op (forward compatibility); `FieldLayer` and `RoutineLayer` remain strict.
 - DLO and unresolved import conflicts are exported as one JSON document via `DloArchive` and `buildDloCopy`; this is a diagnostic and hand-off artifact, not a sync format.
 - import conflict resolution offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`; `dead_letter` leaves `resolved_at` NULL so the conflict stays visible; `merge` requires a caller-supplied merged body.
+
+**archive exchange.**
+
+- the state ZIP is the manual exchange and merge mode: it transfers state and referenced media, and repeated imports are protected by source key; simultaneous edits are not merged, conflicts are reviewed one at a time.
+- individual routines, individual fields and branches, and the full state are exportable; field and branch export is in progress.
+- the journal-copy ZIP preserves source event keys for diagnostics and hand-off; it does not transfer the installation identity or allocator state.
+- local secrets and allocator state are not exported.
 
 **generated files and tooling.**
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
-<<<<<<< HEAD
-- `tools/nightscribe/` hosts the `nightscribe` test-data generator: configuration, state, vocabulary, cursor, action table, executor, injections, export, the pipeline (`nightscribe.dart`), and the smoke harness (`nightscribe_smoker.dart`; clean, raw, and dirty passes). Every run parameter lives in `tools/nightscribe/nightscribe_config.json` — `seed`, `k` (horizon in months), `d` (density, target rows per day is `d * 10`), `compactions`, `out`, `keep_raw`, `locale`, and `base_time`; no environment variables are read. The generator and the smoke harness share `tools/nightscribe/nightscribe_state.json`, which stores `origin_key` and `seq`; deleting that file resets the state. The vocabulary is embedded in `nightscribe_vocab.dart`.
-=======
-- `tools/` hosts nightscribe, the deterministic test-data generator that replaced pisar (which in turn replaced argen): configuration, state, vocabulary, cursor, action table, executor, injections, export, the pipeline, and the smoke harness. The folder is not committed, so its file-by-file inventory is not kept here; the file list, action weights, and fill rebalance are recorded in `CHANGELOG.md`, and the open caveats in `ROADMAP.md`.
->>>>>>> ui_wrx
+- `tools/` hosts developer-only Dart entry points; nightscribe documentation is to follow the completion of its rework.
+
+**documentation revision.**
+
+- when adding, removing, or renaming files under `lib/`, check `MD/LIBRARY_MAP.md` and the related `.md` files.
+- the `last modified` baselines in `MD/LIBRARY_MAP.md` are compared against file mtimes; `dart run tools/audit/libmap.dart` accumulates the pending updates (modified with their actual mtime, new, deleted) in `tools/audit/libmap.md` next to the script, meant for a separate tool that applies them to the map.
+- at the start of a session, if the `Inventory reviewed:` date is stale or code changes have accumulated without matching `.md` changes, remind the user of the revision.
+- `MD/_INBOX.md` is the register of incoming corrections for `.md`: a correction is recorded there first, then applied to the target file, and its status is updated.
 
 **checks before finishing.**
 
 - `dart format` on touched Dart files.
 - `flutter analyze` must pass.
 - `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
-- for journal, identity, DLO, or compaction changes, the focused tests named in `ROADMAP.md` are run.
+- for journal, identity, DLO, or compaction changes, the focused tests named in `MD/ROADMAP.md` are run.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
 - `flutter test tools/nightscribe/nightscribe_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
 
 **constraints.**
 
-- server synchronization, concurrent edit merging, and collaborative conflict resolution are out of scope.
-- the state ZIP is a state transfer, not event-history sync; it is not to be claimed as preserving event provenance or providing history synchronization.
-- local secrets and allocator state are not exported.
-- known follow-ups (see `ROADMAP.md`): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
+- server synchronization, concurrent edit merging, and collaborative conflict resolution are out of scope; the ZIP archive is the manual exchange mode.
+- known follow-ups (see `MD/ROADMAP.md`): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
 
 **conventions.**
 
 - functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
-- `README.md` is bilingual (the English half links to the Russian half from under the heading); every other English file carries a link to its Russian version under the heading and is duplicated into the matching `*_ru.md` file.
-- the Russian text is primary and follows the genprox protocol (`genprox-text-protocol.md`); the English text strives to keep stylistic similarity.
+- `README.md` is bilingual: the English half links to `MD/README_RU.md` from under the heading, and the Russian half links back; every other document is English only.
+- the Russian text is primary and follows the genprox protocol (`MD/GTP.md`); the English text strives to keep stylistic similarity.
 - journal-like files (`CHANGELOG.md` and comparable logs) receive updates prepended at the top, each block carrying a date and time mark; older entries are never reordered below newer ones.
 
 **agent working protocols.**
 
-- `agent-code-protocol.md` — the code-delivery protocol: code is given only on explicit request or confirmed readiness; one message carries code for exactly one file, with the path and name stated at the beginning and the end; whole files versus find/replace pairs are chosen by the three-edit rule; comment discipline matches the conventions above. These rules govern code; documentation and other non-code files are edited directly in the working tree.
-- `genprox-text-protocol.md` — the text-generation protocol applied to all non-code generation (chat prose, explanations); it also defines the house style of the Russian documentation.
+- `MD/ACP.md` — the code-delivery protocol: code is given only on explicit request or confirmed readiness; one message carries code for exactly one file, with the path and name stated at the beginning and the end; whole files versus find/replace pairs are chosen by the three-edit rule; comment discipline matches the conventions above. documentation and other non-code files are edited directly in the working tree.
+- `MD/GTP.md` — the text-generation protocol applied to all non-code generation (chat prose, explanations); it also defines the house style of the Russian documentation.

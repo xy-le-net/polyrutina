@@ -4,15 +4,15 @@ This document describes the implementation currently present in the repository.
 It is not a specification of planned features. Polyrutina is a local-first
 Flutter application for routines, traces, and field work. Android and Windows
 are the currently exercised platforms; server synchronization is not
-implemented.
+implemented. The ZIP archive is the manual exchange and merge mode.
 
 ## Technology and entry point
 
-- Flutter and Dart; package constraints are in [`pubspec.yaml`](pubspec.yaml).
+- Flutter and Dart; package constraints are in [`../pubspec.yaml`](../pubspec.yaml).
 - Riverpod provides application-wide dependencies and reactive state.
 - Drift/SQLite stores the append-oriented journal. JSON files store layer
   snapshots and operational settings.
-- `lib/main.dart` creates the root `ProviderScope` and initializes the app.
+- `../lib/main.dart` creates the root `ProviderScope` and initializes the app.
   Initialization opens the journal, loads operational settings and traces,
   loads fields and routines, attaches journal projections, then starts journal
   observation and notification scheduling.
@@ -29,6 +29,7 @@ implemented.
 | `lib/shared/` | Reusable UI, layout, formatting, navigation, and presentation helpers. |
 | `tools/` | Developer-only Dart entry points (e.g., the `nightscribe` test-data generator); not shipped with the app. |
 | `test/` | Unit and widget tests, organized around the source modules. |
+| `MD/` | Project documentation; `MD/_INBOX.md` is the register of incoming corrections for `.md` files. |
 
 For a file-by-file inventory of the current `lib/` tree, see
 [`LIBRARY_MAP.md`](LIBRARY_MAP.md).
@@ -36,7 +37,7 @@ For a file-by-file inventory of the current `lib/` tree, see
 Features own their domain and data code. A feature's `domain/` and `data/`
 layers should not depend on another feature; domain code should not import
 Flutter. These boundaries are checked by
-[`feature_boundaries_test.dart`](test/architecture/feature_boundaries_test.dart).
+[`feature_boundaries_test.dart`](../test/architecture/feature_boundaries_test.dart).
 
 ## State and data flow
 
@@ -64,9 +65,9 @@ ticker updates time-dependent displays; routine timer values are derived from
 timestamps rather than persisted as a stream of per-second updates.
 
 Data changes can also be signaled outside the layer-listener path:
-`dataRefreshTickProvider` (`lib/core/application/providers.dart`) carries a
+`dataRefreshTickProvider` (`../lib/core/application/providers.dart`) carries a
 counter with the `bumpDataRefresh` helper; the incoming-archive import handler
-(`lib/features/export_import/presentation/incoming_archive_handler.dart`)
+(`../lib/features/export_import/presentation/incoming_archive_handler.dart`)
 bumps it after a root-level archive import, and listeners such as the Rubka
 data panel refresh their size and conflict-count views when the tick
 advances, even when off-screen.
@@ -127,28 +128,45 @@ offers an ordered rebuild of that projection from the journal. Failure state
 is cleared only after replay reaches the latest journal entry. Unresolved
 failures prevent compaction or deletion of their source entries.
 
+The trace projection is lenient about forward compatibility: an unrecognized
+trace action is a no-op rather than a dead letter. `FieldLayer` and
+`RoutineLayer` remain strict; an unrecognized field or routine action throws
+and yields a dead letter. The lenient path is documented in the trace layer
+itself and recorded in the glossary.
+
 ## DLO and conflict export
 
 Unresolved projection failures and unresolved import conflicts are exported
 together as one JSON document:
 
-- `lib/features/export_import/application/dlo_archive.dart` defines
+- `../lib/features/export_import/application/dlo_archive.dart` defines
   `DloArchive.encode`, which serializes failures (source journal id, source
   key, projection, stage, error, failed-at, attempts) and conflicts (existing
   and incoming bodies, keys, times, flags, types, created-at).
-- `lib/features/export_import/presentation/dlo_report.dart` defines
+- `../lib/features/export_import/presentation/dlo_report.dart` defines
   `buildDloCopy`, which writes the JSON into `exports/` and hands it to the
   system share sheet.
 - `RubkaData._exportDlo` calls `buildDloCopy`; the JSON is a diagnostic and
   hand-off artifact, not a sync format.
 
 Import conflicts are reviewed one at a time in
-`lib/features/export_import/presentation/import_conflict_dialog.dart`, which
+`../lib/features/export_import/presentation/import_conflict_dialog.dart`, which
 returns an `ImportConflictChoice` with one of `keep_existing`, `choose_new`,
 `merge`, or `dead_letter`. `JournalLayer.resolveImportConflict` writes an
 `importResolution` journal event and reloads resolution overrides; a
 `dead_letter` resolution leaves `resolved_at` NULL so the conflict stays
 visible. The `merge` resolution requires a caller-supplied merged body.
+
+## Archive exchange
+
+The ZIP archive is the manual exchange and merge mode. Individual routines,
+individual fields and branches, and the full state are exported and imported;
+repeat import is protected by source key; simultaneous edits are not merged,
+and conflicts are reviewed one at a time. The archive does not transfer the
+source installation identity or allocator state: import creates local journal
+rows with the receiving database's origin. The journal-copy archive preserves
+source event keys for diagnostics and hand-off, not for history
+synchronization. Local secrets and allocator state are never exported.
 
 ## Main domain projections
 
@@ -164,6 +182,9 @@ visible. The `merge` resolution requires a caller-supplied merged body.
   can link to routines and fields. Media files are referenced by trace metadata
   and stored separately on disk. `TraceLayer` treats unrecognized trace actions
   as no-ops (forward compatibility) rather than throwing projection failures.
+  A tick-list is planned as a new trace kind, embedded in a routine and
+  attached to slots, including the description; it is to allow several named
+  and commentable time-point lists (see `ROADMAP.md`).
 - **Operational settings** manage appearance, interface options, shift
   accounting, operational time boundaries, and settings persistence.
 

@@ -2,7 +2,8 @@
 
 Examples below reflect current serialized contracts and focused tests. They
 are illustrative inputs/expected results, not a promise that every UI action
-has an identical textual representation.
+has an identical textual representation. The ZIP archive is the manual
+exchange and merge mode; see `ARCHITECTURE.md` for the archive contract.
 
 ## Import one routine with a checklist and geo point
 

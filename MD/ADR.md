@@ -19,16 +19,10 @@ formally approved on the date shown.
   ownership. Local use remains independent of network availability.
 - **Consequences:** Journal replay and snapshot compatibility are data
   integrity concerns. Compaction must preserve the state required to rebuild
-<<<<<<< HEAD
-  projections. The journal ingest path refreshes projected state regardless of
-  where a row came from, so it does not preclude a later source of rows; server
-  synchronization itself remains outside the scope of this decision.
-=======
   projections. The decision does not obstruct synchronization: the journal
   intake mechanism implies refreshing state regardless of where the rows come
   from. Server synchronization nonetheless remains a separate decision outside
   the current scope.
->>>>>>> ui_wrx
 
 ## ADR-002: Organize application code by feature and layer
 
@@ -87,15 +81,9 @@ formally approved on the date shown.
 - **Consequences:** The source key prevents duplicate imports but does not
   merge edits or resolve conflicts. Exchange is manual; server sync and
   real-time collaboration remain separate future decisions.
-<<<<<<< HEAD
-- **Note:** the archive is expected to serve server synchronization as well:
-  the archive carries the structured dataset, while the accompanying media
-  follow it afterwards, without affecting integrity or slowing the transfer.
-=======
 - **Note:** The archive is also expected under server synchronization: the
   data set goes into the archive, while the accompanying media catch up with
   it, neither affecting integrity nor slowing the transfer.
->>>>>>> ui_wrx
 
 ## ADR-006: Give journal entries a database-lineage identity
 

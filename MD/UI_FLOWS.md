@@ -2,14 +2,16 @@
 
 This document describes user journeys supported by the current interface. It
 is a navigation guide, not a pixel-level specification; exact labels and
-layouts are localized and may change.
+layouts are localized and may change. The ZIP archive is the manual exchange
+and merge mode; server synchronization and real-time collaboration are not
+implemented.
 
 ## App entry and navigation
 
 1. The app initializes the local journal, operational settings, traces,
    fields, routines, localization, and notifications.
-2. After initialization, the main content appears. If initialization fails,
-   the app shows an error state rather than the normal tabs.
+2. After initialization, the main content appears. If initialization fails, the
+   app shows an error state rather than the normal tabs.
 3. Use the root pult to open the tab selector:
    - **Routines** — browse and operate routines.
    - **Days** — browse routine dates in a calendar.
@@ -18,8 +20,8 @@ layouts are localized and may change.
    Back returns to the previous tab; from another tab, the app's back action
    returns to Routines.
 
-Relevant code: [`main.dart`](lib/main.dart),
-[`navigation_provider.dart`](lib/shared/application/navigation_provider.dart).
+Relevant code: [`../lib/main.dart`](../lib/main.dart),
+[`../lib/shared/application/navigation_provider.dart`](../lib/shared/application/navigation_provider.dart).
 
 ## Find, create, and operate a routine
 
@@ -45,9 +47,9 @@ Relevant code: [`main.dart`](lib/main.dart),
    their field ancestry, and orders them by most recent action. Toggle it again
    to return to the full list.
 
-Relevant code: [`routines_tab.dart`](lib/features/routines/presentation/routines_tab.dart),
-[`routine_card.dart`](lib/features/routines/presentation/routine_card.dart),
-[`routine_plate.dart`](lib/features/routines/presentation/routine_plate.dart).
+Relevant code: [`../lib/features/routines/presentation/routines_tab.dart`](../lib/features/routines/presentation/routines_tab.dart),
+[`../lib/features/routines/presentation/routine_card.dart`](../lib/features/routines/presentation/routine_card.dart),
+[`../lib/features/routines/presentation/routine_plate.dart`](../lib/features/routines/presentation/routine_plate.dart).
 
 ## Add a note, checklist, or media to a routine
 
@@ -60,10 +62,13 @@ Relevant code: [`routines_tab.dart`](lib/features/routines/presentation/routines
 4. Existing attachments appear with the trace and can be opened in the media
    viewer. The trace metadata is stored with app data; media content remains
    in separate files.
+5. A tick-list — a new trace kind planned for the routine card — will be
+   attached to slots, including the description, and will allow several
+   named and commentable time-point lists (see `ROADMAP.md`).
 
-Relevant code: [`trace_field.dart`](lib/features/traces/presentation/trace_field.dart),
-[`media_picker.dart`](lib/features/traces/presentation/services/media_picker.dart),
-[`routine_card.dart`](lib/features/routines/presentation/routine_card.dart).
+Relevant code: [`../lib/features/traces/presentation/trace_field.dart`](../lib/features/traces/presentation/trace_field.dart),
+[`../lib/features/traces/presentation/services/media_picker.dart`](../lib/features/traces/presentation/services/media_picker.dart),
+[`../lib/features/routines/presentation/routine_card.dart`](../lib/features/routines/presentation/routine_card.dart).
 
 ## Browse routines by date
 
@@ -73,18 +78,22 @@ Relevant code: [`trace_field.dart`](lib/features/traces/presentation/trace_field
 3. Select a marked day to open the routines associated with that date.
    Choose a routine from the list to open its detail card.
 
-Relevant code: [`days_tab.dart`](lib/features/days/presentation/days_tab.dart).
+Relevant code: [`../lib/features/days/presentation/days_tab.dart`](../lib/features/days/presentation/days_tab.dart).
 
-## Export or import an archive
+## Exchange an archive manually
 
 ### Export
 
 1. Open **Rubka** and expand the data section.
 2. Choose export. The app builds a ZIP archive with structured data, a
    human-readable report, and media referenced by the exported routines.
-   A separate journal-copy export preserves `origin_key.seq` identities and
-   referenced media.
-3. Use the generated archive for manual sharing with another device.
+   Individual routines, the full state, and — in progress — individual fields
+   and branches are exportable. A separate journal-copy export preserves
+   source event keys and referenced media for diagnostics and hand-off.
+3. Use the generated archive for manual exchange with another device; this is
+   the manual exchange and merge mode. Repeat import is protected by source
+   key; simultaneous edits are not merged, and conflicts are reviewed one at a
+   time.
 
 ### Import from inside the app
 
@@ -117,13 +126,13 @@ considering the full flow verified for release.
    projection failures and unresolved import conflicts, keyed by source event.
 
 Relevant code:
-[`dlo_archive.dart`](lib/features/export_import/application/dlo_archive.dart),
-[`dlo_report.dart`](lib/features/export_import/presentation/dlo_report.dart),
-[`import_conflict_dialog.dart`](lib/features/export_import/presentation/import_conflict_dialog.dart),
-[`incoming_archive_handler.dart`](lib/features/export_import/presentation/incoming_archive_handler.dart),
-[`rubka_data.dart`](lib/features/export_import/presentation/rubka_data.dart),
-[`report.dart`](lib/features/export_import/presentation/report.dart),
-[`import_service.dart`](lib/features/export_import/application/import_service.dart).
+[`../lib/features/export_import/application/dlo_archive.dart`](../lib/features/export_import/application/dlo_archive.dart),
+[`../lib/features/export_import/presentation/dlo_report.dart`](../lib/features/export_import/presentation/dlo_report.dart),
+[`../lib/features/export_import/presentation/import_conflict_dialog.dart`](../lib/features/export_import/presentation/import_conflict_dialog.dart),
+[`../lib/features/export_import/presentation/incoming_archive_handler.dart`](../lib/features/export_import/presentation/incoming_archive_handler.dart),
+[`../lib/features/export_import/presentation/rubka_data.dart`](../lib/features/export_import/presentation/rubka_data.dart),
+[`../lib/features/export_import/presentation/report.dart`](../lib/features/export_import/presentation/report.dart),
+[`../lib/features/export_import/application/import_service.dart`](../lib/features/export_import/application/import_service.dart).
 
 ## Configure the app
 
@@ -136,10 +145,10 @@ Relevant code:
    changes follow their feature data flows described in
    [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
-Relevant code: [`rubka_tab.dart`](lib/features/export_import/presentation/rubka_tab.dart),
-[`rubka_interface.dart`](lib/features/settings/presentation/rubka_interface.dart),
-[`rubka_control.dart`](lib/features/settings/presentation/rubka_control.dart),
-[`rubka_appearance.dart`](lib/features/settings/presentation/rubka_appearance.dart).
+Relevant code: [`../lib/features/export_import/presentation/rubka_tab.dart`](../lib/features/export_import/presentation/rubka_tab.dart),
+[`../lib/features/settings/presentation/rubka_interface.dart`](../lib/features/settings/presentation/rubka_interface.dart),
+[`../lib/features/settings/presentation/rubka_control.dart`](../lib/features/settings/presentation/rubka_control.dart),
+[`../lib/features/settings/presentation/rubka_appearance.dart`](../lib/features/settings/presentation/rubka_appearance.dart).
 
 ## Typical usage by activity type
 
@@ -182,5 +191,6 @@ of the current interface; they promise no new controls.
 
 Limitations to keep in mind: there is no automatic repeatability (a repeat is
 made by duplication or by unchecking completion), there is no server
-synchronization (only the ZIP archive), and a routine has no "in progress" or
-"waiting" status — the state is derived from timers, the due date, and flags.
+synchronization (the ZIP archive is the manual exchange and merge mode), and a
+routine has no "in progress" or "waiting" status — the state is derived from
+timers, the due date, and flags.

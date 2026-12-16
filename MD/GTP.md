@@ -31,4 +31,4 @@ Key rules of the protocol:
 
 **Why:** the user's personal style standard, also the house style of the Polyrutina Russian docs (`AGENTS.md` says the Russian text follows the genprox protocol); they work across assistants and expect one voice.
 
-**How to apply:** write all chat prose and any requested non-code text in Russian per these rules. Exclusions: program code, and repository files that follow their own documented conventions (English `*_ru`-paired docs keep the repo's English style). Related: [[never-give-code-without-consent]], [[deepseek-doc-and-argen-chat]].
+**How to apply:** write all chat prose and any requested non-code text in Russian per these rules. Exclusions: program code, and repository files that follow their own documented conventions. Related: [[agent-code-protocol]], [[never-give-code-without-consent]].

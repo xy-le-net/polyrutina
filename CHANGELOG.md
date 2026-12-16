@@ -1,7 +1,5 @@
 # Changelog
 
-[русская версия](CHANGELOG_ru.md)
-
 Notable changes are recorded here in human-readable form. The repository has
 no release tags to establish a complete published-version history, so older
 releases are not reconstructed from incomplete commit messages. `0.1.2+23` in
@@ -13,18 +11,80 @@ time mark; older entries are never reordered below newer ones.
 
 ## [Unreleased]
 
+### 2026-12-14 14:00 — documentation moved to MD/; protocols renamed; audit script
+
+Documentation is consolidated under `MD/`; the overview, the operating
+instruction, and the change log stay at the root. English-only documents
+remain; the only Russian counterpart is `MD/README_RU.md`. The merge-marker
+conflicts in `ADR.md`, `GLOSSARY.md`, `ROADMAP.md`, `AGENTS.md`, and
+`LIBRARY_MAP.md` were resolved in favour of the `ui_wrx` branch (now merged to
+main), with the HEAD wording kept for the `trace_layer.dart` entry in
+`LIBRARY_MAP.md` and for the required-reading block in `AGENTS.md`.
+
+- `AGENTS.md` — required reading rewritten for `MD/`; `TODO.md` and all
+  `*_ru.md` except `README_RU.md` removed; ZIP described as the manual exchange
+  and merge mode; `TraceLayer` lenient path and the strict field/routine paths
+  recorded; documentation-revision rule added (compare `last modified`
+  baselines, remind at session start when stale, `MD/_INBOX.md` as the
+  register of incoming corrections); `tools/` section reduced.
+- `MD/ARCHITECTURE.md` — relative links re-rooted from `MD/` (`../lib`,
+  `../test`, `../pubspec.yaml`); archive exchange section rewritten; lenient
+  trace path recorded and opposed to strict projections; tick-list recorded as
+  a planned trace kind.
+- `MD/ROADMAP.md` — `TODO.md` row removed; nightscribe duplicate entries
+  merged and the «tools not committed» line dropped; `in progress` reduced to
+  «checks passed, tuning continues»; the deferred `trace_layer.dart` decision
+  removed; piece 3 second slice and media ghosts added; tick-list added to
+  planned work; export of individual fields and branches added to work in
+  progress; archive boundaries rewritten.
+- `MD/LIBRARY_MAP.md` — links re-rooted; `tools/` section reduced; entries for
+  the second slice (routines tab, plate, block view, trace field, pult sheet,
+  block, Rubka data, report, media viewer, media row, `pult_mosaic.dart`)
+  added; `md_audit.dart` mentioned.
+- `MD/GLOSSARY.md` — nightscribe row taken from `ui_wrx`; tick-list term
+  added; lenient-path term added; ZIP wording changed to manual exchange and
+  merge; repository map updated for `MD/`.
+- `MD/JOURNOPS.md` — duplicate journal format sections merged; missing
+  routine operations block restored; trace operations aligned with the code
+  (creation without `action`, corrections with `target`); compaction row
+  preservation of `disputable` rows recorded.
+- `MD/UI_FLOWS.md` — links re-rooted; archive section rewritten as manual
+  exchange; tick-list and field/branch export mentioned.
+- `MD/ADR.md`, `MD/EXAMPLES.md` — merge markers cleared; ADR-005 note taken
+  from `ui_wrx`; examples unchanged except for the exchange note.
+- `MD/ACP.md`, `MD/GTP.md` — renamed from `agent-code-protocol.md` and
+  `genprox-text-protocol.md`; content unchanged.
+- `MD/README_RU.md` — renamed from `README_ru.md`, links re-rooted; the
+  reduced Russian overview follows the English `README.md`.
+- `README.md` — reduced to the core: purpose, journal and identity, data flow,
+  features, archive exchange, projection failures, status, follow-ups,
+  documentation index.
+- `tools/audit/libmap.dart` — added: parses the `last modified` baselines
+  from `MD/LIBRARY_MAP.md`, walks `lib/`, and accumulates the pending updates
+  (modified with their actual mtime, new, deleted) in `tools/audit/libmap.md`
+  next to the script; a separate tool applies that file to the map.
+- `MD/_INBOX.md` — replaces the former `inbox.md`; the inbox work item is
+  applied to the affected documents (routine list pults, block mosaics, Rubka
+  data rows, media viewer fixes, diagnosed causes, deferred media ghosts).
+- removed: `TODO.md`, `TODO_ru.md`, `README_ru.md`, `AGENTS_ru.md`,
+  `ARCHITECTURE_ru.md`, `ROADMAP_ru.md`, `CHANGELOG_ru.md`,
+  `LIBRARY_MAP_ru.md`, `inbox.md`, `agent-code-protocol.md`,
+  `genprox-text-protocol.md`.
+
+**Consequences.** one documentation root under `MD/`; relative links inside
+`MD/` point up one level to the source tree; the root keeps `README.md`,
+`AGENTS.md`, and `CHANGELOG.md`; the revision audit is reproducible via
+`dart run tools/md_audit.dart`.
+
 ### 2026-12-13 19:20 — nightscribe rework; disputable rows preserved through compaction
 
 Ten files were touched across nine editing sessions: six under
 `tools/nightscribe/`, one under `lib/features/export_import/application/`, plus
-two JSON configuration files and one auxiliary import in the compactor. The
-folder `tools/` is not committed, so the entries below are the record of that
-work rather than of a tracked diff; the three caveats are carried in
-`ROADMAP.md`.
+two JSON configuration files and one auxiliary import in the compactor.
 
-- `nightscribe_config.json` — the per-key comments were recast as "recommended
-  default …, value here …", and a `base_time` key with the value `null` was
-  added, meaning "the date of the current day". The divergence of the actual
+- `nightscribe_config.json` — the per-key comments were recast as «recommended
+  default …, value here …», and a `base_time` key with the value `null` was
+  added, meaning «the date of the current day». The divergence of the actual
   `k = 10` from the recommended `3`, and of `d = 2` from `3`, is now explicit.
 - `nightscribe_config.dart` — a nullable `baseTime` field is parsed as
   `(json['base_time'] as num?)?.toInt()`, and an absent key leaves the plan to
@@ -89,7 +149,7 @@ work rather than of a tracked diff; the three caveats are carried in
   `media_` prefix, an old approach that yielded zeros because inside the ZIP the
   files sit under other names.
 - `nightscribe_smoker.dart` — `_withCompactions` threads `baseTime`, removing
-  the analyzer error "missing required argument". `PassSummary` was extended
+  the analyzer error «missing required argument». `PassSummary` was extended
   with the pass result fields, including `factsCounts`, which are diagnostic
   because `_writeReport` clears the categories. Clean and raw verification now
   also requires zero `failures`, `conflicts`, and `injectedDeadLetters`, so the
@@ -109,7 +169,7 @@ work rather than of a tracked diff; the three caveats are carried in
   transaction lets the projections throw again on the disputable rows, and
   `recordProjectionFailure` creates fresh letters.
 
-**Consequences.** The number of scheduled routines grows by roughly an order of
+**Consequences.** the number of scheduled routines grows by roughly an order of
 magnitude through the `20d` formula and the scheduling weight of 150; injections
 are spread across the whole horizon and survive compaction with their
 `origin_key` and `seq` intact; routine selection no longer strikes at the first
@@ -119,7 +179,9 @@ routine name; status messages by shift endings give ten progress points across
 the horizon; clean and raw passes are guaranteed free of injections at the plan
 level, and not merely by an absent DLO.
 
-### Added
+### Earlier [Unreleased] work
+
+#### Added
 
 - Added immutable `origin_key.seq` journal identities with transactional
   per-database sequence allocation and protected Android/Windows origin
@@ -136,67 +198,37 @@ level, and not merely by an absent DLO.
   completing the import-conflict review flow that was referenced but missing.
 - Added an optional `time` parameter to `JournalLayer.log()` and
   `JournalRepository.insert()`, and an optional `createdAt` parameter to
-  `RoutineLayer.duplicateRoutine()`. These allow test harnesses to simulate
-  historical event flows without altering production behavior.
-- Added `tools/argen.dart`, `tools/argen_smoker.dart`, and
-  `tools/argen_vox.json` (the argen test-data generator, its smoke harness, and
-  a Roadside Picnic themed vocabulary). The generator uses a single historical
-  cursor, event-driven field operations, and configurable density and trace
-  multipliers. They replace the earlier `tool/generate_test_journal.dart`.
+  `RoutineLayer.duplicateRoutine()`; the mutating operations of `FieldLayer`,
+  `RoutineLayer`, `TraceLayer`, and `OperationalLayer`, and `ImportService`,
+  accept an optional `at` parameter threaded to `journal.log(time: at)`. The
+  `RoutineAccess`, `TraceAccess`, and `OperationalAccess` interfaces and their
+  test stubs were aligned. These allow test harnesses to replay history without
+  distorting wall-clock times.
+- Added `dataRefreshTickProvider` with the `bumpDataRefresh` helper. The
+  incoming-archive import handler bumps the tick after a root-level import, and
+  the Rubka data panel refreshes its size and conflict-count views in response,
+  even when off-screen. Import, export, and delete-all operations run behind a
+  progress dialog, with indeterminate phases for import and delete-all.
 - Added filtering of the routines list to show currently running routines,
   with their field ancestry and ordering by recent action.
 - Added left-handed layout support and expanded controls for appearance,
-  interface, and timer behavior.
-- Added a unified media timeline in Rubka and language-selection controls.
-- Added an optional `at` parameter to the mutating operations of `FieldLayer`,
-  `RoutineLayer`, `TraceLayer`, and `OperationalLayer`, and to `ImportService`,
-  threaded through to `journal.log(time: at)`. This lets test harnesses replay
-  history without distorting wall-clock times; the `RoutineAccess`,
-  `TraceAccess`, and `OperationalAccess` interfaces and their test stubs were
-  aligned with the new parameter.
-- Added `tools/pisar/`, the pisar test-data generator that replaces the
-  removed argen: ten Dart files — configuration, state, vocabulary, cursor,
-  action table, executor, injections, export, pipeline, and smoke harness.
-  The `PisarConfig` scale factor `k` grows the horizon and the density
-  log-linearly, and an optional `journalEntries` value acts as a final cap on
-  total rows. Generator and smoke harness share `tools/pisar/pisar_state.json`,
-  which stores `origin_key` and `seq`, so the passes reserve non-overlapping
-  ranges. The Roadside Picnic vocabulary is embedded in Dart
-  (`pisar_vocab.dart`) with plot threads and slot-keyed notes in three
-  lengths; the `shift`/`off` state machine in `pisar_cursor.dart` walks the
-  historical window; the action table pairs each action kind with a weight
-  and an applicability predicate.
+  interface, and timer behavior; a unified media timeline in Rubka and
+  language-selection controls.
+- Added the test-data generator lineage: `tools/argen.dart` and
+  `tools/argen_smoker.dart` replaced the earlier
+  `tool/generate_test_journal.dart`; argen was replaced by `tools/pisar/`
+  (ten Dart files, an import self-check, and a shared state file) and pisar in
+  turn by `tools/nightscribe/`. The per-file details of the current generator
+  are in the dated block above.
 - Added an import self-check to the pisar pipeline: row counts, non-empty
   routine names, and trace presence are verified against a fresh database;
   injected import conflicts are captured in the `dlo.json` document while
   unresolved and then resolved as `keep_existing`, so compaction is not
   blocked.
-- Added `TODO.md` and `TODO_ru.md` (an actionable checklist derived from
-  `ROADMAP.md`); removed `2DO.md` and `2DO_ru.md`; rebuilt `ROADMAP.md` and
-  `ROADMAP_ru.md` around pieces 2–5 of the interface plan.
-- Added `dataRefreshTickProvider` with the `bumpDataRefresh` helper. The
-  incoming-archive import handler bumps the tick after a root-level import,
-  and the Rubka data panel refreshes its size and conflict-count views in
-  response, even when off-screen. Import, export, and delete-all operations
-  run behind a progress dialog, with indeterminate phases for import and
-  delete-all.
+- Rebuilt `ROADMAP.md` around pieces 2–5 of the interface plan; the
+  `TODO.md` checklist and the `2DO.md` files were later removed.
 
-- Added inline injections to the nightscribe plan: the cycle rolls a per-step
-  failure and conflict probability and writes the disputable rows itself,
-  `injectionsEnabled` gates the whole block, and the clean and raw passes stay
-  free of injections by construction rather than by an empty DLO.
-- Added `base_time` to `nightscribe_config.json` and `NightscribeConfig`
-  (`null` means the current day); the routine quota rose from `2 * d` to
-  `20 * d` and the `scheduleRoutine` base weight from 15 to 150.
-- Added thread archetypes to the nightscribe vocabulary (`ThreadArchetype`:
-  inspection, chase, interrogation, incident, routine shift): twelve threads,
-  twenty routine names, and eleven checklist sets grouped by archetype.
-- Added disputed-row preservation to compaction: `CompactResult` carries
-  `preservedEntries` and `preserveErrors`, and every `disputable` row is
-  re-inserted through `journal.importEntry` with its original `origin_key` and
-  `seq`.
-
-### Changed
+#### Changed
 
 - Unified routine-slot and Rubka control layouts, including expansion
   behavior.
@@ -211,7 +243,8 @@ level, and not merely by an absent DLO.
   import conflicts (`resolved_at IS NULL`) as blocking, allowing compaction
   after conflicts are resolved.
 - `TraceLayer` now treats unrecognized trace actions as a no-op (forward
-  compatibility) rather than throwing a projection failure.
+  compatibility) rather than throwing a projection failure; `FieldLayer` and
+  `RoutineLayer` remain strict.
 - Reduced the root pult by a quarter and consolidated it to a single
   multiplier (`ControlRow.rootSizeFactor`); the plate carries separate
   pointer chips — an icon and a count — for non-empty traces and for each
@@ -243,7 +276,7 @@ level, and not merely by an absent DLO.
   `injectedDeadLetters` for the clean and raw passes, skips injection artifacts
   in the dirty pass, and fails on a non-zero `unknownActions` counter.
 
-### Fixed
+#### Fixed
 
 - Fixed the blocking analyzer errors that prevented release builds:
   `Variable<int?>` in `journal_repository.dart` was replaced with a two-branch
@@ -285,7 +318,7 @@ level, and not merely by an absent DLO.
   instead of closing the whole list at once, and `flagPortalBusted` sets
   `JournalFlag.busted` rather than `complexOp`.
 
-### In progress
+#### In progress
 
 - Android file-opening support for exported ZIP archives is being integrated.
   Incoming archives are now handled outside the collapsible Rubka data panel,
@@ -301,3 +334,6 @@ level, and not merely by an absent DLO.
   failure) is being chosen.
 - Rolling back `journal_media_mappings` on a failed journal-copy import; the
   current rollback deletes saved media files but leaves the mapping rows.
+- Export of individual fields and branches: planned alongside the existing
+  export of individual routines and the full state; the ZIP archive is the
+  manual exchange and merge mode.

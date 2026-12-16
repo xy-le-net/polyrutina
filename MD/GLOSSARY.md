@@ -8,12 +8,14 @@
 | **Блок / block** | A timed stage within a routine. Current kinds include `prep`, `transit`, `work`, `idle`, and `closeout`; stages are not an enforced workflow. |
 | **Поле / field** | A named context node used to group routines and traces. Fields may have multiple parents and form a directed acyclic graph. |
 | **След / trace** | A note, checklist, or media-bearing record linked to a routine, a field, or both. |
+| **Тик-лист / tick-list** | A planned trace kind embedded in a routine and attached to slots, including the description; it allows several named and commentable time-point lists (stumbles, smoke breaks, anomalous noise, and other uses). |
 | **Слот / slot** | A named position or category used to associate a trace with a routine block or description area. It is not itself a timer block. |
 | **Шифт / shift** | Operational work-time accounting, separate from the elapsed time of individual routine blocks. |
 | **Флаг / flag** | A bit in a journal entry or routine state that marks circumstances such as urgency, importance, complexity, or emergency. |
 | **Журнал / journal** | The local SQLite stream of typed, timestamped JSON entries. It is the replay source for routine, field, and trace projections. The timestamp is the wall clock by default but can be explicitly provided (e.g., by test harnesses) to simulate historical events. |
 | **Мёртвое письмо / dead letter (DLO)** | A durable diagnostic for a journal entry that failed in one projection; it preserves the source entry and marks the projection degraded until an ordered rebuild succeeds. |
 | **Спорный отказ / disputed failure** | A journal entry marked with `JournalFlag.disputable` that throws during projection. It is recorded in the DLO but does *not* block the projection; the cursor advances past it. |
+| **Мягкий путь / no-op** | The policy of treating an unrecognized trace action as a no-op instead of throwing a dead letter; it keeps the journal forward-compatible. `FieldLayer` and `RoutineLayer` remain strict. |
 | **Ключ origin / origin key** | An opaque installation UUID protected by the platform and owned by one database lineage; distinct from a routine source key. |
 | **Последовательность / sequence (`seq`)** | A monotonically increasing integer within one origin. Its external representation is 20 decimal digits; with the origin key it forms the immutable event key. |
 | **Ключ события / event key** | The immutable journal identity `origin_key.seq`, separate from the local SQLite row ID. |
@@ -21,11 +23,7 @@
 | **Снимок / snapshot** | A JSON cache of a projection and its last processed journal ID; it accelerates startup but can be rebuilt from the journal. |
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
 | **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `nightscribe`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
-<<<<<<< HEAD
-| **Найтскрайб / nightscribe** | The test-data generator and harness (`tools/nightscribe/`) that generates synthetic journals, simulates user actions, rolls inline failures and import conflicts, exports the DLO, and checks export, compaction, and import. |
-=======
 | **Найтскрайб / nightscribe** | The deterministic test-data generator and harness (`tools/nightscribe/`) that generates synthetic journals, simulates user actions, injects failures and import conflicts, exports the DLO, and checks export, compaction, and import. It replaced pisar, which in turn replaced argen. |
->>>>>>> ui_wrx
 | **Рубка / Rubka** | The settings and data interface, including appearance/interface controls and export/import functions. |
 | **Борт / Bort** | The operational-settings layer and its persisted preferences/state. This is an implementation term, not a separate user account or server. |
 
@@ -39,8 +37,13 @@
   `last_journal_id`.
 - Keep timer block kinds and trace/media kinds as stable identifiers. Localized
   labels belong in the UI localization files, not in persisted identifiers.
-- Use “import/export archive” for ZIP-based manual transfer. Do not call it
-  synchronization: it does not merge concurrent edits.
+- Use «import/export archive» for ZIP-based manual exchange: individual
+  routines, individual fields and branches, and the full state are exported
+  and imported, and conflicts are reviewed one at a time. This is the manual
+  exchange and merge mode; it is not server synchronization and does not merge
+  simultaneous edits.
+- Keep documentation under `MD/`; the overview and the change log stay at the
+  root; incoming corrections for `.md` files are recorded in `MD/_INBOX.md`.
 
 ## Repository map
 
@@ -52,8 +55,9 @@
 | `lib/features/<feature>/data/` | Repository implementations and integrations. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Cross-feature UI and helpers. |
-| `tools/` | Developer-only entry points and test harnesses (e.g., `nightscribe`). |
+| `tools/` | Developer-only entry points and test harnesses (e.g., `nightscribe`); not shipped with the app. |
 | `test/` | Tests following the source feature/module structure. |
+| `MD/` | Project documentation; `MD/_INBOX.md` is the register of incoming corrections for `.md` files. |
 | `_polyx/` | Private product notes, drafts, and work plans; consult as context, but verify claims against code before treating them as current behavior. |
 
 ## Important distinctions
@@ -66,8 +70,13 @@
   source key or a mutable device/user display name.
 - A *disputed* failure goes to the DLO but does not block the projection. An
   *unresolved* failure (non-disputed) blocks the projection until it is rebuilt.
+- An unrecognized trace action is a no-op (the lenient path); an unrecognized
+  field or routine action throws and yields a dead letter (the strict path).
 - The *wall clock* is the real current time used in production. The
   *historical cursor* is a synthetic time used by test harnesses to simulate
   long-term flows.
+- The ZIP archive is the manual exchange and merge mode, not server
+  synchronization: it does not transfer installation identity or merge
+  simultaneous edits.
 - The role/competency/server collaboration ideas in product notes are not
   implemented merely because they are described there.
