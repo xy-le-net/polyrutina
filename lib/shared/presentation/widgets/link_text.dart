@@ -12,6 +12,11 @@ class LinkText extends ConsumerWidget {
   final String? fontFamily;
   // Optional leading icon, drawn in the same accent color as the text.
   final IconData? icon;
+  // Optional overrides: the plate background and the text/icon color.
+  // When null, the palette defaults (fgsignal plate, bgsignal text)
+  // apply.
+  final Color? bgColor;
+  final Color? color;
 
   const LinkText({
     super.key,
@@ -21,6 +26,8 @@ class LinkText extends ConsumerWidget {
     this.padding = EdgeInsets.zero,
     this.fontFamily,
     this.icon,
+    this.bgColor,
+    this.color,
   });
 
   @override
@@ -29,10 +36,14 @@ class LinkText extends ConsumerWidget {
     final linkSize = fontSize;
     final iconSize = linkSize * 1.15;
 
+    // Resolve the palette once; overrides win.
+    final textColor = color ?? bort.bgsignal;
+    final plateColor = bgColor ?? bort.fgsignal;
+
     final label = Text(
       text,
       style: TextStyle(
-        color: bort.bgsignal,
+        color: textColor,
         fontSize: linkSize,
         fontWeight: FontWeight.normal,
         fontFamily: fontFamily,
@@ -48,7 +59,7 @@ class LinkText extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(icon, color: bort.bgsignal, size: iconSize),
+              Icon(icon, color: textColor, size: iconSize),
               SizedBox(width: linkSize * 0.25),
               label,
             ],
@@ -65,7 +76,7 @@ class LinkText extends ConsumerWidget {
             alignment: AlignmentDirectional.centerStart,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: bort.fgsignal,
+                color: plateColor,
                 borderRadius: BorderRadius.circular(linkSize * 0.22),
               ),
               child: Padding(

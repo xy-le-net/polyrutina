@@ -18,10 +18,6 @@ Future<void> showPultSheet({
   required double side,
   Listenable? rebuildOn,
   bool leftHanded = false,
-  // When false (default), tapping a pult keeps the sheet open so
-  // several toggles can be changed in a row; the sheet closes only on
-  // a tap outside its area. Pass true to close after a single tap.
-  bool closeOnSelect = false,
 }) async {
   if (subs.isEmpty) return;
   final state = PultScope.of(context);
@@ -46,10 +42,6 @@ Future<void> showPultSheet({
     navigator.removeRoute(route);
   }
 
-  // Pult taps call closeSheet; a no-op keeps the sheet open until the
-  // barrier is tapped (barrierDismissible is true on the route).
-  final VoidCallback sheetClose = closeOnSelect ? closeNow : () {};
-
   route = RawDialogRoute<void>(
     pageBuilder: (_, __, ___) => const SizedBox.shrink(),
     barrierDismissible: true,
@@ -65,7 +57,7 @@ Future<void> showPultSheet({
         signal: signal,
         side: side,
         state: state,
-        closeSheet: sheetClose,
+        closeSheet: closeNow,
         leftHanded: leftHanded,
       );
       // Directional alignment: `centerEnd` reads as the left edge under
@@ -76,8 +68,9 @@ Future<void> showPultSheet({
             ? AlignmentDirectional.centerEnd
             : AlignmentDirectional.centerStart,
         child: Padding(
-          // Keep the submenu clear of the fixed root pult.
-          padding: EdgeInsets.only(top: ControlRow.reserve(state.smallSide)),
+          // Keep the submenu clear of the fixed root pult; the root
+          // pult is drawn at its full side, not the small side.
+          padding: EdgeInsets.only(top: ControlRow.reserve(state.side)),
           child: rebuildOn == null || subsBuilder == null
               ? body
               : ListenableBuilder(
@@ -89,7 +82,7 @@ Future<void> showPultSheet({
                     signal: signal,
                     side: side,
                     state: state,
-                    closeSheet: sheetClose,
+                    closeSheet: closeNow,
                     leftHanded: leftHanded,
                   ),
                 ),

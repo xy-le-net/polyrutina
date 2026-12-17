@@ -3,7 +3,6 @@
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
-import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +11,7 @@ import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
+import 'package:polyrutina/features/routines/presentation/routine_plate.dart';
 import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
@@ -204,13 +204,16 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   }
 
   // Widest month name in the current language at the caption size,
-  // with parentheses. Cached in state so the middle label keeps a
-  // constant width across month changes and the pults never shift.
+  // with parentheses. Measured with the same style the Text widget
+  // will use, plus a small margin so a slight theme difference does
+  // not truncate the name.
   double _measureMonthLabelWidth(BuildContext context, I18n i18n) {
     final metrics = BortMetrics.of(context);
-    final style = TextStyle(
-      color: metrics.bort.mid,
-      fontSize: metrics.textSize(BortTextRole.caption),
+    final style = DefaultTextStyle.of(context).style.merge(
+      TextStyle(
+        color: metrics.bort.mid,
+        fontSize: metrics.textSize(BortTextRole.caption),
+      ),
     );
     var widest = 0.0;
     for (var m = 1; m <= 12; m++) {
@@ -220,10 +223,11 @@ class _DaysTabState extends ConsumerState<DaysTab> {
           style: style,
         ),
         textDirection: TextDirection.ltr,
+        maxLines: 1,
       )..layout();
       if (painter.width > widest) widest = painter.width;
     }
-    return widest;
+    return widest + 8;
   }
 
   @override
@@ -232,9 +236,11 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     ref.watch(routineLayerProvider);
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
-    final side = PultScope.of(context).smallSide;
+    final pultState = PultScope.of(context);
+    final side = pultState.smallSide;
+    final rootSide = pultState.side;
 
-    // Measure once per language and cache.
+    // Measure once per build (cheap relative to the text layout cost).
     _monthLabelWidth = _measureMonthLabelWidth(context, i18n);
 
     final vm = _visibleMonth;
@@ -249,7 +255,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
         Padding(
           padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
           child: ControlRow(
-            rootSide: side,
+            rootSide: rootSide,
             alignment: Alignment.center,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -258,7 +264,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                 Pult(
                   spec: PultSpec(
                     id: 'prev_month',
-                    icon: Directionality.of(context) == TextDirection.rtl
+                    icon: bort.leftHanded
                         ? Icons.chevron_right
                         : Icons.chevron_left,
                     onTap: () => _shift(-1),
@@ -274,7 +280,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Year and month number stay at the header size.
+                        // Year and month number stay at the header size;
+                        // `height: 1` tightens the leading so the two
+                        // lines sit flush without a vertical gap.
                         Text(
                           '${vm.year}.'
                           '${vm.month.toString().padLeft(2, '0')}',
@@ -283,15 +291,12 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                             fontSize: BortMetrics.of(
                               context,
                             ).textSize(BortTextRole.header),
+                            height: 1.0,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                         ),
-                        // Month name is caption-sized and lowercase; its
-                        // width is pinned to the widest month name, so
-                        // the pults above never shift when the month
-                        // changes.
                         SizedBox(
                           width: _monthLabelWidth,
                           child: Text(
@@ -299,6 +304,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                             style: TextStyle(
                               color: bort.mid,
                               fontSize: monthLabelSize,
+                              height: 1.0,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -312,7 +318,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                 Pult(
                   spec: PultSpec(
                     id: 'next_month',
-                    icon: Directionality.of(context) == TextDirection.rtl
+                    icon: bort.leftHanded
                         ? Icons.chevron_left
                         : Icons.chevron_right,
                     onTap: () => _shift(1),
@@ -348,31 +354,39 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   ) {
     final month = _monthOf(pageIndex);
 
+    final now = DateTime.now();
+    final todayMonth = DateTime(now.year, now.month, 1);
+
     final cells = <int, List<Routine>>{};
     final scheduledRoutines = <Routine>[];
     final unfinishedRoutines = <Routine>[];
     final completedRoutines = <Routine>[];
+    // Today's routines are computed from today's own month, so the
+    // "today" section can be shown on any month page.
+    final todayRoutines = <Routine>[];
 
     for (final r in ref.read(routineLayerProvider).routines) {
       final day = _dayOf(month, r);
-      if (day == null) continue;
-      cells.putIfAbsent(day, () => []).add(r);
-      switch (_markOfRoutine(month, r, day)) {
-        case _Mark.scheduled:
-          scheduledRoutines.add(r);
-          break;
-        case _Mark.unfinished:
-          unfinishedRoutines.add(r);
-          break;
-        case _Mark.completed:
-          completedRoutines.add(r);
-          break;
-        case _Mark.none:
-          break;
+      if (day != null) {
+        cells.putIfAbsent(day, () => []).add(r);
+        switch (_markOfRoutine(month, r, day)) {
+          case _Mark.scheduled:
+            scheduledRoutines.add(r);
+            break;
+          case _Mark.unfinished:
+            unfinishedRoutines.add(r);
+            break;
+          case _Mark.completed:
+            completedRoutines.add(r);
+            break;
+          case _Mark.none:
+            break;
+        }
       }
+      final todayDayNum = _dayOf(todayMonth, r);
+      if (todayDayNum == now.day) todayRoutines.add(r);
     }
 
-    final now = DateTime.now();
     final int? todayDay = (now.year == month.year && now.month == month.month)
         ? now.day
         : null;
@@ -429,13 +443,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                   gridWidget,
                   SizedBox(height: side * 0.8),
                   Center(child: legendWidget),
-                  if (todayDay != null)
-                    _todaySection(
-                      bort,
-                      i18n,
-                      side,
-                      cells[todayDay] ?? const [],
-                    ),
+                  // Always show today's routines, regardless of which
+                  // month page is visible.
+                  _todaySection(bort, i18n, side, todayRoutines),
                 ],
               ),
             ),
@@ -445,9 +455,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
-  // Today's routines under the month grid: the same rule as the cell
-  // marks (routines whose _dayOf lands on today). The list is only
-  // shown when the visible month actually contains today.
+  // Today's routines under the month grid; the same plates as the
+  // routine list. The section shows always, with just the heading when
+  // there are none.
   Widget _todaySection(
     OperationalLayer bort,
     I18n i18n,
@@ -456,8 +466,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   ) {
     final metrics = BortMetrics.of(context);
     final caption = metrics.textSize(BortTextRole.caption);
-    final nameSize = metrics.textSize(BortTextRole.base);
-    final nodes = ref.read(fieldLayerProvider).nodes;
 
     // Sort: running and pending first, then by last action descending.
     final sorted = List<Routine>.from(routines);
@@ -471,21 +479,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       return b.lastActionAt.compareTo(a.lastActionAt);
     });
 
-    // Field path under the name: root..branch joined by " / ".
-    String fieldPath(Routine r) {
-      if (r.fieldParents.isEmpty) return '';
-      final chain = <String>[];
-      final visited = <int>{};
-      int? current = r.fieldParents.first;
-      while (current != null && visited.add(current)) {
-        final node = nodes[current];
-        if (node == null) break;
-        chain.add(node.name.isEmpty ? '—' : node.name);
-        current = node.parents.isEmpty ? null : node.parents.first;
-      }
-      return chain.reversed.join(' / ');
-    }
-
     final openRoutine = appActionsOf(context).openRoutine;
 
     return Column(
@@ -498,65 +491,18 @@ class _DaysTabState extends ConsumerState<DaysTab> {
             style: TextStyle(color: bort.mid, fontSize: caption),
           ),
         ),
-        if (sorted.isEmpty)
+        for (final r in sorted)
           Padding(
-            padding: EdgeInsets.symmetric(vertical: side * 0.15),
-            child: Text(
-              i18n.t('days.today.empty'),
-              style: TextStyle(color: bort.mid, fontSize: caption),
-            ),
-          )
-        else
-          for (final r in sorted)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: RoutinePlate(
+              routine: r,
               onTap: () => openRoutine(r.id),
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: side * 0.15),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(top: side * 0.05),
-                      child: Icon(
-                        _statusIcon(r),
-                        size: nameSize,
-                        color: r.flags != 0
-                            ? bort.fgsignal
-                            : (r.completed ? bort.mid : bort.fg),
-                      ),
-                    ),
-                    SizedBox(width: side * 0.2),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            r.name.isEmpty ? i18n.t('routine.no_name') : r.name,
-                            style: TextStyle(
-                              color: r.completed ? bort.mid : bort.fg,
-                              fontSize: nameSize,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (fieldPath(r).isNotEmpty)
-                            Text(
-                              fieldPath(r),
-                              style: TextStyle(
-                                color: bort.mid,
-                                fontSize: caption,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              onLongPress: () => openRoutine(r.id),
+              onChanged: () {
+                if (mounted) setState(() {});
+              },
             ),
+          ),
       ],
     );
   }
@@ -781,6 +727,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 

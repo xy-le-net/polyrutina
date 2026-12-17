@@ -25,6 +25,7 @@ import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/shared/application/downloads.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
+import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
@@ -109,6 +110,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
   Future<void> _showMediaList() async {
     final i18n = ref.read(i18nProvider)!;
+    final leftHanded = ref.read(operationalLayerProvider).leftHanded;
     final traces = ref.read(traceLayerProvider).traces.values.toList();
     final routines = ref.read(routineLayerProvider);
     final entries = <_MediaListEntry>[];
@@ -415,7 +417,11 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               Padding(
                 padding: EdgeInsets.symmetric(vertical: metrics.unit(0.2)),
                 child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
+                  // Near the thumb: right edge for the right hand,
+                  // left edge for the left hand.
+                  alignment: leftHanded
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
                   child: LinkText(
                     text: i18n.t('common.ok'),
                     fontSize: metrics.actionFontSize,
@@ -630,6 +636,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
   Future<void> _showProjectionFailures() async {
     final i18n = ref.read(i18nProvider)!;
+    final leftHanded = ref.read(operationalLayerProvider).leftHanded;
     final failures = ref.read(journalLayerProvider).projectionFailures;
     if (failures.isEmpty) {
       await showNotice(context, title: i18n.t('import.empty'));
@@ -639,6 +646,11 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(i18n.t('bort.dlo')),
+        // Actions hug the thumb: right edge for the right hand,
+        // left edge for the left hand.
+        actionsAlignment: leftHanded
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.end,
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
@@ -732,74 +744,83 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     return showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(i18n.t('import.merge')),
-          content: SizedBox(
-            width: 640,
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  for (final key in keys)
-                    Row(
-                      children: [
-                        Expanded(flex: 2, child: Text(key)),
-                        DropdownButton<bool>(
-                          value: choices[key] ?? false,
-                          items: [
-                            DropdownMenuItem(
-                              value: false,
-                              child: Text(i18n.t('import.actual')),
-                            ),
-                            DropdownMenuItem(
-                              value: true,
-                              child: Text(i18n.t('import.candidate')),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            if (value == null) return;
-                            setDialogState(() => choices[key] = value);
-                          },
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            jsonEncode(
-                              choices[key] == true
-                                  ? newValue[key]
-                                  : oldValue[key],
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+        builder: (context, setDialogState) {
+          final metrics = BortMetrics.of(context, compact: true);
+          return AlertDialog(
+            title: Text(i18n.t('import.merge')),
+            content: SizedBox(
+              width: 640,
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final key in keys)
+                      Row(
+                        children: [
+                          Expanded(flex: 2, child: Text(key)),
+                          DropdownButton<bool>(
+                            value: choices[key] ?? false,
+                            items: [
+                              DropdownMenuItem(
+                                value: false,
+                                child: Text(i18n.t('import.actual')),
+                              ),
+                              DropdownMenuItem(
+                                value: true,
+                                child: Text(i18n.t('import.candidate')),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setDialogState(() => choices[key] = value);
+                            },
                           ),
-                        ),
-                      ],
-                    ),
-                ],
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              jsonEncode(
+                                choices[key] == true
+                                    ? newValue[key]
+                                    : oldValue[key],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(i18n.t('common.cancel')),
-            ),
-            TextButton(
-              onPressed: () {
-                final merged = <String, dynamic>{};
-                for (final key in keys) {
-                  final useNew = choices[key] ?? false;
-                  if (useNew && newValue.containsKey(key)) {
-                    merged[key] = newValue[key];
-                  } else if (oldValue.containsKey(key)) {
-                    merged[key] = oldValue[key];
-                  }
-                }
-                Navigator.of(dialogContext).pop(jsonEncode(merged));
-              },
-              child: Text(i18n.t('import.merge')),
-            ),
-          ],
-        ),
+            actions: [
+              ActionRow(
+                near: LinkText(
+                  text: i18n.t('import.merge'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
+                  onTap: () {
+                    final merged = <String, dynamic>{};
+                    for (final key in keys) {
+                      final useNew = choices[key] ?? false;
+                      if (useNew && newValue.containsKey(key)) {
+                        merged[key] = newValue[key];
+                      } else if (oldValue.containsKey(key)) {
+                        merged[key] = oldValue[key];
+                      }
+                    }
+                    Navigator.of(dialogContext).pop(jsonEncode(merged));
+                  },
+                ),
+                far: LinkText(
+                  text: i18n.t('common.cancel'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
+                  onTap: () => Navigator.of(dialogContext).pop(),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1079,7 +1100,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           spec: PultSpec(
             id: 'reload',
             icon: Icons.refresh,
-            label: i18n.t('bort.reload'),
             confirm: true,
             onTap: _reload,
             longSubs: () => [
@@ -1168,12 +1188,13 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
         controls: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (failures.isNotEmpty)
+            if (failures.isNotEmpty) ...[
               Text(
                 '${failures.length}',
                 style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
               ),
-            SizedBox(width: side * 0.15),
+              SizedBox(width: side * 0.15),
+            ],
             Pult(
               spec: PultSpec(
                 id: 'journal-dlo',

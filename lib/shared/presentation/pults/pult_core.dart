@@ -38,6 +38,9 @@ class PultGeometry {
 class PultSpec {
   final String id;
   final IconData icon;
+  // Optional text sign drawn instead of the icon (e.g. ⚒ for busted);
+  // the icon still serves as the fallback when sign is null.
+  final String? sign;
   final String? label;
   final Color? labelBg;
   final String? centerText;
@@ -57,6 +60,7 @@ class PultSpec {
   const PultSpec({
     required this.id,
     required this.icon,
+    this.sign,
     this.label,
     this.labelBg,
     this.centerText,
@@ -237,6 +241,7 @@ class Pult extends ConsumerWidget {
     final confirming = state.confirmingId == spec.id;
     final bort = ref.watch(operationalLayerProvider);
     final metrics = BortMetrics.of(context);
+    final leftHanded = bort.leftHanded;
 
     final selected = spec.selected;
     final coreColor = (selected || confirming) ? signal : fg;
@@ -249,7 +254,43 @@ class Pult extends ConsumerWidget {
 
     final hasCenter = spec.centerText != null;
 
-    // Core fill — the innermost square with the icon or centered text.
+    // Core glyph: centered text wins, then a text sign, then the icon.
+    Widget glyph;
+    if (hasCenter) {
+      glyph = Padding(
+        padding: EdgeInsets.only(bottom: side * 0.04),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            spec.centerText!,
+            style: TextStyle(
+              color: iconColor,
+              fontFamily: 'monospace',
+              fontSize: metrics.textSize(BortTextRole.base),
+              height: 1.0,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ),
+      );
+    } else if (spec.sign != null) {
+      glyph = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          spec.sign!,
+          style: TextStyle(
+            color: iconColor,
+            fontSize: baseIconSize,
+            height: 1.0,
+            decoration: TextDecoration.none,
+          ),
+        ),
+      );
+    } else {
+      glyph = Icon(spec.icon, color: iconColor, size: baseIconSize);
+    }
+
+    // Core fill — the innermost square with the glyph.
     Widget core = Container(
       width: side,
       height: side,
@@ -257,26 +298,7 @@ class Pult extends ConsumerWidget {
         color: coreColor,
         borderRadius: BorderRadius.circular(PultGeometry.rCore(side)),
       ),
-      child: Center(
-        child: hasCenter
-            ? Padding(
-                padding: EdgeInsets.only(bottom: side * 0.04),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    spec.centerText!,
-                    style: TextStyle(
-                      color: iconColor,
-                      fontFamily: 'monospace',
-                      fontSize: metrics.textSize(BortTextRole.base),
-                      height: 1.0,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ),
-              )
-            : Icon(spec.icon, color: iconColor, size: baseIconSize),
-      ),
+      child: Center(child: glyph),
     );
 
     // Middle ring — bordered, sits between the core and outer ring.
@@ -301,7 +323,8 @@ class Pult extends ConsumerWidget {
     );
 
     // Small indicator dot for pults that open a submenu or handle a
-    // long press. The corner is where the finger is not.
+    // long press. The corner is where the finger is not; it mirrors
+    // for the left hand.
     if (spec.longSubs != null ||
         spec.subsBuilder != null ||
         spec.onLongPress != null) {
@@ -313,7 +336,8 @@ class Pult extends ConsumerWidget {
         children: [
           core,
           PositionedDirectional(
-            end: -dotD / 4,
+            start: leftHanded ? -dotD / 4 : null,
+            end: leftHanded ? null : -dotD / 4,
             bottom: -dotD / 4,
             child: Container(
               width: dotD,
@@ -369,13 +393,16 @@ class Pult extends ConsumerWidget {
           ? desired.clamp(side * 0.8, maxLabelW)
           : desired.clamp(side * 1.5, maxLabelW);
 
+      // Rounded end faces away from the core; the side flips with the
+      // hand so the label mirrors together with the pult.
       final labelWidget = Container(
         height: side * 0.75,
         width: labelWidth,
         decoration: BoxDecoration(
           color: spec.labelBg ?? coreColor,
-          borderRadius: const BorderRadiusDirectional.horizontal(
-            end: Radius.circular(6),
+          borderRadius: BorderRadiusDirectional.horizontal(
+            start: leftHanded ? const Radius.circular(6) : Radius.zero,
+            end: leftHanded ? Radius.zero : const Radius.circular(6),
           ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -406,10 +433,15 @@ class Pult extends ConsumerWidget {
         ),
       );
 
-      content = Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [scaledCore, labelWidget],
-      );
+      content = leftHanded
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [labelWidget, scaledCore],
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [scaledCore, labelWidget],
+            );
     }
 
     return TapRegion(

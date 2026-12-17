@@ -81,6 +81,18 @@ class PultMosaic extends StatelessWidget {
     );
   }
 
+  // Distribute N tiles across `lines` balanced lines: the base count
+  // per line plus one extra to the last lines, so surplus continues in
+  // the orientation direction instead of lumping everything into the
+  // last column/row.
+  List<int> _distribute(int total, int lines) {
+    final base = total ~/ lines;
+    final extra = total % lines;
+    return [
+      for (var i = 0; i < lines; i++) base + (i >= lines - extra ? 1 : 0),
+    ];
+  }
+
   // Vertical mosaic: columns top to bottom, folding left to right.
   Widget _columnOriented(double maxW, double maxH) {
     final perColumn = _fitAlong(maxH);
@@ -88,13 +100,13 @@ class PultMosaic extends StatelessWidget {
     final needed = (children.length / perColumn).ceil();
     final columns = needed < columnsFit ? needed : columnsFit;
 
+    final counts = _distribute(children.length, columns);
+
     final lines = <Widget>[];
     var index = 0;
     for (var c = 0; c < columns; c++) {
-      final isLast = c == columns - 1;
-      final count = isLast ? children.length - index : perColumn;
       final tiles = <Widget>[];
-      for (var i = 0; i < count && index < children.length; i++, index++) {
+      for (var i = 0; i < counts[c] && index < children.length; i++, index++) {
         tiles.add(children[index]);
       }
       lines.add(_line(tiles, horizontal: false));
@@ -119,13 +131,13 @@ class PultMosaic extends StatelessWidget {
     final needed = (children.length / perRow).ceil();
     final rows = needed < rowsFit ? needed : rowsFit;
 
+    final counts = _distribute(children.length, rows);
+
     final lines = <Widget>[];
     var index = 0;
     for (var r = 0; r < rows; r++) {
-      final isLast = r == rows - 1;
-      final count = isLast ? children.length - index : perRow;
       final tiles = <Widget>[];
-      for (var i = 0; i < count && index < children.length; i++, index++) {
+      for (var i = 0; i < counts[r] && index < children.length; i++, index++) {
         tiles.add(children[index]);
       }
       lines.add(_line(tiles, horizontal: true));
