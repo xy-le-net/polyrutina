@@ -330,13 +330,15 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final node = ref.read(fieldLayerProvider).nodes[nodeId];
     if (node == null) return;
 
+    final leftHanded = ref.read(operationalLayerProvider).leftHanded;
+
     out.add(
       PultSpec(
         id: 'node_${node.id}',
         icon: node.isRoot
             ? (rootIcon ?? Icons.layers)
             : (childIcon ??
-                  (Directionality.of(context) == TextDirection.rtl
+                  (leftHanded
                       ? Icons.subdirectory_arrow_left
                       : Icons.subdirectory_arrow_right)),
         label: node.name.isEmpty ? '—' : node.name,
@@ -390,6 +392,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final journal = readProvider(context, journalLayerProvider);
     final routines = readProvider(context, routineLayerProvider);
     final fields = readProvider(context, fieldLayerProvider);
+    final bort = readProvider(context, operationalLayerProvider);
     final running = r.runningBlock != null;
     final rootId = fields.rootId;
     final onlyInRoot =
@@ -468,10 +471,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     showPultSheet(
       context: context,
       subs: subs,
-      fg: readProvider(context, operationalLayerProvider).fg,
-      bg: readProvider(context, operationalLayerProvider).bg,
-      signal: readProvider(context, operationalLayerProvider).fgsignal,
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 
@@ -480,6 +484,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final journal = readProvider(context, journalLayerProvider);
     final fieldLayer = readProvider(context, fieldLayerProvider);
     final routineLayer = readProvider(context, routineLayerProvider);
+    final bort = readProvider(context, operationalLayerProvider);
     final rootId = fieldLayer.rootId;
     final onlyInRoot =
         rootId != null &&
@@ -530,10 +535,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     showPultSheet(
       context: context,
       subs: subs,
-      fg: readProvider(context, operationalLayerProvider).fg,
-      bg: readProvider(context, operationalLayerProvider).bg,
-      signal: readProvider(context, operationalLayerProvider).fgsignal,
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 
@@ -542,13 +548,26 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final fieldLayer = readProvider(context, fieldLayerProvider);
     final node = fieldLayer.nodes[id];
     if (node == null) return;
+    final journal = readProvider(context, journalLayerProvider);
+    final bort = readProvider(context, operationalLayerProvider);
 
+    // Node options: create a new field here; the routine-on-branch
+    // entry was removed, so routine creation lives only with the
+    // global create pult.
     final subs = <PultSpec>[
       PultSpec(
-        id: 'new_routine_$id',
+        id: 'new_field',
         icon: Icons.add,
-        label: i18n.t('routine.new_on_branch'),
-        onTap: () => _createRoutineOnBranch(id),
+        label: i18n.t('field.new_field'),
+        onTap: () async {
+          final f = await fieldLayer.createField(journal, '');
+          if (!mounted) return;
+          await fieldLayer.renameNode(journal, f.id, _autoName(f.id));
+          fieldLayer.setActiveField(f.id);
+          if (mounted) {
+            _renameNodeDialog(f.id, '');
+          }
+        },
       ),
     ];
     if (id != fieldLayer.rootId) {
@@ -580,7 +599,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       ),
     ]);
 
-    if (node.id != readProvider(context, fieldLayerProvider).rootId) {
+    if (node.id != fieldLayer.rootId) {
       final currentParentId = node.parents.isNotEmpty
           ? node.parents.first
           : null;
@@ -626,23 +645,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     showPultSheet(
       context: context,
       subs: subs,
-      fg: readProvider(context, operationalLayerProvider).fg,
-      bg: readProvider(context, operationalLayerProvider).bg,
-      signal: readProvider(context, operationalLayerProvider).fgsignal,
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
-  }
-
-  Future<void> _createRoutineOnBranch(int nodeId) async {
-    final journal = readProvider(context, journalLayerProvider);
-    final routines = readProvider(context, routineLayerProvider);
-    final openRoutine = appActionsOf(context).openRoutine;
-    final r = await routines.createRoutine(journal, fieldParents: [nodeId]);
-    if (mounted) {
-      setState(() => _expanded.add(nodeId));
-      _saveTreeState();
-      await openRoutine(r.id, autofocusName: true);
-    }
   }
 
   Future<void> _shakeNode(int id) async {
@@ -762,6 +770,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   void _attachRoutine(int nodeId) {
     final i18n = readProvider(context, i18nProvider)!;
+    final bort = readProvider(context, operationalLayerProvider);
 
     final routines = <Routine>[];
     for (final r in readProvider(context, routineLayerProvider).routines) {
@@ -798,16 +807,18 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 ),
           ),
       ],
-      fg: readProvider(context, operationalLayerProvider).fg,
-      bg: readProvider(context, operationalLayerProvider).bg,
-      signal: readProvider(context, operationalLayerProvider).fgsignal,
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 
   void _pickNodeForBranch(int nodeId, int? currentParentId) {
     final journal = readProvider(context, journalLayerProvider);
     final fields = readProvider(context, fieldLayerProvider);
+    final bort = readProvider(context, operationalLayerProvider);
     final subs = <PultSpec>[];
     _collectAllRootsSubs(
       subs,
@@ -833,10 +844,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     showPultSheet(
       context: context,
       subs: subs,
-      fg: readProvider(context, operationalLayerProvider).fg,
-      bg: readProvider(context, operationalLayerProvider).bg,
-      signal: readProvider(context, operationalLayerProvider).fgsignal,
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 
@@ -846,6 +858,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       traceLayerProvider,
     ).attachedToField(nodeId);
     if (traces.isEmpty) return;
+    final bort = readProvider(context, operationalLayerProvider);
+    final i18n = readProvider(context, i18nProvider)!;
     showPultSheet(
       context: context,
       subs: [
@@ -853,22 +867,21 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           PultSpec(
             id: 'trace_${t.id}',
             icon: Icons.text_snippet,
-            label: t.text.isEmpty
-                ? readProvider(context, i18nProvider)!.t('type.trace')
-                : t.text,
+            label: t.text.isEmpty ? i18n.t('type.trace') : t.text,
           ),
       ],
-      fg: readProvider(context, operationalLayerProvider).fg,
-      bg: readProvider(context, operationalLayerProvider).bg,
-      signal: readProvider(context, operationalLayerProvider).fgsignal,
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 
   void _openFieldSwitcher(int currentId) {
     final i18n = readProvider(context, i18nProvider)!;
-    final journal = readProvider(context, journalLayerProvider);
     final fieldLayer = readProvider(context, fieldLayerProvider);
+    final bort = readProvider(context, operationalLayerProvider);
     final roots = fieldLayer.nodes.values.where((n) => n.isRoot).toList()
       ..sort((a, b) {
         final aRoot = a.id == fieldLayer.rootId;
@@ -888,24 +901,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             selected: f.id == currentId,
             onTap: () => fieldLayer.setActiveField(f.id),
           ),
-        PultSpec(
-          id: 'new_field',
-          icon: Icons.add,
-          label: i18n.t('field.new_field'),
-          onTap: () async {
-            final f = await fieldLayer.createField(journal, '');
-            await fieldLayer.renameNode(journal, f.id, _autoName(f.id));
-            fieldLayer.setActiveField(f.id);
-            if (mounted) {
-              _renameNodeDialog(f.id, '');
-            }
-          },
-        ),
       ],
-      fg: readProvider(context, operationalLayerProvider).fg,
-      bg: readProvider(context, operationalLayerProvider).bg,
-      signal: readProvider(context, operationalLayerProvider).fgsignal,
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 
@@ -1400,7 +1401,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final bg = bort.bg;
     final signal = bort.fgsignal;
     final dim = bort.mid;
-    final side = PultScope.of(context).smallSide;
+    final pultState = PultScope.of(context);
+    // Side used for the small pults in this screen; the root pult in
+    // the app shell is drawn at the full side, so the control row
+    // must reserve that much.
+    final side = pultState.smallSide;
+    final rootSide = pultState.side;
 
     final fieldLayer = ref.read(fieldLayerProvider);
     final routineLayer = ref.read(routineLayerProvider);
@@ -1477,59 +1483,69 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             icon: _activeExpanded ? Icons.unfold_less : Icons.unfold_more,
             onTap: () => _setActiveExpanded(!_activeExpanded),
             onLongPress: () {
+              // Build the filter pults from the live layer on every
+              // rebuild, so the selected state follows each tap while
+              // the sheet stays open. stayOpen keeps the sheet up
+              // across taps; the barrier still dismisses it.
+              List<PultSpec> buildFilterSubs() => [
+                PultSpec(
+                  id: 'show_running',
+                  icon: bort.routineShowRunning
+                      ? Icons.play_circle
+                      : Icons.play_circle_outline,
+                  label: i18n.t('routine.show_running'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowRunning,
+                  stayOpen: true,
+                  onTap: () =>
+                      bort.setRoutineShowRunning(!bort.routineShowRunning),
+                ),
+                PultSpec(
+                  id: 'show_open',
+                  icon: bort.routineShowOpen
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  label: i18n.t('routine.show_open'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowOpen,
+                  stayOpen: true,
+                  onTap: () => bort.setRoutineShowOpen(!bort.routineShowOpen),
+                ),
+                PultSpec(
+                  id: 'show_scheduled',
+                  icon: bort.routineShowScheduled
+                      ? Icons.event
+                      : Icons.event_outlined,
+                  label: i18n.t('routine.show_scheduled'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowScheduled,
+                  stayOpen: true,
+                  onTap: () =>
+                      bort.setRoutineShowScheduled(!bort.routineShowScheduled),
+                ),
+                PultSpec(
+                  id: 'show_completed',
+                  icon: bort.routineShowCompleted
+                      ? Icons.check_circle
+                      : Icons.check_circle_outline,
+                  label: i18n.t('routine.show_completed'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowCompleted,
+                  stayOpen: true,
+                  onTap: () =>
+                      bort.setRoutineShowCompleted(!bort.routineShowCompleted),
+                ),
+              ];
               showPultSheet(
                 context: context,
-                subs: [
-                  PultSpec(
-                    id: 'show_running',
-                    icon: bort.routineShowRunning
-                        ? Icons.play_circle
-                        : Icons.play_circle_outline,
-                    label: i18n.t('routine.show_running'),
-                    alwaysLabel: true,
-                    selected: bort.routineShowRunning,
-                    onTap: () =>
-                        bort.setRoutineShowRunning(!bort.routineShowRunning),
-                  ),
-                  PultSpec(
-                    id: 'show_open',
-                    icon: bort.routineShowOpen
-                        ? Icons.radio_button_checked
-                        : Icons.radio_button_unchecked,
-                    label: i18n.t('routine.show_open'),
-                    alwaysLabel: true,
-                    selected: bort.routineShowOpen,
-                    onTap: () => bort.setRoutineShowOpen(!bort.routineShowOpen),
-                  ),
-                  PultSpec(
-                    id: 'show_scheduled',
-                    icon: bort.routineShowScheduled
-                        ? Icons.event
-                        : Icons.event_outlined,
-                    label: i18n.t('routine.show_scheduled'),
-                    alwaysLabel: true,
-                    selected: bort.routineShowScheduled,
-                    onTap: () => bort.setRoutineShowScheduled(
-                      !bort.routineShowScheduled,
-                    ),
-                  ),
-                  PultSpec(
-                    id: 'show_completed',
-                    icon: bort.routineShowCompleted
-                        ? Icons.check_circle
-                        : Icons.check_circle_outline,
-                    label: i18n.t('routine.show_completed'),
-                    alwaysLabel: true,
-                    selected: bort.routineShowCompleted,
-                    onTap: () => bort.setRoutineShowCompleted(
-                      !bort.routineShowCompleted,
-                    ),
-                  ),
-                ],
+                subs: buildFilterSubs(),
+                subsBuilder: buildFilterSubs,
+                rebuildOn: bort,
                 fg: fg,
                 bg: bg,
                 signal: signal,
                 side: side,
+                leftHanded: bort.leftHanded,
               );
             },
           ),
@@ -1539,6 +1555,9 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           overrideSize: toggleSize,
         );
 
+        // Bottom-left (create) and bottom-right (filter/collapse) pults
+        // swap sides for left-handed mode; the anchor is the thumb of
+        // the dominant hand, not the reading direction.
         return Stack(
           children: [
             Column(
@@ -1546,7 +1565,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
                   child: ControlRow(
-                    rootSide: side,
+                    rootSide: rootSide,
                     alignment: AlignmentDirectional.centerStart,
                     child: Row(
                       children: [
@@ -1585,7 +1604,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               ],
             ),
             PositionedDirectional(
-              start: 12,
+              start: bort.leftHanded ? null : 12,
+              end: bort.leftHanded ? 12 : null,
               bottom: 12,
               child: Pult(
                 spec: PultSpec(
@@ -1599,7 +1619,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 overrideSize: toggleSize,
               ),
             ),
-            PositionedDirectional(end: 12, bottom: 12, child: filterToggle),
+            PositionedDirectional(
+              start: bort.leftHanded ? 12 : null,
+              end: bort.leftHanded ? null : 12,
+              bottom: 12,
+              child: filterToggle,
+            ),
           ],
         );
       },
@@ -1651,7 +1676,7 @@ class _FieldPlate extends ConsumerWidget {
                   ? Icon(
                       expanded
                           ? Icons.expand_more
-                          : Directionality.of(context) == TextDirection.rtl
+                          : bort.leftHanded
                           ? Icons.chevron_left
                           : Icons.chevron_right,
                       color: signal,

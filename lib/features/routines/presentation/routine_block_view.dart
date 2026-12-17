@@ -28,18 +28,19 @@ import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 
+/// Sign shown next to an edited time (slot total or routine total).
+const String kCorrectionSign = '¶';
+
 /// Renders one routine block with its timer, trace inputs, and controls.
 ///
 /// The `note` slot is the merged "description + total" slot: it shows
 /// the note field, the per-block time totals, and the summary pults.
-/// The `summary` slot no longer renders on its own; its data stays in
-/// the journal and is folded into `note` here.
 ///
 /// Pults are arranged in two mosaics: the routine summary pults
-/// (move, export, delete, or restore) run as a horizontal row after
-/// the trace field; every other pult except the ticker sits in a
-/// vertical mosaic to the right of the trace field, its right edge
-/// aligned with the ticker in the header.
+/// (move, export, delete, or restore) run as a horizontal row in the
+/// block's bottom strip; every other pult except the ticker sits in a
+/// vertical mosaic to the right of the trace field. The show-all
+/// toggle lives in the block's bottom-left corner.
 class RoutineBlockView extends ConsumerWidget {
   final Routine routine;
   final String kind;
@@ -157,6 +158,7 @@ class RoutineBlockView extends ConsumerWidget {
     final radiusW = side * bort.kRadius;
     final numberSize = metrics.textSize(BortTextRole.base);
     final pultSide = side;
+    final signSize = metrics.textSize(BortTextRole.caption);
 
     // The merged slot also carries the summary pults and the
     // completion tick, so treat `note` as "summary-bearing".
@@ -193,14 +195,20 @@ class RoutineBlockView extends ConsumerWidget {
         t: i18n.t,
         ticker: ticker,
       );
+      // A manually edited time is marked with a sign beside the timer
+      // instead of an underline.
       if (timeEdited) {
-        pulse = Container(
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: dim, width: strokeW * 2),
+        pulse = Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            pulse,
+            SizedBox(width: side * 0.1),
+            Text(
+              kCorrectionSign,
+              style: TextStyle(color: signal, fontSize: signSize),
             ),
-          ),
-          child: pulse,
+          ],
         );
       }
       cornerTop = pulse;
@@ -220,6 +228,13 @@ class RoutineBlockView extends ConsumerWidget {
                 onTap: () => showRoutineLog(context, routine: routine),
               ),
             ),
+          if (timeEdited) ...[
+            SizedBox(width: side * 0.1),
+            Text(
+              kCorrectionSign,
+              style: TextStyle(color: signal, fontSize: signSize),
+            ),
+          ],
           SizedBox(width: side * 0.15),
           PultTick(
             id: 'complete_${routine.id}',
@@ -259,7 +274,8 @@ class RoutineBlockView extends ConsumerWidget {
               padding: EdgeInsets.only(top: side * 0.1),
               child: Text(
                 '${i18n.t('routine.block.${b.kind}')}: '
-                '${fmtTime(sec, i18n.t)}.',
+                '${fmtTime(sec, i18n.t)}'
+                '${b.timeEdited ? ' $kCorrectionSign' : ''}.',
                 style: TextStyle(
                   color: dim,
                   fontSize: metrics.textSize(BortTextRole.caption),
@@ -279,10 +295,13 @@ class RoutineBlockView extends ConsumerWidget {
 
     // Collect pults for the two mosaics. The vertical mosaic sits to
     // the right of the trace field, except the ticker which stays in
-    // the header. The horizontal mosaic carries the routine summary
-    // pults and follows the trace field as a left-aligned row.
+    // the header and the show-all toggle which goes to the corner.
+    // The horizontal mosaic carries the routine summary pults and is
+    // laid out in the block's bottom strip.
     final bodyPults = <Widget>[];
     final horizontalPults = <Widget>[];
+
+    Widget? cornerLeftPult;
 
     if (showFlags) {
       final hasFlags = routine.flags != 0;
@@ -336,18 +355,6 @@ class RoutineBlockView extends ConsumerWidget {
               signal: signal,
               overrideSize: pultSide,
             );
-      final showAllPult = Pult(
-        spec: PultSpec(
-          id: 'show_all_${routine.id}',
-          icon: showAllSlots ? Icons.visibility : Icons.visibility_off,
-          selected: showAllSlots,
-          onTap: onToggleShowAll,
-        ),
-        fg: fg,
-        bg: bg,
-        signal: signal,
-        overrideSize: pultSide,
-      );
       final flagsPult = Pult(
         spec: PultSpec(
           id: 'flags_${routine.id}',
@@ -373,8 +380,20 @@ class RoutineBlockView extends ConsumerWidget {
       );
       if (datePult != null) bodyPults.add(datePult);
       if (noticePult != null) bodyPults.add(noticePult);
-      bodyPults.add(showAllPult);
       bodyPults.add(flagsPult);
+      // The show-all toggle lives alone in the bottom-left corner.
+      cornerLeftPult = Pult(
+        spec: PultSpec(
+          id: 'show_all_${routine.id}',
+          icon: showAllSlots ? Icons.visibility : Icons.visibility_off,
+          selected: showAllSlots,
+          onTap: onToggleShowAll,
+        ),
+        fg: fg,
+        bg: bg,
+        signal: signal,
+        overrideSize: pultSide,
+      );
     }
 
     // Trace actions are split into individual tiles: the checklist
@@ -460,8 +479,9 @@ class RoutineBlockView extends ConsumerWidget {
       );
     }
 
-    // Summary pults form the horizontal row after the trace field:
-    // move, export, delete for a live routine, restore for a tombstone.
+    // Summary pults form the horizontal strip at the block's bottom
+    // edge: move, export, delete for a live routine, restore for a
+    // tombstone.
     if (showSummaryPults) {
       if (onMove != null) {
         horizontalPults.add(
@@ -536,7 +556,7 @@ class RoutineBlockView extends ConsumerWidget {
             children: bodyPults,
           );
 
-    final Widget? horizontalMosaic = horizontalPults.isEmpty
+    final Widget? bottomStrip = horizontalPults.isEmpty
         ? null
         : PultMosaic(
             tileSize: pultSide,
@@ -551,16 +571,6 @@ class RoutineBlockView extends ConsumerWidget {
       // timings only. The card no longer emits it, but the widget stays
       // usable in tests.
       body = totalsBody ?? SizedBox(height: pultSide + side * 0.15);
-      if (horizontalMosaic != null) {
-        body = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            body,
-            SizedBox(height: side * 0.1),
-            horizontalMosaic,
-          ],
-        );
-      }
     } else {
       final traceBody = TraceField(
         objectId: routine.id,
@@ -588,21 +598,15 @@ class RoutineBlockView extends ConsumerWidget {
                 traceBody,
               ],
             );
-      if (horizontalMosaic != null) {
-        body = Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            body,
-            SizedBox(height: side * 0.1),
-            horizontalMosaic,
-          ],
-        );
-      }
     }
 
     final bool canCollapse = kind != 'summary';
 
     final headerPults = cornerTop;
+
+    // Reserve the corner pult's height so the bottom strip never sits
+    // under it.
+    final reserveBottom = cornerLeftPult == null ? 0.0 : pultSide + side * 0.15;
 
     return Block(
       title: title,
@@ -610,7 +614,9 @@ class RoutineBlockView extends ConsumerWidget {
       canCollapse: canCollapse,
       onToggleCollapsed: onToggleCollapsed,
       cornerRightTop: headerPults,
+      cornerLeftBottom: cornerLeftPult,
       bodyTrailing: bodyTrailing,
+      bottomStrip: bottomStrip,
       bg: bg,
       dim: dim,
       fg: fg,
@@ -624,7 +630,7 @@ class RoutineBlockView extends ConsumerWidget {
       radiusW: radiusW,
       active: running || routine.flags != 0 || routine.isOverdue,
       parity: parity,
-      reserveBottom: 0,
+      reserveBottom: reserveBottom,
       child: body,
     );
   }

@@ -24,6 +24,9 @@ import 'package:polyrutina/features/routines/presentation/timer_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 
+/// Sign shown next to an edited time (see RoutineBlockView).
+const String _correctionSign = '¶';
+
 class RoutinePlate extends ConsumerWidget {
   final Routine routine;
   final int parity;
@@ -57,6 +60,9 @@ class RoutinePlate extends ConsumerWidget {
 
     final overdue = !running && routine.isOverdue;
     final attention = running || overdue || routine.flags != 0;
+
+    // A routine with any manually edited block marks its total time.
+    final anyEdited = routine.blocks.any((b) => b.timeEdited);
 
     final Color plateBg;
     final Color textMain;
@@ -224,7 +230,7 @@ class RoutinePlate extends ConsumerWidget {
         : completionTick;
 
     // The flags column appears only when a live flag bit is set. Bits
-    // kept for the journal (disputable, synced, correction, ...) do
+    // kept for the journal (disputable, anchored, correction, ...) do
     // not paint the column: an empty plate with an accent rim used to
     // show up for routines that only carried such bits.
     final hasVisibleFlags = (routine.flags & kFlagBitsMask) != 0;
@@ -247,11 +253,20 @@ class RoutinePlate extends ConsumerWidget {
                   if ((routine.flags & kFlagBits[i]) != 0)
                     Padding(
                       padding: EdgeInsets.symmetric(vertical: side * 0.03),
-                      child: Icon(
-                        kFlagIcons[i],
-                        color: plateBg,
-                        size: nameSize * 1.125,
-                      ),
+                      child: kFlagSigns[i] != null
+                          ? Text(
+                              kFlagSigns[i]!,
+                              style: TextStyle(
+                                color: plateBg,
+                                fontSize: nameSize * 1.125,
+                                height: 1.0,
+                              ),
+                            )
+                          : Icon(
+                              kFlagIcons[i],
+                              color: plateBg,
+                              size: nameSize * 1.125,
+                            ),
                     ),
               ],
             ),
@@ -272,7 +287,8 @@ class RoutinePlate extends ConsumerWidget {
     // keeps a stable height across routines. In right-handed mode the
     // time sits to the left of the pult; in left-handed mode it sits
     // to the right. The row opts out of the mirror and places the
-    // children explicitly.
+    // children explicitly. An edited total carries the correction sign
+    // next to its time.
     final tickerRow = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -291,6 +307,13 @@ class RoutinePlate extends ConsumerWidget {
             t: i18n.t,
             ticker: ticker,
           ),
+          if (anyEdited) ...[
+            SizedBox(width: dateSize * 0.15),
+            Text(
+              _correctionSign,
+              style: TextStyle(color: accent, fontSize: dateSize),
+            ),
+          ],
         ] else ...[
           if (hasTicker) ...[
             TimerText(
@@ -303,6 +326,13 @@ class RoutinePlate extends ConsumerWidget {
               t: i18n.t,
               ticker: ticker,
             ),
+            if (anyEdited) ...[
+              SizedBox(width: dateSize * 0.15),
+              Text(
+                _correctionSign,
+                style: TextStyle(color: accent, fontSize: dateSize),
+              ),
+            ],
             SizedBox(width: dateSize * 0.4),
           ],
           rightControl,

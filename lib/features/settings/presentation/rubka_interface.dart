@@ -31,13 +31,12 @@ class RubkaInterface extends ConsumerWidget {
     'closeout',
   ];
 
-  // Language codes with their flag glyphs. Latin and Chinese have no
-  // dedicated dictionaries yet; I18n.t falls back to English for them.
-  static const List<({String code, String flag})> _langs = [
-    (code: 'ru', flag: '🇷🇺'),
-    (code: 'en', flag: '🇬🇧'),
-    (code: 'la', flag: '🇻🇦'),
-    (code: 'zh', flag: '🇨🇳'),
+  // Language codes with their short signs in the language itself.
+  static const List<({String code, String sign})> _langs = [
+    (code: 'ru', sign: 'РУ'),
+    (code: 'en', sign: 'EN'),
+    (code: 'la', sign: 'LA'),
+    (code: 'zh', sign: '中文'),
   ];
 
   @override
@@ -57,10 +56,54 @@ class RubkaInterface extends ConsumerWidget {
         _mainScreenRow(context, fg, dim, bg, signal, side),
         _settingRow(context, 'labels_buttons', fg, dim, bg, signal, side),
         _settingRow(context, 'haptics', fg, dim, bg, signal, side),
-        _settingRow(context, 'left_handed', fg, dim, bg, signal, side),
-        _settingRow(context, 'serial_photo', fg, dim, bg, signal, side),
-        _settingRow(context, 'serial_video', fg, dim, bg, signal, side),
-        _sectionTitle(context, i18n.t('bort.default_slots'), dim, side),
+        // The right-hand option is the default; the switch reads
+        // "right hand" and is on for the ordinary layout. Technically
+        // the stored key is still `left_handed`.
+        _settingRow(
+          context,
+          'left_handed',
+          fg,
+          dim,
+          bg,
+          signal,
+          side,
+          labelText: i18n.t('bort.right_handed'),
+          helpKey: 'bort.right_handed',
+        ),
+        _sectionTitle(
+          context,
+          i18n.t('bort.serial_actions'),
+          'bort.serial_actions',
+          dim,
+          side,
+        ),
+        _settingRow(
+          context,
+          'serial_photo',
+          fg,
+          dim,
+          bg,
+          signal,
+          side,
+          labelText: i18n.t('media.photo'),
+        ),
+        _settingRow(
+          context,
+          'serial_video',
+          fg,
+          dim,
+          bg,
+          signal,
+          side,
+          labelText: i18n.t('media.video'),
+        ),
+        _sectionTitle(
+          context,
+          i18n.t('bort.default_slots'),
+          'bort.default_slots',
+          dim,
+          side,
+        ),
         ..._slotTicks(context, fg, dim, bg, signal, side),
       ],
     );
@@ -69,17 +112,14 @@ class RubkaInterface extends ConsumerWidget {
   Widget _sectionTitle(
     BuildContext context,
     String text,
+    String helpKey,
     Color dim,
     double side,
   ) {
-    final bort = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(operationalLayerProvider);
     final metrics = BortMetrics.of(context, compact: true);
     return RubkaSectionDivider(
       title: HelpLabel(
-        helpKey: 'bort.default_slots',
+        helpKey: helpKey,
         text: text,
         style: TextStyle(
           color: dim,
@@ -89,7 +129,6 @@ class RubkaInterface extends ConsumerWidget {
       side: side,
       color: dim,
       lineWidth: metrics.stroke,
-      leftHanded: bort.leftHanded,
     );
   }
 
@@ -130,14 +169,14 @@ class RubkaInterface extends ConsumerWidget {
           spec: PultSpec(
             id: 'lang_current',
             icon: Icons.language,
-            centerText: current.flag,
+            centerText: current.sign,
             selected: true,
             subsBuilder: () => [
               for (final lang in _langs)
                 PultSpec(
                   id: 'lang_${lang.code}',
                   icon: Icons.language,
-                  centerText: lang.flag,
+                  centerText: lang.sign,
                   label: i18n.t('lang.${lang.code}'),
                   alwaysLabel: true,
                   selected: lang.code == bort.lang,
@@ -279,8 +318,10 @@ class RubkaInterface extends ConsumerWidget {
     Color dim,
     Color bg,
     Color signal,
-    double side,
-  ) {
+    double side, {
+    String? labelText,
+    String? helpKey,
+  }) {
     final bort = ProviderScope.containerOf(
       context,
       listen: false,
@@ -291,6 +332,8 @@ class RubkaInterface extends ConsumerWidget {
     ).read(i18nProvider)!;
     final type = OperationalLayer.settingTypes[key] ?? 'string';
     final value = bort.allAsStrings[key] ?? '';
+    final label = labelText ?? i18n.t('bort.$key');
+    final help = helpKey ?? 'bort.$key';
 
     if (type == 'string') {
       return Padding(
@@ -300,8 +343,8 @@ class RubkaInterface extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             HelpLabel(
-              helpKey: 'bort.$key',
-              text: i18n.t('bort.$key'),
+              helpKey: help,
+              text: label,
               style: TextStyle(color: fg),
             ),
             _settingField(context, key, type, value, fg, bg, signal, side),
@@ -316,8 +359,8 @@ class RubkaInterface extends ConsumerWidget {
         side: side,
         leftHanded: bort.leftHanded,
         content: HelpLabel(
-          helpKey: 'bort.$key',
-          text: i18n.t('bort.$key'),
+          helpKey: help,
+          text: label,
           style: TextStyle(color: fg),
           textAlign: TextAlign.end,
         ),
@@ -357,6 +400,9 @@ class RubkaInterface extends ConsumerWidget {
     switch (type) {
       case 'bool':
         final b = value == 'true';
+        // The right-hand switch is the inverse of the stored
+        // `left_handed` flag, so the default layout shows it on.
+        final shown = key == 'left_handed' ? !b : b;
         if (key == 'haptics') {
           return Align(
             alignment: AlignmentDirectional.centerStart,
@@ -400,7 +446,7 @@ class RubkaInterface extends ConsumerWidget {
           alignment: AlignmentDirectional.centerStart,
           child: PultTick(
             id: 'bool_$key',
-            value: b,
+            value: shown,
             binary: true,
             fg: fg,
             bg: bg,
