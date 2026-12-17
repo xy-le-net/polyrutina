@@ -1,3 +1,4 @@
+// lib/core/data/journal_layer.dart
 // Persists journal entries and dispatches them to registered projections.
 
 import 'dart:async';
@@ -35,25 +36,32 @@ class _LayerReg {
 
 /// Appends journal entries and dispatches them to registered feature
 /// projections, tracking each projection's replay cursor.
+///
+/// Nothing blocks: a projection that throws on an entry gets the row
+/// marked `disputable` (the row is skipped from then on, the cursor
+/// advances), and an unknown action is recorded as a `noop`. Neither
+/// degrades a projection nor stops compaction.
 class JournalLayer extends ChangeNotifier {
   final JournalRepository repository;
   JournalLayer(this.repository);
 
   final Map<String, _LayerReg> _layers = {};
   final Map<String, int> _savedIds = {};
-  final Map<String, JournalProjectionFailure> _projectionFailures = {};
   final Map<String, Map<int, int>> _sourceIds = {};
   final Map<String, Map<String, String>> _sourceMediaPaths = {};
   final Map<String, JournalEntry> _resolvedImportBodies = {};
-  final Set<String> _blockedLayers = {};
-  final Set<String> _retryingLayers = {};
+
+  // Cached diagnostics from the database; refreshed after changes.
+  List<JournalDiagnostic> _diagnostics = const [];
+
+  // Entity ids whose rows are marked disputable; the UI walks ancestors.
+  Set<int> _affectedByDisputable = {};
 
   File? _stateFile;
   Timer? _saveTimer;
   Object? lastPumpError;
 
   bool _stateDirty = false;
-  bool _healthLoaded = false;
   bool _pumping = false;
   bool _pumpRequested = false;
   int _txDepth = 0;
@@ -65,22 +73,32 @@ class JournalLayer extends ChangeNotifier {
     _replaceSourceIdMappings(await repository.sourceIdMappings());
     _replaceMediaPathMappings(await repository.mediaPathMappings());
     await _reloadResolutionOverrides();
-    await _loadProjectionFailures();
+    await _loadDiagnostics();
     final dir = await getApplicationDocumentsDirectory();
     _stateFile = File(p.join(dir.path, 'journal_layer.json'));
     await _loadState();
   }
 
-  Set<String> get degradedProjections =>
-      Set.unmodifiable(_projectionFailures.keys);
+  /// Unresolved diagnostics (disputable rows and noop records), newest last.
+  List<JournalDiagnostic> get diagnostics => List.unmodifiable(_diagnostics);
 
-  List<JournalProjectionFailure> get projectionFailures =>
-      List.unmodifiable(_projectionFailures.values);
+  int get disputableCount =>
+      _diagnostics.where((d) => d.kind == JournalDiagnosticKind.disputable).length;
+
+  int get noopCount =>
+      _diagnostics.where((d) => d.kind == JournalDiagnosticKind.noop).length;
+
+  /// Entity ids whose rows are marked disputable. The UI marks these
+  /// entities and their ancestors with the warning sign.
+  Set<int> get affectedByDisputable => Set.unmodifiable(_affectedByDisputable);
+
+  bool isAffectedByDisputable(int entityId) =>
+      _affectedByDisputable.contains(entityId);
 
   void start() {
     _sub ??= repository.watchLastEntryId().listen((lastId) {
-      final minLast = _minimumHealthyCursor;
-      if (minLast != null && lastId > minLast) _runBackgroundPump();
+      final min = _minCursor;
+      if (min != null && lastId > min) _runBackgroundPump();
     });
   }
 
@@ -99,22 +117,20 @@ class JournalLayer extends ChangeNotifier {
     ProgressFn? onProgress,
     int? initialLastId,
   }) {
-    final layer = _LayerReg(
+    _layers[name] = _LayerReg(
       types: types,
       apply: apply,
       reset: reset,
       onProgress: onProgress,
       lastId: initialLastId ?? _savedIds[name] ?? 0,
     );
-    _layers[name] = layer;
-    _applyFailureBarrier(name, layer);
   }
 
-  // Drops the persisted mark for one layer and zeroes its in-memory
-  // lastId, so that the next pump replays the journal from the
-  // beginning for that layer only. Called by a layer whose cache was
-  // discarded (schema bump): otherwise the caught-up mark would
-  // short-circuit pump and leave the layer empty.
+  /// Drops the persisted mark for one layer and zeroes its in-memory
+  /// lastId, so that the next pump replays the journal from the
+  /// beginning for that layer only. Called by a layer whose cache was
+  /// discarded (schema bump): otherwise the caught-up mark would
+  /// short-circuit pump and leave the layer empty.
   void clearMark(String name) {
     _savedIds.remove(name);
     final l = _layers[name];
@@ -146,7 +162,7 @@ class JournalLayer extends ChangeNotifier {
   }
 
   Future<JournalImportResult> importEntry(JournalEntry entry) async {
-    final result = await repository.insertImported(entry);
+    final result = await repository.insertWithIdentity(entry);
     if (result.status != JournalImportStatus.conflict) {
       final localId = result.existing?.id ?? result.incoming.id;
       _sourceIds.putIfAbsent(entry.originKey, () => {})[entry.sourceId!] =
@@ -236,15 +252,19 @@ class JournalLayer extends ChangeNotifier {
     }
   }
 
+  /// Resolves an import conflict and records the resolution as a journal
+  /// entry, including who resolved it when [resolvedBy] is given.
   Future<void> resolveImportConflict(
     int id,
     String resolution, {
     String? mergedBody,
+    String? resolvedBy,
   }) async {
     await repository.resolveImportConflict(
       id,
       resolution,
       mergedBody: mergedBody,
+      resolvedBy: resolvedBy,
     );
     await _reloadResolutionOverrides();
     await reread();
@@ -339,6 +359,106 @@ class JournalLayer extends ChangeNotifier {
     return source.copyWith(body: jsonEncode(data));
   }
 
+  /// Reports an unknown journal action from a projection. The row is not
+  /// marked; a `noop` diagnostic is recorded for the DLO and Rubka. A
+  /// failure of the diagnostic write goes to the application log and
+  /// never breaks the pump.
+  void reportNoop(JournalEntry entry, String projection, String action) {
+    unawaited(_recordNoop(entry, projection, action));
+  }
+
+  Future<void> _recordNoop(
+    JournalEntry entry,
+    String projection,
+    String action,
+  ) async {
+    try {
+      await repository.recordDiagnostic(
+        entry: entry,
+        projection: projection,
+        kind: JournalDiagnosticKind.noop,
+        stage: 'noop',
+        error: 'unknown action: $action',
+      );
+      await _loadDiagnostics();
+      notifyListeners();
+    } catch (error) {
+      debugPrint('journal: noop diagnostic write failed: $error');
+    }
+  }
+
+  /// Records a disputed row: marks the journal row `disputable` and
+  /// writes a diagnostic. The row is skipped on later pumps; the cursor
+  /// advances; nothing blocks. Called from pump on a projection throw.
+  Future<void> _markDisputable(
+    JournalEntry entry,
+    String projection,
+    Object error,
+  ) async {
+    try {
+      await repository.markDisputable(entry.id);
+      await repository.recordDiagnostic(
+        entry: entry,
+        projection: projection,
+        kind: JournalDiagnosticKind.disputable,
+        stage: 'apply',
+        error: '$error',
+      );
+      _affectedByDisputable.addAll(_collectAffected(entry));
+      await _loadDiagnostics();
+    } catch (e) {
+      debugPrint('journal: disputable diagnostic write failed: $e');
+    }
+  }
+
+  Future<void> _loadDiagnostics() async {
+    try {
+      _diagnostics = await repository.listDiagnostics();
+      final affected = <int>{};
+      for (final d in _diagnostics) {
+        if (d.kind != JournalDiagnosticKind.disputable) continue;
+        affected.addAll(_collectAffectedById(d.sourceJournalId, d.type, d.body));
+      }
+      _affectedByDisputable = affected;
+    } catch (error) {
+      debugPrint('journal: diagnostics load failed: $error');
+    }
+  }
+
+  /// Extracts the entity id a journal row concerns, so the UI can mark
+  /// the entity and its ancestors. Unreadable bodies yield nothing.
+  Set<int> _collectAffected(JournalEntry entry) =>
+      _collectAffectedById(entry.id, entry.type, entry.body);
+
+  Set<int> _collectAffectedById(int journalId, int type, String body) {
+    try {
+      final data = jsonDecode(body);
+      if (data is! Map<String, dynamic>) return {};
+      switch (type) {
+        case JournalType.routine:
+          final routine = data['routine'];
+          if (routine is num) return {routine.toInt()};
+          if (routine is Map<String, dynamic> && routine['id'] is num) {
+            return {(routine['id'] as num).toInt()};
+          }
+          return {journalId};
+        case JournalType.fieldNode:
+          final id = data['id'];
+          return {id is num ? id.toInt() : journalId};
+        case JournalType.trace:
+          final target = data['target'];
+          return {target is num ? target.toInt() : journalId};
+        default:
+          return {};
+      }
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Replays journal entries into every projection. Rows already marked
+  /// `disputable` are skipped; a projection throw marks the row and
+  /// continues. There is no blocking and no health state.
   Future<void> pump() async {
     if (_pumping) {
       _pumpRequested = true;
@@ -347,72 +467,27 @@ class JournalLayer extends ChangeNotifier {
     if (_layers.isEmpty) return;
     _pumping = true;
     try {
-      await _loadProjectionFailures();
       do {
         _pumpRequested = false;
         while (true) {
-          final minLast = _minimumHealthyCursor;
-          if (minLast == null) break;
-          final entries = await entriesAfter(minLast);
+          final min = _minCursor;
+          if (min == null) break;
+          final entries = await entriesAfter(min);
           if (entries.isEmpty) break;
           for (final e in entries) {
             for (final entry in _layers.entries) {
               final name = entry.key;
               final l = entry.value;
-              if (_blockedLayers.contains(name)) continue;
               if (e.id <= l.lastId) continue;
-              final failure = _projectionFailures[name];
-              if (!_retryingLayers.contains(name) &&
-                  failure != null &&
-                  e.id >= failure.sourceJournalId) {
-                _blockedLayers.add(name);
-                continue;
-              }
               if (l.types.contains(e.type)) {
-                try {
-                  l.apply(_entryForProjection(e));
-                } catch (error) {
+                // Rows already marked disputable are skipped: the row is
+                // probably invalid, and re-applying it would fail again.
+                if ((e.flags & JournalFlag.disputable) == 0) {
                   try {
-                    await repository.recordProjectionFailure(
-                      entry: e,
-                      projection: name,
-                      error: error,
-                    );
-                  } catch (_) {
-                    await _restoreProjectionBefore(name, l, e.id);
-                    rethrow;
+                    l.apply(_entryForProjection(e));
+                  } catch (error) {
+                    await _markDisputable(e, name, error);
                   }
-                  final failure = JournalProjectionFailure(
-                    sourceJournalId: e.id,
-                    sourceKey: e.key,
-                    projection: name,
-                    stage: 'apply',
-                    error: '$error',
-                    failedAt: DateTime.now().millisecondsSinceEpoch,
-                    attempts: 1,
-                    disputed: (e.flags & JournalFlag.disputable) != 0,
-                  );
-                  if (failure.disputed) {
-                    // Disputed entries do not block the projection: advance
-                    // past the failed row and continue. The failure is
-                    // recorded in the database (so the DLO carries it) but
-                    // is deliberately not kept in _projectionFailures. If it
-                    // were, the pre-check at the top of the loop would block
-                    // the projection on the next entry whose id is greater
-                    // than or equal to the failed entry's id, and the
-                    // projection would never recover without an explicit
-                    // retryProjection.
-                    _retryingLayers.remove(name);
-                    l.lastId = e.id;
-                    l.onProgress?.call(e.id);
-                    _stateDirty = true;
-                    continue;
-                  }
-                  _projectionFailures[name] = failure;
-                  _blockedLayers.add(name);
-                  _retryingLayers.remove(name);
-                  await _restoreProjectionBefore(name, l, e.id);
-                  continue;
                 }
               }
               l.lastId = e.id;
@@ -421,7 +496,6 @@ class JournalLayer extends ChangeNotifier {
             }
           }
         }
-        await _completeSuccessfulRetries();
       } while (_pumpRequested);
       lastPumpError = null;
     } catch (error) {
@@ -435,8 +509,6 @@ class JournalLayer extends ChangeNotifier {
   }
 
   Future<void> reread() async {
-    _blockedLayers.clear();
-    _retryingLayers.clear();
     for (final l in _layers.values) {
       l.reset?.call();
       l.lastId = 0;
@@ -445,22 +517,26 @@ class JournalLayer extends ChangeNotifier {
     _savedIds.clear();
     _stateDirty = true;
     await _saveStateNow();
+    await _loadDiagnostics();
     await pump();
   }
 
   // Appends a journal entry. The optional [time] overrides the wall-clock
   // timestamp for the new row; it is used by replay harnesses that walk a
   // historical cursor. Production callers leave it null and get now().
+  // [nightscribe] marks the row with the synthetic-time bit.
   Future<int> log({
     required int type,
     String body = '{}',
     int flags = 0,
     int? time,
+    bool nightscribe = false,
   }) async {
+    final effectiveFlags = nightscribe ? flags | JournalFlag.nightscribe : flags;
     final id = await repository.insert(
       type: type,
       body: body,
-      flags: flags,
+      flags: effectiveFlags,
       time: time,
     );
     if (_txDepth == 0) await pump();
@@ -475,9 +551,6 @@ class JournalLayer extends ChangeNotifier {
 
   Future<void> clearAll() async {
     await repository.clearAll();
-    _projectionFailures.clear();
-    _blockedLayers.clear();
-    _retryingLayers.clear();
     for (final l in _layers.values) {
       l.reset?.call();
       l.lastId = 0;
@@ -489,17 +562,18 @@ class JournalLayer extends ChangeNotifier {
     try {
       await repository.reclaimSpace();
     } catch (_) {}
+    await _loadDiagnostics();
     notifyListeners();
   }
 
-  Future<void> deleteSynced() async {
-    final n = await repository.deleteSynced();
+  Future<void> deleteAnchored() async {
+    final n = await repository.deleteAnchored();
     if (n > 0) notifyListeners();
   }
 
-  Future<int> countSynced() => repository.countSynced();
+  Future<int> countAnchored() => repository.countAnchored();
 
-  Future<void> markSynced(int id) => repository.markSynced(id);
+  Future<void> markAnchored(int id) => repository.markAnchored(id);
 
   Future<int> countEntries() => repository.countEntries();
 
@@ -507,115 +581,13 @@ class JournalLayer extends ChangeNotifier {
 
   Future<void> reclaimSpace() => repository.reclaimSpace();
 
-  Future<void> retryProjection(String name) async {
-    final layer = _layers[name];
-    if (layer == null) {
-      throw ArgumentError.value(name, 'name', 'Unknown journal projection');
+  int? get _minCursor {
+    if (_layers.isEmpty) return null;
+    var m = _layers.values.first.lastId;
+    for (final l in _layers.values) {
+      if (l.lastId < m) m = l.lastId;
     }
-    if (!_projectionFailures.containsKey(name)) return;
-    if (layer.reset == null) {
-      throw StateError('Projection "$name" does not support rebuilding.');
-    }
-    layer.reset!();
-    layer.lastId = 0;
-    layer.onProgress?.call(0);
-    _blockedLayers.remove(name);
-    _retryingLayers.add(name);
-    _stateDirty = true;
-    await pump();
-  }
-
-  int? get _minimumHealthyCursor {
-    final cursors = [
-      for (final entry in _layers.entries)
-        if (!_blockedLayers.contains(entry.key)) entry.value.lastId,
-    ];
-    if (cursors.isEmpty) return null;
-    return cursors.reduce((a, b) => a < b ? a : b);
-  }
-
-  Future<void> _loadProjectionFailures() async {
-    if (_healthLoaded) return;
-    final failures = await repository.unresolvedProjectionFailures();
-    for (final failure in failures) {
-      if (failure.disputed) continue;
-      _projectionFailures.putIfAbsent(failure.projection, () => failure);
-    }
-    for (final entry in _layers.entries) {
-      _applyFailureBarrier(entry.key, entry.value);
-    }
-    _healthLoaded = true;
-  }
-
-  void _applyFailureBarrier(String name, _LayerReg layer) {
-    final failure = _projectionFailures[name];
-    if (failure == null) return;
-    if (layer.lastId >= failure.sourceJournalId) {
-      if (layer.reset == null) {
-        _blockedLayers.add(name);
-        return;
-      }
-      layer.reset!();
-      layer.lastId = 0;
-      layer.onProgress?.call(0);
-      _stateDirty = true;
-    }
-  }
-
-  Future<void> _restoreProjectionBefore(
-    String name,
-    _LayerReg layer,
-    int failedJournalId,
-  ) async {
-    if (layer.reset == null) return;
-    layer.reset!();
-    layer.lastId = 0;
-    layer.onProgress?.call(0);
-    final entries = await entriesAfter(0);
-    for (final entry in entries) {
-      if (entry.id >= failedJournalId) break;
-      if (layer.types.contains(entry.type)) {
-        try {
-          layer.apply(_entryForProjection(entry));
-        } catch (error) {
-          await repository.recordProjectionFailure(
-            entry: entry,
-            projection: name,
-            error: error,
-          );
-          _projectionFailures[name] = JournalProjectionFailure(
-            sourceJournalId: entry.id,
-            sourceKey: entry.key,
-            projection: name,
-            stage: 'rebuild',
-            error: '$error',
-            failedAt: DateTime.now().millisecondsSinceEpoch,
-            attempts: 1,
-          );
-          _blockedLayers.add(name);
-          _retryingLayers.remove(name);
-          return;
-        }
-      }
-      layer.lastId = entry.id;
-      layer.onProgress?.call(entry.id);
-    }
-    _stateDirty = true;
-  }
-
-  Future<void> _completeSuccessfulRetries() async {
-    if (_retryingLayers.isEmpty) return;
-    final latestId = await repository.lastEntryId();
-    final completed = [
-      for (final name in _retryingLayers)
-        if (!_blockedLayers.contains(name) && _layers[name]!.lastId >= latestId)
-          name,
-    ];
-    for (final name in completed) {
-      await repository.markProjectionHealthy(name);
-      _projectionFailures.remove(name);
-      _retryingLayers.remove(name);
-    }
+    return m;
   }
 
   void _runBackgroundPump() {
