@@ -6,8 +6,15 @@ import 'package:material_ui/material_ui.dart';
 /// height is a lower bound, not a fixed box: a taller child (a shift
 /// pult at the standard size, for instance) grows the row instead of
 /// being clipped to the root pult's height.
+///
+/// Callers must pass the root pult's FULL side (not its small side)
+/// as [rootSide]; otherwise content slides under the pult.
+///
+/// Left-hand mirroring is handled by the ambient Directionality (RTL):
+/// `EdgeInsetsDirectional` and `Row` layout flip on their own, so no
+/// manual flag handling is needed here.
 class ControlRow extends StatelessWidget {
-  // Reserved width for the root pult.
+  // Reserved width for the root pult (full side).
   final double rootSide;
   // Match the root pult's screen offset.
   final double rootPad;
@@ -47,8 +54,7 @@ class ControlRow extends StatelessWidget {
       // Align with the root pult; callers should not add top padding.
       margin: EdgeInsetsDirectional.only(start: rootPad, top: rootPad),
       // Lower bound rather than a fixed height: taller children are not
-      // squeezed. This is what fixes vertically flattened shift and
-      // calendar pults that exceed the root pult's side.
+      // squeezed.
       constraints: BoxConstraints(minHeight: rootSide),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,

@@ -49,6 +49,8 @@ class RubkaSectionDivider extends StatelessWidget {
     required this.side,
     required this.color,
     required this.lineWidth,
+    // Kept for API compatibility; the divider is symmetric (line —
+    // title — line) so the hand does not affect its layout.
     this.leftHanded = false,
   });
 
@@ -60,26 +62,23 @@ class RubkaSectionDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Full-width divider: no column split, so the line runs to both
+    // edges of the section.
     return Padding(
       padding: EdgeInsets.symmetric(vertical: side * 0.2),
-      child: RubkaColumns(
-        side: side,
-        leftHanded: leftHanded,
-        content: Row(
-          children: [
-            Expanded(
-              child: Container(height: lineWidth, color: color),
-            ),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: side * 0.2),
-              child: title,
-            ),
-            Expanded(
-              child: Container(height: lineWidth, color: color),
-            ),
-          ],
-        ),
-        controls: const SizedBox.shrink(),
+      child: Row(
+        children: [
+          Expanded(
+            child: Container(height: lineWidth, color: color),
+          ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: side * 0.2),
+            child: title,
+          ),
+          Expanded(
+            child: Container(height: lineWidth, color: color),
+          ),
+        ],
       ),
     );
   }

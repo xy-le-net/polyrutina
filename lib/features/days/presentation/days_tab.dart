@@ -3,7 +3,6 @@
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
-import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

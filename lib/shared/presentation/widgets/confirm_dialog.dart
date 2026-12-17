@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
+import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
@@ -14,7 +15,6 @@ Future<bool> showConfirm(
   required String cancelLabel,
 }) async {
   final metrics = BortMetrics.of(context, compact: true);
-
   final result = await showDialog<bool>(
     context: context,
     barrierColor: Colors.transparent,
@@ -37,22 +37,20 @@ Future<bool> showConfirm(
               ),
             ],
             SizedBox(height: metrics.unit(metrics.bort.kFramePad * 0.8)),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                LinkText(
-                  text: cancelLabel,
-                  fontSize: metrics.actionFontSize,
-                  padding: metrics.actionPadding,
-                  onTap: () => Navigator.of(ctx).pop(false),
-                ),
-                LinkText(
-                  text: confirmLabel,
-                  fontSize: metrics.actionFontSize,
-                  padding: metrics.actionPadding,
-                  onTap: () => Navigator.of(ctx).pop(true),
-                ),
-              ],
+            ActionRow(
+              dangerous: true,
+              near: LinkText(
+                text: cancelLabel,
+                fontSize: metrics.actionFontSize,
+                padding: metrics.actionPadding,
+                onTap: () => Navigator.of(ctx).pop(false),
+              ),
+              far: LinkText(
+                text: confirmLabel,
+                fontSize: metrics.actionFontSize,
+                padding: metrics.actionPadding,
+                onTap: () => Navigator.of(ctx).pop(true),
+              ),
             ),
           ],
         ),

@@ -24,8 +24,14 @@ class HelpLabel extends ConsumerWidget {
   // Optional text alignment; null keeps the default (start).
   final TextAlign? textAlign;
 
-  // Optional maxLines; null keeps the default (1).
+  // Optional maxLines; only honoured when [wrap] is false. When null
+  // and wrap is false, the label stays a single truncated line.
   final int? maxLines;
+
+  // Allow the label to wrap onto several lines. On by default so help
+  // labels in the settings sections do not truncate; pass false for
+  // one-line labels that must clip with an ellipsis.
+  final bool wrap;
 
   const HelpLabel({
     super.key,
@@ -35,6 +41,7 @@ class HelpLabel extends ConsumerWidget {
     this.width,
     this.textAlign,
     this.maxLines = 1,
+    this.wrap = true,
   });
 
   @override
@@ -43,12 +50,17 @@ class HelpLabel extends ConsumerWidget {
     final key = 'help.$helpKey';
     final translated = i18n.t(key);
     final hasHelp = translated != key && translated.isNotEmpty;
+
+    // Wrapping labels keep no line cap and no ellipsis; single-line
+    // ones clip as before.
+    final int? effectiveMaxLines = wrap ? null : (maxLines ?? 1);
+
     final child = Text(
       text,
       style: style,
       textAlign: textAlign,
-      maxLines: maxLines,
-      overflow: maxLines == null ? null : TextOverflow.ellipsis,
+      maxLines: effectiveMaxLines,
+      overflow: effectiveMaxLines == null ? null : TextOverflow.ellipsis,
     );
     final wrapped = width == null
         ? child

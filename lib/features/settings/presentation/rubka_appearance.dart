@@ -14,6 +14,7 @@ import 'package:polyrutina/shared/presentation/help_label.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
+import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
@@ -397,22 +398,19 @@ class RubkaAppearance extends ConsumerWidget {
                   (value) =>
                       setPickerState(() => hsv = hsv.withValue(value / 100)),
                 ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    LinkText(
-                      text: i18n.t('common.cancel'),
-                      fontSize: metrics.actionFontSize,
-                      padding: metrics.actionPadding,
-                      onTap: () => Navigator.of(dialogContext).pop(),
-                    ),
-                    LinkText(
-                      text: i18n.t('common.ok'),
-                      fontSize: metrics.actionFontSize,
-                      padding: metrics.actionPadding,
-                      onTap: () => Navigator.of(dialogContext).pop(color),
-                    ),
-                  ],
+                ActionRow(
+                  near: LinkText(
+                    text: i18n.t('common.ok'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
+                    onTap: () => Navigator.of(dialogContext).pop(color),
+                  ),
+                  far: LinkText(
+                    text: i18n.t('common.cancel'),
+                    fontSize: metrics.actionFontSize,
+                    padding: metrics.actionPadding,
+                    onTap: () => Navigator.of(dialogContext).pop(),
+                  ),
                 ),
               ],
             ),

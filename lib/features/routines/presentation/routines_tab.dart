@@ -19,6 +19,7 @@ import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
+import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
@@ -744,22 +745,19 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 onSubmitted: confirm,
               ),
               SizedBox(height: metrics.unit(0.5)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  LinkText(
-                    text: i18n.t('common.cancel'),
-                    fontSize: metrics.actionFontSize,
-                    padding: metrics.actionPadding,
-                    onTap: () => Navigator.of(ctx).pop(),
-                  ),
-                  LinkText(
-                    text: i18n.t('common.ok'),
-                    fontSize: metrics.actionFontSize,
-                    padding: metrics.actionPadding,
-                    onTap: confirm,
-                  ),
-                ],
+              ActionRow(
+                near: LinkText(
+                  text: i18n.t('common.ok'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
+                  onTap: confirm,
+                ),
+                far: LinkText(
+                  text: i18n.t('common.cancel'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
+                  onTap: () => Navigator.of(ctx).pop(),
+                ),
               ),
             ],
           ),

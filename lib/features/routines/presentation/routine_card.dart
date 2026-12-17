@@ -382,6 +382,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
+      leftHanded: bort.leftHanded,
     );
   }
 
@@ -395,7 +396,9 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.read(i18nProvider)!;
     final routineLayer = ref.read(routineLayerProvider);
-    final side = PultScope.of(context).smallSide;
+    final pultState = PultScope.of(context);
+    // ControlRow reserves the root pult's full side, not the small one.
+    final rootSide = pultState.side;
 
     final r = routineLayer.findRoutine(widget.routineId);
     if (r == null) {
@@ -499,7 +502,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8, right: 12),
               child: ControlRow(
-                rootSide: side,
+                rootSide: rootSide,
                 alignment: AlignmentDirectional.centerStart,
                 child: BortField(
                   initial: r.name,

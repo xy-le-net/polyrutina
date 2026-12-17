@@ -205,15 +205,22 @@ class ReportBuilder {
           'polyrutina_copy_${stamp}_${index}_'
           '${app.settings.deviceId}_${app.settings.firstRunUnixSec}.zip';
       final zipFile = File(p.join(exportsDir.path, name));
+      // Encode everything on this side of the isolate boundary: the
+      // isolate receives only strings and plain maps, never the
+      // JournalEntry and JournalArchiveMedia objects.
+      final manifest = JournalArchiveFormat.encodeManifest();
+      final events = JournalArchiveFormat.encodeEvents(entries);
+      final mediaIndex = JournalArchiveFormat.encodeMediaIndex(
+        mediaBySource.values,
+      );
+      final media = List<Map<String, String>>.from(archiveFiles);
       await Isolate.run(
         () => _buildJournalCopyIsolate({
           'zipPath': zipFile.path,
-          'manifest': JournalArchiveFormat.encodeManifest(),
-          'events': JournalArchiveFormat.encodeEvents(entries),
-          'mediaIndex': JournalArchiveFormat.encodeMediaIndex(
-            mediaBySource.values,
-          ),
-          'media': archiveFiles,
+          'manifest': manifest,
+          'events': events,
+          'mediaIndex': mediaIndex,
+          'media': media,
         }),
       );
       token.report(0.95);

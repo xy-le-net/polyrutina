@@ -1,4 +1,4 @@
-// Диалог выбора разрешения конфликта импорта.
+// Imports conflict resolution dialog; actions ordered by hand.
 
 import 'dart:convert';
 
@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/core/data/journal_repository.dart';
 import 'package:polyrutina/core/localization/i18n.dart';
+import 'package:polyrutina/shared/presentation/bort_metrics.dart';
+import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 class ImportConflictChoice {
   const ImportConflictChoice(this.resolution);
@@ -34,11 +37,29 @@ class ImportConflictDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final metrics = BortMetrics.of(context, compact: true);
     final style = TextStyle(
       fontFamily: 'monospace',
       fontSize: 12,
       color: Theme.of(context).colorScheme.onSurface,
     );
+
+    // Resolver action: pops with the matching choice.
+    LinkText resolver(String label, String resolution) => LinkText(
+      text: label,
+      fontSize: metrics.actionFontSize,
+      padding: metrics.actionPadding,
+      onTap: () => Navigator.of(context).pop(ImportConflictChoice(resolution)),
+    );
+
+    // Cancel pops with no choice; the dialog is dismissed unresolved.
+    final cancel = LinkText(
+      text: i18n.t('common.cancel'),
+      fontSize: metrics.actionFontSize,
+      padding: metrics.actionPadding,
+      onTap: () => Navigator.of(context).pop(),
+    );
+
     return AlertDialog(
       title: Text(i18n.t('import.conflict')),
       content: SizedBox(
@@ -62,32 +83,18 @@ class ImportConflictDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(
-            context,
-          ).pop(const ImportConflictChoice('keep_existing')),
-          child: Text(i18n.t('import.conflict.keep_existing')),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(
-            context,
-          ).pop(const ImportConflictChoice('choose_new')),
-          child: Text(i18n.t('import.conflict.choose_new')),
-        ),
-        TextButton(
-          onPressed: () =>
-              Navigator.of(context).pop(const ImportConflictChoice('merge')),
-          child: Text(i18n.t('import.conflict.merge')),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(
-            context,
-          ).pop(const ImportConflictChoice('dead_letter')),
-          child: Text(i18n.t('import.conflict.dead_letter')),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(i18n.t('common.cancel')),
+        ActionRow(
+          dangerous: true,
+          near: resolver(
+            i18n.t('import.conflict.keep_existing'),
+            'keep_existing',
+          ),
+          middle: [
+            resolver(i18n.t('import.conflict.choose_new'), 'choose_new'),
+            resolver(i18n.t('import.conflict.merge'), 'merge'),
+            cancel,
+          ],
+          far: resolver(i18n.t('import.conflict.dead_letter'), 'dead_letter'),
         ),
       ],
     );

@@ -29,7 +29,10 @@ class ScreenHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);
-    final side = PultScope.of(context).smallSide;
+    final pultState = PultScope.of(context);
+    final side = pultState.smallSide;
+    // ControlRow reserves the root pult's full side, not the small one.
+    final rootSide = pultState.side;
     final metrics = BortMetrics.of(context, compact: true);
 
     final titleSize = metrics.textSize(BortTextRole.caption);
@@ -38,7 +41,7 @@ class ScreenHeader extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsetsDirectional.only(bottom: 8, end: 6),
       child: ControlRow(
-        rootSide: side,
+        rootSide: rootSide,
         alignment: AlignmentDirectional.centerStart,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
