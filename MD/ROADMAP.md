@@ -1,29 +1,26 @@
 # Roadmap
 
-Current work plan and overall project state. State reviewed: 2026-12-14.
+Current work plan and overall project state. State reviewed: 2026-12-17.
 
 ## Done
 
-- Local journal with routine, field, and trace projections and JSON snapshots.
-- Routine timers, scheduling, completion, fields, traces, media, calendar, and separate shift accounting.
-- Manual ZIP export and import with referenced media and re-import protection by source key.
-- Journal compaction restores field links in a second pass, preserving edges regardless of node creation order.
-- Trace replay from an empty cache and corrections with missing targets have focused regression coverage.
-- Immutable `origin_key.seq` journal identities with transactional sequence allocation within a database and protected origin storage on Android and Windows (schema v6, origin registry, Android Keystore and Windows Credential Manager adapters, identity-mismatch handling, restart checks, and release platform builds).
-- Durable projection-failure records (DLO), isolated projection recovery, and Rubka tools to inspect and recover a failed projection.
-- Ordered retry rebuilds the affected projection from empty by replaying the journal in source order; DLO and degraded state are cleared only after successful recovery through the last journal entry.
-- JSON export of DLO and import conflicts (`DloArchive`, `buildDloCopy`).
-- Import-conflict resolution dialog (`ImportConflictDialog`, `ImportConflictChoice`) wired to the Rubka data panel.
-- `resolveImportConflict` writes `resolved_at = NULL` for `dead_letter` resolutions and a concrete timestamp otherwise.
-- `RubkaData._compress` surfaces compaction errors instead of declaring the journal already optimal.
-- Recent UI work: left-handed layout, routine expansion controls, running-routine filter, Rubka and media presentation, and haptic and input refinements.
-- nightscribe, the current test-data generator: ten files under `tools/nightscribe/`; it replaced pisar, which in turn replaced argen. The number of scheduled routines was raised by roughly an order of magnitude through the `20d` formula and a scheduling weight of 150; routine selection distributes by proximity weights with an asymmetry in favour of the past; twelve threads activate independently of an exact routine name; injections are spread across the whole horizon and survive compaction with their `origin_key` and `seq` intact; clean and raw passes are free of injections at the plan level, verified by counters. Compaction preserves disputable rows by feeding them through `journal.importEntry` before the transaction ends. The per-file breakdown is in `CHANGELOG.md`.
-- Piece 3, first slice: the root pult reduced by a quarter and consolidated to a single multiplier (`ControlRow.rootSizeFactor`); the plate carries separate pointer chips — an icon and a count — for non-empty traces and for each media kind, the media chip opening the viewer at the last file of its kind; an unclosed checklist signals through the traces chip by both icon and color; the first launch opens Rubka with the control and interface sections expanded while later launches open the calendar, and a cache reset restores the first-launch layout; photo series defaults to off; `dataRefreshTickProvider` introduced with the `bumpDataRefresh` helper — the incoming-archive import handler bumps it after a root-level import and the Rubka data panel refreshes its size and conflict-count views; import, export, and delete-all run behind a progress dialog.
-- Piece 3, second slice: basket visibility split into independent toggles; the collapse toggle moved to the bottom-right corner; filters became a sub-pult on long press with labels and rebuild on layer notification; trace indicators reduced to one chip per present kind; the mosaic rewritten to fold by free space with continuation along the orientation; `PultSheet.closeOnSelect`; `Block.bottomStrip` and body-height measurement; Rubka data rows for journal and media with a one-to-three-column media grid; the copy-export share call wrapped in `try/catch`; media viewer and media row corrections.
+A condensed summary; the per-change history lives in `CHANGELOG.md`, and the
+detail of the current state is in `ARCHITECTURE.md` and `LIBRARY_MAP.md`.
+
+- Local journal with routine, field, and trace projections, JSON snapshots, timers, scheduling, completion, media, calendar, and separate shift accounting.
+- Manual ZIP exchange with referenced media and re-import protection by source key; journal compaction preserving field links and disputable rows.
+- Immutable `origin_key.seq` identities with protected origin storage (Android Keystore, Windows Credential Manager) and transactional sequence allocation.
+- Durable projection failures (DLO), isolated recovery, DLO and conflict export, and the import-conflict review dialog.
+- Trace replay from an empty cache; corrections with missing targets; lenient unrecognized trace actions.
+- Piece 3, first and second slices: root pult consolidation and plate pointer chips; basket toggles, filter sub-pult, pult mosaics, `Block.bottomStrip`, Rubka data rows, media viewer and media row corrections.
+- 17.12 rework: four independent routine visibility toggles; sub-pult `stayOpen` instead of global close-on-select; mosaic rework; left-handed layout by control clusters with global LTR; `ActionRow` for dialog buttons; neutral and signal color pairs; `⚒` and `¶` signs; share-failure fix in the copy export.
+- nightscribe, the current test-data generator (ten files under `tools/nightscribe/`): replaced pisar, which replaced argen; inline injections, weighted routine selection, thread archetypes, compaction-preserved disputable rows.
+- Recent UI work: left-handed layout, routine expansion controls, running-routine filter, Rubka and media presentation, haptic and input refinements.
 - Media ghosts deferred: replacing the date stub with a «no date» group, finding the owner among fields, marking a missing file.
 
 ## In progress
 
+- No-op diagnostics: an unknown trace action is to be recorded as a diagnostic entry (projection, source row id, `origin_key.seq`, action, times, stage `noop`) without degrading the projection, without pausing the cursor, and without blocking compaction; deduplication by projection + source row + action; a separate DLO section and a Rubka counter; retention and cleanup at compaction; old clients unaffected. Open questions: retention and cleanup, a health counter, an always-on vs non-empty DLO section, extending the lenient path to `FieldLayer`/`RoutineLayer`. Oriented files: `trace_layer.dart`, `journal_layer.dart`, `journal_repository.dart`, `database.dart` (and the generated companion), `dlo_archive.dart`, `rubka_data.dart`, related docs.
 - nightscribe: checks passed; tuning and elaboration continue.
 - Export of individual fields and branches: planned alongside the existing export of individual routines and the full state; the ZIP archive is the manual exchange and merge mode.
 - Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Incoming paths are consumed by the app-root handler regardless of whether Rubka's data section is expanded. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully. The current APK still needs to be installed and checked for both cold and warm start on a device.
@@ -60,7 +57,7 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 
 **Piece 3 — layout and pults (first and second slices delivered).**
 
-- Left-handed mode fixes.
+- Left-handed mode fixes — delivered as a cluster-only flip with global LTR; `RubkaColumns` is to be refreshed under the wrapper.
 - Pult rows in routine slots are placed vertically on the right.
 - Pult groups become mosaics tending to a column or row.
 - Checklist edits align to the slot pults.
@@ -109,6 +106,18 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - A routine-to-trace link in the calendar: days show routines but not traces, while photo dating needs the day of the shot.
 - A pinned field or a quick field switch for field workers; the active field is currently chosen by tapping the header.
 
+## Deferred until the IO layers return
+
+- `⚠︎` signs on the body and ancestors by `affectedByDisputable`.
+- `⚒` propagation to field and trace ancestors.
+- «Needs attention» filters in the routines list.
+- Diagnostic counters and the three-section DLO in Rubka.
+- `retryProjection` cleanup.
+- The `insertImported` → `insertWithIdentity` rename.
+- The diagnostics shim.
+- Returning `routine_flags.dart` to `JournalFlag.complex`.
+- Mirroring the root pult in `main.dart` after the left-hand check.
+
 ## Next: verify before changing
 
 - `deleteSynced` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
@@ -132,12 +141,6 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
   - record entry and object counts and elapsed time; determine an acceptable startup and interaction budget before setting thresholds.
 - Investigate the deferred `routine_plate_test.dart` hang as a separate follow-up; it is deliberately excluded from focused runs, but its existing tests are preserved.
 
-## Archive and compaction boundaries
-
-- The ZIP archive is the manual exchange and merge mode: individual routines, individual fields and branches, and the full state are exported and imported; repeated imports are protected by source key; simultaneous edits are not merged, and conflicts are reviewed one at a time.
-- The archive does not preserve event origin and does not deliver history synchronization: import creates local journal rows with the receiving database's origin and does not transfer the source installation identity or its allocator.
-- If portable journal history is introduced later, version its archive contract, preserve source event keys, and assign new local keys only to new local events. Never export local secrets or allocator state.
-
 ## Accessibility plan
 
 - Review screen-reader semantics screen by screen: `label`, `hint`, `sortKey`, `liveRegion`, `MergeSemantics`, focus order, and timer-state announcements. Test routine start, pause, and stop, naming, media attachment, and stage editing in the field with TalkBack on Android and VoiceOver on iOS; track defects separately. Involve blind users after the review and before a voice-command beta.
@@ -157,29 +160,10 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - Server-side dead-letter handling for entries that cannot be replayed.
 - Offline map caching as a separate concern from journal synchronization.
 
-## Agreed conventions (journal identity and DLO)
+## Conventions and boundaries
 
-- Every journal row has an immutable `origin_key.seq` identity. The separator is a dot, and `seq` is rendered as twenty decimal digits with leading zeros.
-- The SQLite row identifier remains the local ordering key, projection cursor, and object link. It is not a portable event identity.
-- Local origin belongs to the database lineage. A normal app update preserves origin and sequence counter. A database without local origin starts a new origin, even if Windows Credential Manager still holds an old credential.
-- Android stores origin material through Android Keystore; Windows uses a per-user generic credential in Windows Credential Manager. Neither is included in a state ZIP. Lost or mismatched identity must fail visibly; it never silently reassigns existing journal rows.
-- The registry stores each origin key once; journal rows reference its compact local identifier and store an integer `seq`. The uniqueness scope is `(origin_id, seq)`.
-- Sequence allocation happens in the SQLite transaction that inserts the journal row. `seq` is an integer; its external form is twenty digits. The allocator resumes at `max(seq) + 1` when that exceeds the stored counter. It does not reserve ranges.
-- Event identity is envelope metadata, not part of event bodies in JSON. `Routine.sourceKey` remains separate from journal identity.
-- The current state ZIP remains a state transfer and manual exchange; import creates local journal rows with the receiving database's origin. It does not transfer the source installation identity or its allocator.
-- Existing schema rows are upgraded in place with the current database origin and `seq = SQLite id`; synthetic origin or universal history backfill is not required. The agreed test-data order is: export state, install clean, import state, and produce a fresh export.
-- Replay failures are stored in DLO without changing source rows. A DLO record also marks the affected projection degraded before processing continues; failure to save this diagnostic information stops processing visibly.
-
-## Completion conditions (journal identity and DLO)
-
-- New entries receive unique, immutable `origin_key.seq` identities; values are not reused after restart, failed appends, or compaction.
-- Upgrades of an existing database preserve rows and bodies; identity mismatch never silently reassigns origin.
-- Projection failures are stored durably and visibly degrade the affected projection, leaving source rows unchanged and independent processing available.
-- Retry restores in source order and clears DLO and health state only after verified success.
-- Rubka shows unresolved projection failures and provides an explicit recovery action.
-- DLO and import conflicts export as one JSON document; the conflict dialog offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`, with `dead_letter` leaving the conflict visible.
-- State ZIP import and export are described accurately and never transfer local installation identity.
-- Focused tests, `flutter analyze`, and all test files except the deliberately deferred `routine_plate_test.dart` pass. Android and Windows release builds passed during implementation; device-level checks and performance baselines remain follow-up work.
+Agreed conventions, completion conditions, and archive boundaries live in
+[`CONVENTIONS.md`](CONVENTIONS.md).
 
 ## Estimate and scope
 

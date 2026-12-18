@@ -5,7 +5,7 @@ this file is the operating instruction for coding agents working in the Polyruti
 **project and stack.**
 
 - Polyrutina is a local-first Flutter application for routines, traces, and field work.
-- the exercised platforms are Android and Windows; server synchronization and real-time collaboration are not implemented.
+- the exercised platforms are Android and Windows; server synchronization and real-time collaboration are out of scope (see [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md)).
 - the stack is Flutter and Dart; package constraints are in `pubspec.yaml`.
 - Riverpod provides application-wide dependencies and reactive state.
 - Drift/SQLite stores the append-oriented journal; JSON files store layer snapshots and operational settings.
@@ -14,23 +14,24 @@ this file is the operating instruction for coding agents working in the Polyruti
 
 before changing code, the documents describing the touched area are to be read; the documentation lives under `MD/`, the overview and the change log stay at the root:
 
-- `README.md` — project overview and current status; `MD/README_RU.md` — its Russian counterpart.
-- `MD/ARCHITECTURE.md` — current implementation, state and data flow, journal and persistence, projection failures, DLO.
-- `MD/LIBRARY_MAP.md` — file-by-file inventory of `lib/`.
-- `MD/UI_FLOWS.md` — supported user journeys and linked presentation code.
-- `MD/ROADMAP.md` — project status, active work plan, agreed contracts, completion criteria.
-- `CHANGELOG.md` — notable changes; the `[Unreleased]` section lists current work.
-- `MD/ADR.md` — architecture decision records: retrospective rationale for decisions visible in the current implementation.
-- `MD/EXAMPLES.md` — illustrative inputs and expected results reflecting current serialized contracts.
-- `MD/GLOSSARY.md` — project glossary; the domain terms listed there are used with the meanings recorded there.
-- `MD/JOURNOPS.md` — journal entry format and the operations that write entries.
-- `MD/ACP.md` — the code-delivery protocol: code is given only on explicit request, one file per message, with the comment discipline described in the conventions.
-- `MD/GTP.md` — the text-generation protocol applied to all non-code generation and to the house style of the Russian documentation.
+- [`README.md`](README.md) — project overview and current status; [`MD/README_RU.md`](MD/README_RU.md) — its Russian counterpart.
+- [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md) — current implementation, state and data flow, journal and persistence, projection failures, DLO.
+- [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) — file-by-file inventory of `lib/`.
+- [`MD/UI_FLOWS.md`](MD/UI_FLOWS.md) — supported user journeys and linked presentation code.
+- [`MD/ROADMAP.md`](MD/ROADMAP.md) — project status and active work plan.
+- [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) — agreed conventions, completion conditions, archive boundaries, and scope.
+- [`CHANGELOG.md`](CHANGELOG.md) — notable changes; the `[Unreleased]` section lists current work.
+- [`MD/ADR.md`](MD/ADR.md) — architecture decision records: retrospective rationale for decisions visible in the current implementation.
+- [`MD/EXAMPLES.md`](MD/EXAMPLES.md) — illustrative inputs and expected results reflecting current serialized contracts.
+- [`MD/GLOSSARY.md`](MD/GLOSSARY.md) — project glossary; the domain terms listed there are used with the meanings recorded there.
+- [`MD/JOURNOPS.md`](MD/JOURNOPS.md) — journal entry format and the operations that write entries.
+- [`MD/ACP.md`](MD/ACP.md) — the code-delivery protocol: code is given only on explicit request, one file per message, with the comment discipline described in the conventions.
+- [`MD/GTP.md`](MD/GTP.md) — the text-generation protocol applied to all non-code generation and to the house style of the Russian documentation.
 - feature-specific documentation when present.
 
-incoming corrections for `.md` files are recorded in `MD/_INBOX.md` before being applied to their targets.
+incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.md) before being applied to their targets.
 
-`README.md` and `MD/README_RU.md` are updated together: a change to one requires the matching update in the other in the same change. no other Russian counterparts are kept.
+[`README.md`](README.md) and [`MD/README_RU.md`](MD/README_RU.md) are updated together: a change to one requires the matching update in the other in the same change. no other Russian counterparts are kept.
 
 **source layout.**
 
@@ -42,7 +43,7 @@ incoming corrections for `.md` files are recorded in `MD/_INBOX.md` before being
 - `lib/shared/` — reusable UI, layout, formatting, navigation, presentation helpers.
 - `tools/` — developer-only Dart entry points; not shipped with the app.
 - `test/` — unit and widget tests, organized around source modules.
-- `MD/` — project documentation; `MD/_INBOX.md` — the register of incoming corrections for the documentation.
+- `MD/` — project documentation; [`MD/_INBOX.md`](MD/_INBOX.md) — the register of incoming corrections for the documentation.
 
 **boundaries.**
 
@@ -83,15 +84,13 @@ incoming corrections for `.md` files are recorded in `MD/_INBOX.md` before being
 - unresolved failures prevent compaction or deletion of their source entries.
 - the affected projection is rebuilt from an empty state by replaying the journal in source order; an old failed event is never applied on top of later projected state.
 - `TraceLayer` treats an unrecognized trace action as a no-op (forward compatibility); `FieldLayer` and `RoutineLayer` remain strict.
+- an unknown trace action is to be recorded as a no-op diagnostic in the DLO without degrading the projection, pausing the cursor, or blocking compaction; the task is in progress (see [`MD/ROADMAP.md`](MD/ROADMAP.md)).
 - DLO and unresolved import conflicts are exported as one JSON document via `DloArchive` and `buildDloCopy`; this is a diagnostic and hand-off artifact, not a sync format.
 - import conflict resolution offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`; `dead_letter` leaves `resolved_at` NULL so the conflict stays visible; `merge` requires a caller-supplied merged body.
 
 **archive exchange.**
 
-- the state ZIP is the manual exchange and merge mode: it transfers state and referenced media, and repeated imports are protected by source key; simultaneous edits are not merged, conflicts are reviewed one at a time.
-- individual routines, individual fields and branches, and the full state are exportable; field and branch export is in progress.
-- the journal-copy ZIP preserves source event keys for diagnostics and hand-off; it does not transfer the installation identity or allocator state.
-- local secrets and allocator state are not exported.
+- the ZIP archive is the manual exchange and merge mode; the archive boundaries and the exportable units are recorded in [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) and [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md).
 
 **generated files and tooling.**
 
@@ -101,33 +100,44 @@ incoming corrections for `.md` files are recorded in `MD/_INBOX.md` before being
 
 **documentation revision.**
 
-- when adding, removing, or renaming files under `lib/`, check `MD/LIBRARY_MAP.md` and the related `.md` files.
-- the `last modified` baselines in `MD/LIBRARY_MAP.md` are compared against file mtimes; `dart run tools/audit/libmap.dart` accumulates the pending updates (modified with their actual mtime, new, deleted) in `tools/audit/libmap.md` next to the script, meant for a separate tool that applies them to the map.
+- when adding, removing, or renaming files under `lib/`, check [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) and the related `.md` files.
+- the `last modified` baselines in [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) are compared against file mtimes; the audits below are meant for that.
+- when changes in `lib/` accumulate, reconcile [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md) and [`MD/UI_FLOWS.md`](MD/UI_FLOWS.md) with actual behavior: they fall behind the code faster than the rest.
 - at the start of a session, if the `Inventory reviewed:` date is stale or code changes have accumulated without matching `.md` changes, remind the user of the revision.
-- `MD/_INBOX.md` is the register of incoming corrections for `.md`: a correction is recorded there first, then applied to the target file, and its status is updated.
+- [`MD/_INBOX.md`](MD/_INBOX.md) is the register of incoming corrections for `.md`: a correction is recorded there first, then applied to the target file, and its status is updated.
+
+**audits.**
+
+- `dart run tools/audit/libmap.dart` — compares the `last modified` baselines in [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) against file mtimes; accumulates the pending updates (modified with their actual mtime, new, deleted) in [`tools/audit/libmap.md`](tools/audit/libmap.md).
+- `dart run tools/audit/links.dart` — checks relative links and repository paths in the documentation; writes [`tools/audit/links.md`](tools/audit/links.md).
+- the reports stay in the repository; they are informational, and the corrections are distributed by hand (see the revision rule).
 
 **checks before finishing.**
 
 - `dart format` on touched Dart files.
 - `flutter analyze` must pass.
 - `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
-- for journal, identity, DLO, or compaction changes, the focused tests named in `MD/ROADMAP.md` are run.
+- for journal, identity, DLO, or compaction changes, the focused tests named in [`MD/ROADMAP.md`](MD/ROADMAP.md) are run.
+- `dart run tools/check.dart` runs the local set: analyze, focused tests, and both audits.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
 - `flutter test tools/nightscribe/nightscribe_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
 
 **constraints.**
 
-- server synchronization, concurrent edit merging, and collaborative conflict resolution are out of scope; the ZIP archive is the manual exchange mode.
-- known follow-ups (see `MD/ROADMAP.md`): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
+- scope boundaries and the manual exchange mode are recorded in [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md).
+- known follow-ups (see [`MD/ROADMAP.md`](MD/ROADMAP.md)): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
 
 **conventions.**
 
 - functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
-- `README.md` is bilingual: the English half links to `MD/README_RU.md` from under the heading, and the Russian half links back; every other document is English only.
-- the Russian text is primary and follows the genprox protocol (`MD/GTP.md`); the English text strives to keep stylistic similarity.
-- journal-like files (`CHANGELOG.md` and comparable logs) receive updates prepended at the top, each block carrying a date and time mark; older entries are never reordered below newer ones.
+- [`README.md`](README.md) is bilingual: the English half links to [`MD/README_RU.md`](MD/README_RU.md) from under the heading, and the Russian half links back; every other document is English only.
+- the Russian text is primary and follows the genprox protocol ([`MD/GTP.md`](MD/GTP.md)); the English text strives to keep stylistic similarity.
+- journal-like files ([`CHANGELOG.md`](CHANGELOG.md) and comparable logs) receive updates prepended at the top, each block carrying a date and time mark; older entries are never reordered below newer ones.
+- handedness is applied to control clusters only — pults, mosaics, dialog button rows, Rubka columns; the global layout stays LTR.
+- dialog button rows follow `ActionRow`: the dangerous or interrupting action is far from the thumb, the obvious one close, the middle in between; only the dangerous and irreversible action is signaled; the row wraps, and the number of buttons does not matter.
+- after a commit, a follow-up test-refactoring task is filed.
 
 **agent working protocols.**
 
-- `MD/ACP.md` — the code-delivery protocol: code is given only on explicit request or confirmed readiness; one message carries code for exactly one file, with the path and name stated at the beginning and the end; whole files versus find/replace pairs are chosen by the three-edit rule; comment discipline matches the conventions above. documentation and other non-code files are edited directly in the working tree.
-- `MD/GTP.md` — the text-generation protocol applied to all non-code generation (chat prose, explanations); it also defines the house style of the Russian documentation.
+- [`MD/ACP.md`](MD/ACP.md) — the code-delivery protocol: code is given only on explicit request or confirmed readiness; the change is discussed before delivery and delivery pauses when a clarifying question arises; one message carries code for exactly one file, with the path and name stated at the beginning and the end; whole files versus find/replace pairs are chosen by the one-edit-per-300-lines rule; comment discipline matches the conventions above. documentation and other non-code files are edited directly in the working tree.
+- [`MD/GTP.md`](MD/GTP.md) — the text-generation protocol applied to all non-code generation (chat prose, explanations); it also defines the house style of the Russian documentation.

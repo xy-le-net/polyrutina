@@ -22,13 +22,19 @@
 //
 // Compaction happens inside the plan: `effectiveCompactions = compactions
 // * k` milestones at i/(N+1) plus one at the end. The callback here
-// resolves any unresolved import conflicts before each compaction (the
-// compactor refuses to clear the journal while one exists) and calls
-// JournalCompactor.compact. A compaction failure is recorded in the
-// error list rather than thrown, so the pass can still complete.
+// snapshots unresolved conflicts (before any resolution) so the DLO
+// sees what was pending at compaction time, then resolves them
+// cyclically through JournalLayer.resolveImportConflict (methods
+// keep_existing, choose_new, merge — merge builds a body with the new
+// content and the old one marked ⏮), calls
+// JournalCompactor.compact, and (for injecting passes) injects a fresh
+// conflict and resolves it as dead_letter, so dead_letter stays visible
+// and is exercised after each compaction.
 //
-// Injections are inline; the DLO is written after the plan (thus after
-// the final compaction) and captures whatever survived.
+// Injections are inline and of two kinds: an unknown action (noop,
+// reported by the projection) or a damaged body (pump marks the row
+// disputable). Both are handled by the projection / pump; the pass does
+// not write dead letters itself.
 //
 // The path provider is overridden per pass so that snapshots and media
 // land under the pass's own root. The shared origin key is provided by
@@ -71,9 +77,12 @@ import 'nightscribe_config.dart';
 import 'nightscribe_cursor.dart';
 import 'nightscribe_dump.dart';
 import 'nightscribe_export.dart';
-import 'nightscribe_injections.dart' show writeDlo;
+import 'nightscribe_injections.dart' show writeDlo, injectOneConflict;
 import 'nightscribe_plan.dart';
 import 'nightscribe_state.dart';
+
+/// Previous-version mark placed before old content in a merged body.
+const String _previousVersionMark = '\u23EE';
 
 /// Path provider that redirects getApplicationDocumentsDirectory() to a
 /// per-pass root. All other platform channels keep their defaults.
@@ -239,7 +248,6 @@ class NightscribePassResult {
   final int stateFields;
   final int failures;
   final int conflicts;
-  final int injectedDeadLetters;
   final int actionsExecuted;
   final int unknownActions;
   final int blocksAttempted;
@@ -266,7 +274,6 @@ class NightscribePassResult {
     required this.stateFields,
     required this.failures,
     required this.conflicts,
-    required this.injectedDeadLetters,
     required this.actionsExecuted,
     required this.unknownActions,
     required this.blocksAttempted,
@@ -294,7 +301,6 @@ class NightscribePassResult {
     'state_fields': stateFields,
     'failures': failures,
     'conflicts': conflicts,
-    'injected_dead_letters': injectedDeadLetters,
     'actions_executed': actionsExecuted,
     'unknown_actions': unknownActions,
     'blocks_attempted': blocksAttempted,
@@ -324,16 +330,6 @@ class NightscribePassResult {
 }
 
 /// Runs one full pass against a fresh fixture and returns its result.
-/// [state] carries the last consumed seq from prior passes; the first
-/// insert of this pass lands at state.seq + 1. When [inject] is true,
-/// the plan enables inline injections; the DLO is written after
-/// compaction and captures whatever survived.
-///
-/// Compaction is handled by the plan through the `onCompaction`
-/// callback built here: the callback resolves any unresolved import
-/// conflicts before calling JournalCompactor.compact, since the
-/// compactor refuses to clear the journal while one exists. A
-/// compaction failure is recorded in the error list rather than thrown.
 Future<NightscribePassResult> runOnePass({
   required String passName,
   required NightscribeConfig config,
@@ -371,6 +367,14 @@ Future<NightscribePassResult> runOnePass({
   String? dloPath;
   String? treeDumpPath;
 
+  // Conflicts seen at compaction time (before resolution), for the DLO.
+  final capturedConflicts = <JournalImportConflict>[];
+  // Cycle index across all compactions; persists for the run.
+  var resolutionCycleIndex = 0;
+  // Separate RNG for the dead_letter injection, so it never perturbs
+  // the plan's RNG.
+  final conflictRng = Random(passConfig.seed ^ 0xC0FFEE);
+
   try {
     final errors = <String>[];
 
@@ -398,16 +402,26 @@ Future<NightscribePassResult> runOnePass({
       injectionsEnabled: inject,
       verbose: verbose,
       onCompaction: () async {
-        // Resolve any unresolved import conflicts first — the compactor
-        // refuses to clear the journal while one exists, and inline
-        // injection creates conflicts throughout the plan. Failure to
-        // resolve is recorded, not thrown: a lingering conflict only
-        // leaves the pass without compaction at this milestone.
+        // 1. Snapshot unresolved conflicts before any resolution, so
+        // the DLO sees what was pending at compaction time.
         try {
-          await _resolveAllConflicts(fixture.layers.journal.repository, errors);
+          final pending = await fixture.layers.journal.repository
+              .unresolvedImportConflicts();
+          capturedConflicts.addAll(pending);
         } catch (error) {
-          errors.add('resolveConflicts failed: $error');
+          errors.add('snapshot conflicts failed: $error');
         }
+
+        // 2. Resolve conflicts cyclically through the layer
+        // (keep_existing / choose_new / merge), so importResolution
+        // events are recorded and overrides reloaded.
+        resolutionCycleIndex = await _resolveAllConflicts(
+          fixture.layers.journal,
+          errors,
+          resolutionCycleIndex,
+        );
+
+        // 3. Compact.
         try {
           await JournalCompactor.compact(
             journal: fixture.journal,
@@ -422,15 +436,44 @@ Future<NightscribePassResult> runOnePass({
             stderr.writeln('nightscribe: compaction failed: $error');
           }
         }
+
+        // 4. After each compaction, inject a fresh conflict and resolve
+        // it as dead_letter (injecting passes only). dead_letter leaves
+        // the conflict visible, which exercises the persistence of
+        // unresolved conflicts across compaction.
+        if (inject) {
+          try {
+            final at = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+            final conflict = await injectOneConflict(
+              fixture.layers,
+              conflictRng,
+              at,
+            );
+            if (conflict != null) {
+              await fixture.layers.journal.resolveImportConflict(
+                conflict.conflictId,
+                'dead_letter',
+                resolvedBy: 'nightscribe',
+              );
+            }
+          } catch (error) {
+            errors.add('dead_letter injection failed: $error');
+          }
+        }
       },
     );
     await plan.run();
 
-    // DLO write: after the plan (thus after the final compaction) so it
-    // captures whatever survived. Only the injecting pass needs a DLO.
+    // DLO write: after the plan (thus after the final compaction),
+    // combining captured conflicts (dead_letter snapshots) and the
+    // still-unresolved ones.
     if (inject) {
       try {
-        dloPath = await writeDlo(fixture.layers, outDir);
+        dloPath = await writeDlo(
+          fixture.layers,
+          outDir,
+          accumulatedConflicts: capturedConflicts,
+        );
       } catch (error) {
         errors.add('writeDlo failed: $error');
         if (verbose) {
@@ -498,7 +541,6 @@ Future<NightscribePassResult> runOnePass({
       stateFields: export.stateFields,
       failures: plan.injectedFailures,
       conflicts: plan.injectedConflicts,
-      injectedDeadLetters: plan.injectedDeadLetters,
       actionsExecuted: plan.actionsExecuted,
       unknownActions: plan.unknownActions,
       blocksAttempted: plan.blocksAttempted,
@@ -522,29 +564,112 @@ Future<NightscribePassResult> runOnePass({
   }
 }
 
-/// Resolves every unresolved import conflict as "choose_new" so that
-/// the compactor can clear the journal. Failures are recorded in
-/// [errors] and do not abort the pass: a resolution that fails leaves
-/// the conflict in place, and compaction then refuses (caught by the
-/// caller) rather than corrupting anything.
-Future<void> _resolveAllConflicts(
-  JournalRepository repository,
+/// Resolves every unresolved import conflict cyclically through the
+/// layer (keep_existing / choose_new / merge), so importResolution events
+/// land in the journal and overrides reload. Returns the updated cycle
+/// index. Failures are recorded in [errors] without aborting: the
+/// compacting caller continues regardless (nothing blocks compaction).
+Future<int> _resolveAllConflicts(
+  JournalLayer journal,
   List<String> errors,
+  int cycleStart,
 ) async {
+  const cycle = ['keep_existing', 'choose_new', 'merge'];
   List<JournalImportConflict> conflicts;
   try {
-    conflicts = await repository.unresolvedImportConflicts();
+    conflicts = await journal.repository.unresolvedImportConflicts();
   } catch (error) {
     errors.add('resolveConflicts: list failed: $error');
-    return;
+    return cycleStart;
   }
+  var index = cycleStart;
   for (final conflict in conflicts) {
+    final resolution = cycle[index % cycle.length];
+    index++;
     try {
-      await repository.resolveImportConflict(conflict.id, 'choose_new');
+      String? mergedBody;
+      if (resolution == 'merge') {
+        mergedBody = _buildMergedBody(conflict);
+      }
+      await journal.resolveImportConflict(
+        conflict.id,
+        resolution,
+        mergedBody: mergedBody,
+        resolvedBy: 'nightscribe',
+      );
     } catch (error) {
       errors.add('resolveConflicts: id=${conflict.id} failed: $error');
     }
   }
+  return index;
+}
+
+/// Builds a merged body for a merge resolution: incoming content wins;
+/// for text fields the new text is followed by the ⏮ mark and the old
+/// text; for items lists the new items come first, then the old items
+/// with their text marked. Body parsing failures fall back to incoming
+/// with the raw old body attached.
+String _buildMergedBody(JournalImportConflict conflict) {
+  final oldBody = conflict.existing.body;
+  final newBody = conflict.incoming.body;
+  Map<String, dynamic>? oldMap;
+  Map<String, dynamic>? newMap;
+  try {
+    final ov = jsonDecode(oldBody);
+    if (ov is Map<String, dynamic>) oldMap = ov;
+  } catch (_) {}
+  try {
+    final nv = jsonDecode(newBody);
+    if (nv is Map<String, dynamic>) newMap = nv;
+  } catch (_) {}
+
+  if (newMap == null) {
+    // Incoming damaged — fall back to existing with the raw new body
+    // attached as a separate key.
+    return jsonEncode({
+      if (oldMap != null) ...oldMap,
+      'previous_version': oldBody,
+    });
+  }
+
+  final merged = <String, dynamic>{...newMap};
+
+  // Text: new ⏮ old.
+  final oldText = oldMap?['text'];
+  final newText = newMap['text'];
+  if (oldText is String && oldText.isNotEmpty) {
+    if (newText is String && newText.isNotEmpty) {
+      merged['text'] = '$newText $_previousVersionMark $oldText';
+    } else {
+      merged['text'] = '$_previousVersionMark $oldText';
+    }
+  }
+
+  // Items: new items, then old items marked.
+  final oldItems = oldMap?['items'];
+  final newItems = newMap['items'];
+  if (oldItems is List || newItems is List) {
+    final combined = <dynamic>[];
+    if (newItems is List) combined.addAll(newItems);
+    if (oldItems is List) {
+      for (final it in oldItems) {
+        if (it is Map<String, dynamic>) {
+          final t = it['text'];
+          combined.add({
+            ...it,
+            if (t is String) 'text': '$_previousVersionMark $t',
+          });
+        } else if (it is String) {
+          combined.add('$_previousVersionMark $it');
+        } else {
+          combined.add(it);
+        }
+      }
+    }
+    merged['items'] = combined;
+  }
+
+  return jsonEncode(merged);
 }
 
 /// Verifies the journal-copy ZIP by importing it into a second fresh
@@ -563,9 +688,9 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
   }
 
   // Pre-scan the NDJSON for duplicate positions and identities before
-  // importing. The scan also counts disputable rows: the importer does
-  // not project them, so the expected row count in the target database
-  // is the reported total minus the disputable rows.
+  // importing. Seq bounds are checked too. Disputable rows are counted
+  // for reporting only: they are imported (marked) and skipped on
+  // projection, so they are present in the DB.
   var disputableCount = 0;
   final input = InputFileStream(journalCopyPath);
   try {
@@ -679,12 +804,14 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
         .getSingle()
         .then((r) => r.read<int>('c'));
 
-    final expectedRows = max(0, importResult.journalRows - disputableCount);
-    if (importedRows != expectedRows) {
+    // Disputable rows are imported (marked) and stay in the DB; they
+    // are skipped on projection, not on insert. So the DB row count
+    // equals the imported count (disputable rows included).
+    if (importedRows != importResult.journalRows) {
       errors.add(
         'imported row count mismatch: DB has $importedRows, '
-        'expected $expectedRows '
-        '(${importResult.journalRows} reported - $disputableCount disputable)',
+        'reported ${importResult.journalRows} '
+        '($disputableCount disputable in archive)',
       );
     }
 
@@ -717,6 +844,35 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       errors.add(
         'field projection is degenerate after import: $fieldCount node(s)',
       );
+    }
+
+    // Trial write: verify the sequence allocator resumes at
+    // max(seq) + 1 after import (rules: never reuse values). Use the
+    // template type (no projection) to avoid disturbing the projections.
+    if (errors.isEmpty) {
+      try {
+        final beforeMax = await verifier.currentMaxSeq(fallback: 0);
+        await verifier.journal.log(
+          type: JournalType.template,
+          body: jsonEncode({
+            'action': 'import_completed',
+            'rows': importedRows,
+            'routines': importResult.routines,
+            'media': importResult.media,
+          }),
+        );
+        final trialRow = await verifier.db
+            .customSelect('SELECT seq FROM journal ORDER BY id DESC LIMIT 1')
+            .getSingle();
+        final trialSeq = trialRow.read<int>('seq');
+        if (trialSeq != beforeMax + 1) {
+          errors.add(
+            'sequence allocator: expected ${beforeMax + 1}, got $trialSeq',
+          );
+        }
+      } catch (error) {
+        errors.add('trial write failed: $error');
+      }
     }
 
     return (verified: errors.isEmpty, errors: errors);

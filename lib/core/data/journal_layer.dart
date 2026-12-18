@@ -79,11 +79,12 @@ class JournalLayer extends ChangeNotifier {
     await _loadState();
   }
 
-  /// Unresolved diagnostics (disputable rows and noop records), newest last.
+  /// Diagnostics (disputable rows and noop records), newest last.
   List<JournalDiagnostic> get diagnostics => List.unmodifiable(_diagnostics);
 
-  int get disputableCount =>
-      _diagnostics.where((d) => d.kind == JournalDiagnosticKind.disputable).length;
+  int get disputableCount => _diagnostics
+      .where((d) => d.kind == JournalDiagnosticKind.disputable)
+      .length;
 
   int get noopCount =>
       _diagnostics.where((d) => d.kind == JournalDiagnosticKind.noop).length;
@@ -163,7 +164,10 @@ class JournalLayer extends ChangeNotifier {
 
   Future<JournalImportResult> importEntry(JournalEntry entry) async {
     final result = await repository.insertWithIdentity(entry);
-    if (result.status != JournalImportStatus.conflict) {
+    // A local reinstall (compaction) carries no source id; only foreign
+    // imports populate the source-to-local mapping.
+    if (result.status != JournalImportStatus.conflict &&
+        entry.sourceId != null) {
       final localId = result.existing?.id ?? result.incoming.id;
       _sourceIds.putIfAbsent(entry.originKey, () => {})[entry.sourceId!] =
           localId;
@@ -207,6 +211,22 @@ class JournalLayer extends ChangeNotifier {
       localPath: localPath,
     );
     _sourceMediaPaths.putIfAbsent(originKey, () => {})[sourcePath] = localPath;
+  }
+
+  /// Removes a media path mapping saved during import; used for rollback
+  /// when a journal-copy import fails after media extraction.
+  Future<void> deleteImportedMediaMapping({
+    required String originKey,
+    required String sourcePath,
+  }) async {
+    await repository.deleteMediaPathMapping(
+      originKey: originKey,
+      sourcePath: sourcePath,
+    );
+    final byOrigin = _sourceMediaPaths[originKey];
+    if (byOrigin != null) {
+      byOrigin.remove(sourcePath);
+    }
   }
 
   String? localMediaPath(String originKey, String sourcePath) =>
@@ -379,6 +399,7 @@ class JournalLayer extends ChangeNotifier {
         kind: JournalDiagnosticKind.noop,
         stage: 'noop',
         error: 'unknown action: $action',
+        action: action,
       );
       await _loadDiagnostics();
       notifyListeners();
@@ -417,7 +438,9 @@ class JournalLayer extends ChangeNotifier {
       final affected = <int>{};
       for (final d in _diagnostics) {
         if (d.kind != JournalDiagnosticKind.disputable) continue;
-        affected.addAll(_collectAffectedById(d.sourceJournalId, d.type, d.body));
+        affected.addAll(
+          _collectAffectedById(d.sourceJournalId, d.type, d.body),
+        );
       }
       _affectedByDisputable = affected;
     } catch (error) {
@@ -522,17 +545,19 @@ class JournalLayer extends ChangeNotifier {
   }
 
   // Appends a journal entry. The optional [time] overrides the wall-clock
-  // timestamp for the new row; it is used by replay harnesses that walk a
-  // historical cursor. Production callers leave it null and get now().
-  // [nightscribe] marks the row with the synthetic-time bit.
+  // timestamp for the new row. When it is given, the row is marked with
+  // the nightscribe bit: the time was set explicitly (replay harness,
+  // imported history, day rollover) rather than derived from wall clock
+  // at write time. Production callers leave [time] null.
   Future<int> log({
     required int type,
     String body = '{}',
     int flags = 0,
     int? time,
-    bool nightscribe = false,
   }) async {
-    final effectiveFlags = nightscribe ? flags | JournalFlag.nightscribe : flags;
+    final effectiveFlags = time != null
+        ? flags | JournalFlag.nightscribe
+        : flags;
     final id = await repository.insert(
       type: type,
       body: body,

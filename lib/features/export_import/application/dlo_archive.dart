@@ -1,31 +1,48 @@
-// Сериализует неразрешённые мёртвые письма и конфликты импорта в один
-// переносимый JSON-документ для выгрузки и последующего разбора.
+// Сериализует диагностику журнала (disputable-строки, noop-записи и
+// конфликты импорта) в один переносимый JSON-документ для выгрузки и
+// последующего разбора.
+//
+// Три секции: disputable (строки журнала с сим флагом), conflicts
+// (неразрешённые конфликты импорта, самодостаточные), noop (записи
+// неведомых действий; секция присутствует всегда, пустая при
+// отсутствии). Документ диагностический и передаточный, а не формат
+// синхронизации.
 
 import 'dart:convert';
 
 import 'package:polyrutina/core/data/journal_repository.dart';
+import 'package:polyrutina/core/domain/journal_types.dart';
 
 class DloArchive {
   const DloArchive._();
 
-  static const int version = 1;
+  // Version 2: sections renamed (failures -> disputable), noop added,
+  // conflicts carry the existing body inline.
+  static const int version = 2;
 
   static String encode({
-    required List<JournalProjectionFailure> failures,
+    required List<JournalDiagnostic> diagnostics,
     required List<JournalImportConflict> conflicts,
   }) {
-    final failuresJson = <Map<String, Object?>>[
-      for (final f in failures)
-        {
-          'source_journal_id': f.sourceJournalId,
-          'source_key': f.sourceKey,
-          'projection': f.projection,
-          'stage': f.stage,
-          'error': f.error,
-          'failed_at': f.failedAt,
-          'attempts': f.attempts,
-        },
-    ];
+    final disputable = <Map<String, Object?>>[];
+    final noop = <Map<String, Object?>>[];
+    for (final d in diagnostics) {
+      final base = <String, Object?>{
+        'source_journal_id': d.sourceJournalId,
+        'source_key': d.sourceKey,
+        'projection': d.projection,
+        'stage': d.stage,
+        'error': d.error,
+        'failed_at': d.failedAt,
+        'attempts': d.attempts,
+        'correction': (d.flags & JournalFlag.correction) != 0,
+      };
+      if (d.kind == JournalDiagnosticKind.noop) {
+        noop.add({...base, 'action': d.action});
+      } else {
+        disputable.add(base);
+      }
+    }
     final conflictsJson = <Map<String, Object?>>[
       for (final c in conflicts)
         {
@@ -43,14 +60,16 @@ class DloArchive {
           'incoming_type': c.incoming.type,
           'incoming_body': c.incoming.body,
           'created_at': c.createdAt,
+          'resolution': c.resolution,
         },
     ];
     return const JsonEncoder.withIndent('  ').convert({
       'format': 'polyrutina-dlo',
       'version': version,
       'exported_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      'failures': failuresJson,
+      'disputable': disputable,
       'conflicts': conflictsJson,
+      'noop': noop,
     });
   }
 }

@@ -30,8 +30,10 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
 
   Timer? _saveTimer;
   int _lastJournalId = 0;
+  JournalLayer? _journal;
 
   Future<void> init(JournalLayer journal) async {
+    _journal = journal;
     final cache = await _repository.load();
     _lastJournalId = cache.needsJournalReplay ? 0 : cache.lastJournalId;
     for (final trace in cache.traces) {
@@ -156,16 +158,16 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       return;
     }
 
-    // Unknown trace actions are treated as a no-op, matching the policy
-    // already used for corrections with a missing target. This keeps the
-    // journal forward-compatible: an action introduced by a later version
-    // does not break older projections. Note: FieldLayer and RoutineLayer
-    // remain strict; only trace events are lenient here.
+    // Unknown trace actions are recorded as a noop diagnostic and
+    // skipped, matching the unified lenient policy of all projections:
+    // an action introduced by a later version does not break older
+    // projections. The row stays in the journal; the cursor advances.
     final action = data['action'] as String?;
     if (action != null &&
         action != 'create' &&
         action != 'attach_file' &&
         action != 'update_items') {
+      _journal?.reportNoop(e, 'trace', action);
       return;
     }
 
@@ -406,7 +408,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     notifyListeners();
     return t.id;
   }
-  
+
   Future<void> copyForParent(
     JournalLayer journal, {
     required int sourceId,

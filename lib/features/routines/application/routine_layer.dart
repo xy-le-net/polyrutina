@@ -56,6 +56,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
 
   Timer? _saveTimer;
   int _lastJournalId = 0;
+  JournalLayer? _journal;
 
   List<Routine> get routinesNewestFirst {
     final copy = List<Routine>.from(routines);
@@ -112,6 +113,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   Future<void> init(JournalLayer journal) async {
+    _journal = journal;
     final cache = await _repository.load();
     _lastJournalId = cache.needsJournalReplay ? 0 : cache.lastJournalId;
     routines = cache.routines.toList();
@@ -449,7 +451,11 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         }
         break;
       default:
-        throw FormatException('Unknown routine journal action: $action');
+        // Unknown routine actions are recorded as a noop diagnostic and
+        // skipped, matching the unified lenient policy of all projections.
+        // A damaged body still throws; the pump marks the row disputable.
+        _journal?.reportNoop(e, 'routine', action ?? '');
+        return;
     }
   }
 
@@ -616,14 +622,14 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
           body:
               '{"action":"pause_block","routine":$id,'
               '"block":"$kind","at":$timestamp}',
-          time: timestamp,
+          time: at,
         );
       }
       r.markDeleted(timestamp);
       await journal.log(
         type: JournalType.routine,
         body: '{"action":"delete","routine":$id,"at":$timestamp}',
-        time: timestamp,
+        time: at,
       );
     });
 
@@ -821,7 +827,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
             body:
                 '{"action":"pause_block","routine":$id,'
                 '"block":"$kind","at":$timestamp}',
-            time: timestamp,
+            time: at,
           );
         }
         if (currentRoutineId == id) currentRoutineId = null;
@@ -832,7 +838,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
           body:
               '{"action":"complete","routine":$id,"value":true,'
               '"at":$timestamp}',
-          time: timestamp,
+          time: at,
         );
       });
     } else {
@@ -875,7 +881,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
     await journal.log(
       type: JournalType.routine,
       body: jsonEncode(body),
-      time: timestamp,
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
@@ -937,7 +943,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
                 body:
                     '{"action":"pause_block","routine":${other.id},'
                     '"block":"${b.kind}","at":$timestamp}',
-                time: timestamp,
+                time: at,
               );
             }
           }
@@ -952,7 +958,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
               body:
                   '{"action":"pause_block","routine":$routineId,'
                   '"block":"${b.kind}","at":$timestamp}',
-              time: timestamp,
+              time: at,
             );
           }
         }
@@ -967,7 +973,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
           body:
               '{"action":"start_block","routine":$routineId,'
               '"block":"$kind","at":$timestamp}',
-          time: timestamp,
+          time: at,
         );
       }
       currentRoutineId = routineId;
@@ -1000,7 +1006,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       body:
           '{"action":"pause_block","routine":$routineId,'
           '"block":"$kind","at":$timestamp}',
-      time: timestamp,
+      time: at,
     );
     _scheduleSave();
     notifyListeners();

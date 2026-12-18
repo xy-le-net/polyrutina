@@ -34,6 +34,11 @@
 // compaction _afterCompaction clears trace-keyed state and re-syncs
 // routines/fields.
 //
+// Injections are inline and of two kinds: an unknown action (noop,
+// reported by the projection) or a damaged body (pump marks the row
+// disputable). No explicit dead letter is recorded by the plan; the
+// journal layer handles both.
+//
 // Status is emitted on ten distributed shift-end moments, in three
 // sections: [timeline], [actions], [state].
 
@@ -146,7 +151,6 @@ class NightscribePlan {
   int blocksSucceeded = 0;
   int blocksFailed = 0;
   int injectedFailures = 0;
-  int injectedDeadLetters = 0;
   int injectedConflicts = 0;
 
   // ---- Internal tracking ----
@@ -188,32 +192,47 @@ class NightscribePlan {
   Future<void> run() async {
     await mediaDir.create(recursive: true);
 
+    // Resolve the horizon first so the seed entries also carry its
+    // historical timestamp, not wall clock.
+    final baseTime =
+        config.baseTime ?? NightscribeCursor.deterministicBaseTime();
+    _baseTime = baseTime;
+    final startTime = baseTime - config.k * 30 * 86400;
+
+    // Seed three fields: the root plus two child branches.
     final root = await layers.fieldLayer.createRootIfNeeded(
       layers.journal,
       name: NightscribeVocab.fieldRoots.first,
+      at: startTime,
     );
-    state.fields = 1;
-    state.branches = 0;
+    for (var i = 0; i < 2; i++) {
+      await layers.fieldLayer.createNode(
+        layers.journal,
+        name: NightscribeVocab.pickName(rng, NightscribeVocab.fieldBranches),
+        parentId: root.id,
+        at: startTime,
+      );
+    }
+    state.fields = 3;
+    state.branches = 2;
 
     final first = await layers.routineLayer.createRoutine(
       layers.journal,
       fieldParents: [root.id],
+      at: startTime,
     );
     await layers.routineLayer.renameRoutine(
       layers.journal,
       first.id,
       NightscribeVocab.routineNames.first,
+      at: startTime,
     );
     _syncRoutines();
 
-    final baseTime =
-        config.baseTime ?? NightscribeCursor.deterministicBaseTime();
-    _baseTime = baseTime;
     final cursor = NightscribeCursor.forHorizon(
       config: config,
       baseTime: baseTime,
     );
-    final startTime = baseTime - config.k * 30 * 86400;
     final totalSpan = baseTime - startTime;
     _lastDayStart = _dayStartOf(startTime);
 
@@ -294,12 +313,14 @@ class NightscribePlan {
       }
 
       String? kind;
+      var succeeded = false;
       if (queued != null) {
         kind = queued.creditKind ?? queued.kind;
         onStep?.call(queued.kind, moment.at);
         try {
           await _execQueued(queued, moment.at);
           actionsExecuted++;
+          succeeded = true;
         } catch (error, stackTrace) {
           if (verbose) {
             stderr.writeln(
@@ -315,6 +336,7 @@ class NightscribePlan {
           try {
             await _execute(kind, moment.at);
             actionsExecuted++;
+            succeeded = true;
           } catch (error, stackTrace) {
             if (verbose) {
               stderr.writeln(
@@ -326,7 +348,9 @@ class NightscribePlan {
         }
       }
 
-      if (kind != null) _creditThread(kind);
+      // Thread credit only on success: a failed action must not advance
+      // the thread's next beat.
+      if (kind != null && succeeded) _creditThread(kind);
       if (state.portalOpen) state.portalAgeSteps++;
 
       layers.operationalLayer.pulseBort();
@@ -524,10 +548,6 @@ class NightscribePlan {
       final failure = await injectOneFailure(layers, _injectionRng, at);
       if (failure == null) return;
       injectedFailures++;
-      if (failure.kind == 'trace' || failure.kind == 'template') {
-        await recordDeadLetter(layers, failure, 'nightscribe-${failure.kind}');
-        injectedDeadLetters++;
-      }
     } catch (error) {
       if (verbose) {
         stderr.writeln('nightscribe: inline failure at $at: $error');
@@ -597,8 +617,7 @@ class NightscribePlan {
       'l=${state.totalLicenses} '
       'a=${state.totalApprehensions} '
       'inject fail=$injectedFailures '
-      'conflict=$injectedConflicts '
-      'dead=$injectedDeadLetters',
+      'conflict=$injectedConflicts',
     );
   }
 
@@ -677,7 +696,7 @@ class NightscribePlan {
       case ActionKind.flagEmergency:
         await _flagRoutine(JournalFlag.emergency, at);
       case ActionKind.flagComplex:
-        await _flagRoutine(JournalFlag.complexOp, at);
+        await _flagRoutine(JournalFlag.complex, at);
       case ActionKind.startBlock:
         await _startBlock(at);
       case ActionKind.pauseBlock:
@@ -902,8 +921,6 @@ class NightscribePlan {
       parentId: parentId,
       at: at,
     );
-    // state.fields / state.branches are recomputed by _syncFields every
-    // step; no increments here.
   }
 
   Future<void> _renameFieldNode(int at) async {
@@ -931,7 +948,6 @@ class NightscribePlan {
       parent.id,
       at: at,
     );
-    // branches recount via _syncFields; no increment.
   }
 
   Future<void> _detachNode(int at) async {
@@ -1850,10 +1866,10 @@ class NightscribePlan {
   }
 
   Future<void> _startShift(int at) async {
-    layers.operationalLayer.startShift(0);
+    layers.operationalLayer.startShift(0, at: at);
   }
 
   Future<void> _stopShift(int at) async {
-    layers.operationalLayer.stopShift(0);
+    layers.operationalLayer.stopShift(0, at: at);
   }
 }

@@ -4,7 +4,9 @@ This document describes the implementation currently present in the repository.
 It is not a specification of planned features. Polyrutina is a local-first
 Flutter application for routines, traces, and field work. Android and Windows
 are the currently exercised platforms; server synchronization is not
-implemented. The ZIP archive is the manual exchange and merge mode.
+implemented. The ZIP archive is the manual exchange and merge mode. Domain
+terms are defined in [`GLOSSARY.md`](GLOSSARY.md); the journal row format is
+in [`JOURNOPS.md`](JOURNOPS.md).
 
 ## Technology and entry point
 
@@ -74,14 +76,12 @@ advances, even when off-screen.
 
 ## Journal and persistence
 
-The SQLite `journal` table has an auto-increment local ID, origin-registry
-reference, per-origin integer sequence, Unix timestamp, integer type, flags
-bitmask, and JSON body. The immutable event key is `origin_key.seq`, with a
-period separator and a 20-digit zero-padded sequence. Local SQLite IDs remain
-the ordering key and projection cursor. `JournalRepository` is the storage
-interface; `DriftJournalRepository` assigns sequence values and inserts rows
-in the same SQLite transaction. Drift opens the database in a background
-isolate and uses SQLite WAL mode.
+The journal row format — columns, the immutable `origin_key.seq` event key,
+and sequence allocation — is specified in [`JOURNOPS.md`](JOURNOPS.md). Local
+SQLite IDs remain the ordering key and projection cursor. `JournalRepository`
+is the storage interface; `DriftJournalRepository` assigns sequence values
+and inserts rows in the same SQLite transaction. Drift opens the database in
+a background isolate and uses SQLite WAL mode.
 
 The local origin is owned by the database lineage. Android protects its UUID
 with an Android Keystore key and keeps the encrypted value in the no-backup
@@ -128,11 +128,17 @@ offers an ordered rebuild of that projection from the journal. Failure state
 is cleared only after replay reaches the latest journal entry. Unresolved
 failures prevent compaction or deletion of their source entries.
 
-The trace projection is lenient about forward compatibility: an unrecognized
-trace action is a no-op rather than a dead letter. `FieldLayer` and
+The trace projection is lenient: an unrecognized trace action is a no-op (see
+[`GLOSSARY.md`](GLOSSARY.md) for the lenient-path term). `FieldLayer` and
 `RoutineLayer` remain strict; an unrecognized field or routine action throws
-and yields a dead letter. The lenient path is documented in the trace layer
-itself and recorded in the glossary.
+and yields a dead letter.
+
+A planned extension records each no-op as a diagnostic entry (projection,
+source row id, `origin_key.seq`, action, event and recording times, stage
+`noop`) without changing the projection health: no degradation, no cursor
+pause, no compaction block; entries are deduplicated by projection, source
+row, and action, and are exported in a separate DLO section. The task is in
+progress (see `ROADMAP.md`).
 
 ## DLO and conflict export
 

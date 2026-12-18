@@ -32,7 +32,7 @@ class Journal extends Table {
   // Unix timestamp in seconds.
   IntColumn get time => integer()();
 
-  // Entry flags; bit 8 is reserved for server-origin metadata.
+  // Entry flags (JournalFlag bitmask).
   IntColumn get flags => integer().withDefault(const Constant(0))();
 
   // Numeric JournalType value.
@@ -54,6 +54,9 @@ class JournalOrigins extends Table {
   IntColumn get nextSeq => integer().withDefault(const Constant(1))();
 }
 
+// Diagnostics for rows marked `disputable` (projection threw) and `noop`
+// records (unknown action, deliberately skipped). Nothing blocks: there is
+// no resolved_at and no projection health table.
 class JournalDeadLetters extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -65,6 +68,12 @@ class JournalDeadLetters extends Table {
 
   TextColumn get projection => text()();
 
+  // Diagnostic kind: 'disputable' or 'noop'.
+  TextColumn get kind => text().withDefault(const Constant('disputable'))();
+
+  // Unknown action value for a noop diagnostic; null for disputable.
+  TextColumn get action => text().nullable()();
+
   TextColumn get stage => text()();
 
   TextColumn get error => text()();
@@ -72,23 +81,11 @@ class JournalDeadLetters extends Table {
   IntColumn get failedAt => integer()();
 
   IntColumn get attempts => integer().withDefault(const Constant(1))();
-
-  IntColumn get resolvedAt => integer().nullable()();
 }
 
-class JournalProjectionHealth extends Table {
-  TextColumn get projection => text()();
-
-  BoolColumn get isDegraded => boolean().withDefault(const Constant(false))();
-
-  IntColumn get failedJournalId => integer().nullable()();
-
-  IntColumn get updatedAt => integer()();
-
-  @override
-  Set<Column<Object>> get primaryKey => {projection};
-}
-
+// Import conflicts are self-sufficient: the existing entry's body and
+// metadata are stored inline, so a conflict survives journal compaction
+// (the journal row is wiped, the conflict is not).
 class JournalImportConflicts extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -97,6 +94,17 @@ class JournalImportConflicts extends Table {
   IntColumn get seq => integer()();
 
   IntColumn get existingJournalId => integer()();
+
+  // Inline copy of the existing entry (added in v7).
+  TextColumn get existingBody => text().nullable()();
+
+  IntColumn get existingType => integer().nullable()();
+
+  IntColumn get existingTime => integer().nullable()();
+
+  IntColumn get existingFlags => integer().nullable()();
+
+  IntColumn get existingSourceId => integer().nullable()();
 
   IntColumn get candidateSourceId => integer()();
 
@@ -133,7 +141,6 @@ class JournalMediaMappings extends Table {
     Journal,
     JournalOrigins,
     JournalDeadLetters,
-    JournalProjectionHealth,
     JournalImportConflicts,
     JournalMediaMappings,
   ],
@@ -146,7 +153,7 @@ class AppDb extends _$AppDb {
 
   // Increment when the database schema changes.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -179,7 +186,6 @@ class AppDb extends _$AppDb {
       }
       if (from < 4) {
         await m.createTable(journalDeadLetters);
-        await m.createTable(journalProjectionHealth);
         await _createDeadLetterIndexes();
       }
       if (from < 5) {
@@ -190,8 +196,85 @@ class AppDb extends _$AppDb {
       if (from < 6) {
         await m.createTable(journalMediaMappings);
       }
+      if (from < 7) {
+        await _upgradeToV7();
+      }
     },
   );
+
+  // v7: diagnostics gain `kind` and `action`, dead letters drop
+  // `resolved_at`; projection health is gone; import conflicts carry the
+  // existing entry inline. The legacy `journal_projection_health` table
+  // is dropped.
+  Future<void> _upgradeToV7() async {
+    // Rebuild the diagnostics table: add kind and action, drop
+    // resolved_at. Rebuild via a new table because DROP COLUMN is not
+    // reliable on older Android SQLite.
+    await customStatement(
+      'CREATE TABLE IF NOT EXISTS journal_dead_letters_v7 ('
+      'id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
+      'origin_id INTEGER NOT NULL, '
+      'seq INTEGER NOT NULL, '
+      'source_journal_id INTEGER NOT NULL, '
+      'projection TEXT NOT NULL, '
+      "kind TEXT NOT NULL DEFAULT 'disputable', "
+      'action TEXT, '
+      'stage TEXT NOT NULL, '
+      'error TEXT NOT NULL, '
+      'failed_at INTEGER NOT NULL, '
+      'attempts INTEGER NOT NULL DEFAULT 1'
+      ')',
+    );
+    await customStatement(
+      'INSERT INTO journal_dead_letters_v7 '
+      '(id, origin_id, seq, source_journal_id, projection, kind, action, '
+      'stage, error, failed_at, attempts) '
+      'SELECT id, origin_id, seq, source_journal_id, projection, '
+      "'disputable', NULL, stage, error, failed_at, attempts "
+      'FROM journal_dead_letters',
+    );
+    await customStatement('DROP TABLE journal_dead_letters');
+    await customStatement(
+      'ALTER TABLE journal_dead_letters_v7 RENAME TO journal_dead_letters',
+    );
+    await _createDeadLetterIndexes();
+
+    // Projection health is no longer used; drop it if present.
+    await customStatement('DROP TABLE IF EXISTS journal_projection_health');
+
+    // Import conflicts: add inline copy of the existing entry.
+    await customStatement(
+      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_body TEXT',
+    );
+    await customStatement(
+      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_type INTEGER',
+    );
+    await customStatement(
+      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_time INTEGER',
+    );
+    await customStatement(
+      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_flags INTEGER',
+    );
+    await customStatement(
+      'ALTER TABLE journal_import_conflicts '
+      'ADD COLUMN existing_source_id INTEGER',
+    );
+    // Backfill from the still-present journal rows; a conflict whose row
+    // is gone stays NULL and is handled by the repository fallback.
+    await customStatement(
+      'UPDATE journal_import_conflicts SET '
+      'existing_body = (SELECT body FROM journal WHERE journal.id = '
+      'existing_journal_id), '
+      'existing_type = (SELECT type FROM journal WHERE journal.id = '
+      'existing_journal_id), '
+      'existing_time = (SELECT time FROM journal WHERE journal.id = '
+      'existing_journal_id), '
+      'existing_flags = (SELECT flags FROM journal WHERE journal.id = '
+      'existing_journal_id), '
+      'existing_source_id = (SELECT source_id FROM journal WHERE journal.id = '
+      'existing_journal_id)',
+    );
+  }
 
   Future<void> _createTypeIndex() => customStatement(
     'CREATE INDEX IF NOT EXISTS journal_type_id_idx ON journal (type, id)',
@@ -219,8 +302,8 @@ class AppDb extends _$AppDb {
       '(origin_id, seq, projection)',
     );
     await customStatement(
-      'CREATE INDEX IF NOT EXISTS journal_dead_letter_unresolved_idx '
-      'ON journal_dead_letters (projection, resolved_at, source_journal_id)',
+      'CREATE INDEX IF NOT EXISTS journal_dead_letter_kind_idx '
+      'ON journal_dead_letters (kind, source_journal_id)',
     );
   }
 

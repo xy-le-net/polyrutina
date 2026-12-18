@@ -25,7 +25,6 @@ import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/shared/application/downloads.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
-import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
@@ -58,6 +57,35 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   int _importConflictCount = 0;
   bool _sizeLoaded = false;
   bool _compacting = false;
+
+  // Journal layer subscription: diagnostics counts refresh on notify.
+  Object? _journalListen;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final journal = ref.read(journalLayerProvider);
+    if (!identical(_journalListen, journal)) {
+      if (_journalListen is ChangeNotifier) {
+        (_journalListen as ChangeNotifier).removeListener(_onJournalChanged);
+      }
+      _journalListen = journal;
+      journal.addListener(_onJournalChanged);
+    }
+    if (!_sizeLoaded) _refreshSize();
+  }
+
+  @override
+  void dispose() {
+    if (_journalListen is ChangeNotifier) {
+      (_journalListen as ChangeNotifier).removeListener(_onJournalChanged);
+    }
+    super.dispose();
+  }
+
+  void _onJournalChanged() {
+    if (mounted) setState(() {});
+  }
 
   String _fmtSize(int bytes, Translate t) {
     if (bytes <= 0) return '0 ${t('size.b')}';
@@ -110,7 +138,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
   Future<void> _showMediaList() async {
     final i18n = ref.read(i18nProvider)!;
-    final leftHanded = ref.read(operationalLayerProvider).leftHanded;
     final traces = ref.read(traceLayerProvider).traces.values.toList();
     final routines = ref.read(routineLayerProvider);
     final entries = <_MediaListEntry>[];
@@ -417,11 +444,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               Padding(
                 padding: EdgeInsets.symmetric(vertical: metrics.unit(0.2)),
                 child: Align(
-                  // Near the thumb: right edge for the right hand,
-                  // left edge for the left hand.
-                  alignment: leftHanded
-                      ? Alignment.centerLeft
-                      : Alignment.centerRight,
+                  alignment: AlignmentDirectional.centerEnd,
                   child: LinkText(
                     text: i18n.t('common.ok'),
                     fontSize: metrics.actionFontSize,
@@ -634,23 +657,26 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _showProjectionFailures() async {
+  /// Shows the diagnostic list for one kind: disputable rows or noop
+  /// records. Each entry carries projection, source key, stage, error,
+  /// and (for noop) the unknown action. The correction mark is called
+  /// out when present.
+  Future<void> _showDiagnostics({required JournalDiagnosticKind kind}) async {
     final i18n = ref.read(i18nProvider)!;
-    final leftHanded = ref.read(operationalLayerProvider).leftHanded;
-    final failures = ref.read(journalLayerProvider).projectionFailures;
-    if (failures.isEmpty) {
+    final journal = ref.read(journalLayerProvider);
+    final all = journal.diagnostics.where((d) => d.kind == kind).toList();
+    if (all.isEmpty) {
       await showNotice(context, title: i18n.t('import.empty'));
       return;
     }
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(i18n.t('bort.dlo')),
-        // Actions hug the thumb: right edge for the right hand,
-        // left edge for the left hand.
-        actionsAlignment: leftHanded
-            ? MainAxisAlignment.start
-            : MainAxisAlignment.end,
+        title: Text(
+          kind == JournalDiagnosticKind.noop
+              ? i18n.t('bort.dlo.noop')
+              : i18n.t('bort.dlo.damaged'),
+        ),
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
@@ -658,10 +684,17 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final failure in failures) ...[
-                  Text(failure.projection),
-                  SelectableText(failure.sourceKey),
-                  Text(failure.error),
+                for (final d in all) ...[
+                  Text(
+                    d.projection +
+                        (d.kind == JournalDiagnosticKind.noop &&
+                                d.action.isNotEmpty
+                            ? ' · ${d.action}'
+                            : '') +
+                        ((d.flags & 0x80) != 0 ? ' · ✎' : ''),
+                  ),
+                  SelectableText(d.sourceKey),
+                  Text(d.error),
                   const Divider(),
                 ],
               ],
@@ -681,6 +714,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   Future<void> _reviewImportConflicts() async {
     final i18n = ref.read(i18nProvider)!;
     final journal = ref.read(journalLayerProvider);
+    final bort = ref.read(operationalLayerProvider);
     while (mounted) {
       final conflicts = await journal.repository.unresolvedImportConflicts();
       if (!mounted) return;
@@ -706,6 +740,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           conflict.id,
           choice.resolution,
           mergedBody: mergedBody,
+          resolvedBy: bort.deviceId,
         );
       } catch (error) {
         if (mounted) await showNotice(context, title: '$error');
@@ -744,83 +779,74 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     return showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final metrics = BortMetrics.of(context, compact: true);
-          return AlertDialog(
-            title: Text(i18n.t('import.merge')),
-            content: SizedBox(
-              width: 640,
-              child: SingleChildScrollView(
-                child: Column(
-                  children: [
-                    for (final key in keys)
-                      Row(
-                        children: [
-                          Expanded(flex: 2, child: Text(key)),
-                          DropdownButton<bool>(
-                            value: choices[key] ?? false,
-                            items: [
-                              DropdownMenuItem(
-                                value: false,
-                                child: Text(i18n.t('import.actual')),
-                              ),
-                              DropdownMenuItem(
-                                value: true,
-                                child: Text(i18n.t('import.candidate')),
-                              ),
-                            ],
-                            onChanged: (value) {
-                              if (value == null) return;
-                              setDialogState(() => choices[key] = value);
-                            },
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: Text(
-                              jsonEncode(
-                                choices[key] == true
-                                    ? newValue[key]
-                                    : oldValue[key],
-                              ),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(i18n.t('import.merge')),
+          content: SizedBox(
+            width: 640,
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (final key in keys)
+                    Row(
+                      children: [
+                        Expanded(flex: 2, child: Text(key)),
+                        DropdownButton<bool>(
+                          value: choices[key] ?? false,
+                          items: [
+                            DropdownMenuItem(
+                              value: false,
+                              child: Text(i18n.t('import.actual')),
                             ),
+                            DropdownMenuItem(
+                              value: true,
+                              child: Text(i18n.t('import.candidate')),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setDialogState(() => choices[key] = value);
+                          },
+                        ),
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            jsonEncode(
+                              choices[key] == true
+                                  ? newValue[key]
+                                  : oldValue[key],
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ],
-                      ),
-                  ],
-                ),
+                        ),
+                      ],
+                    ),
+                ],
               ),
             ),
-            actions: [
-              ActionRow(
-                near: LinkText(
-                  text: i18n.t('import.merge'),
-                  fontSize: metrics.actionFontSize,
-                  padding: metrics.actionPadding,
-                  onTap: () {
-                    final merged = <String, dynamic>{};
-                    for (final key in keys) {
-                      final useNew = choices[key] ?? false;
-                      if (useNew && newValue.containsKey(key)) {
-                        merged[key] = newValue[key];
-                      } else if (oldValue.containsKey(key)) {
-                        merged[key] = oldValue[key];
-                      }
-                    }
-                    Navigator.of(dialogContext).pop(jsonEncode(merged));
-                  },
-                ),
-                far: LinkText(
-                  text: i18n.t('common.cancel'),
-                  fontSize: metrics.actionFontSize,
-                  padding: metrics.actionPadding,
-                  onTap: () => Navigator.of(dialogContext).pop(),
-                ),
-              ),
-            ],
-          );
-        },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(i18n.t('common.cancel')),
+            ),
+            TextButton(
+              onPressed: () {
+                final merged = <String, dynamic>{};
+                for (final key in keys) {
+                  final useNew = choices[key] ?? false;
+                  if (useNew && newValue.containsKey(key)) {
+                    merged[key] = newValue[key];
+                  } else if (oldValue.containsKey(key)) {
+                    merged[key] = oldValue[key];
+                  }
+                }
+                Navigator.of(dialogContext).pop(jsonEncode(merged));
+              },
+              child: Text(i18n.t('import.merge')),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1014,40 +1040,16 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!_sizeLoaded) _refreshSize();
-  }
-
-  Future<void> _retryProjection(String name) async {
-    final i18n = ref.read(i18nProvider)!;
-    try {
-      await ref.read(journalLayerProvider).retryProjection(name);
-      if (mounted) {
-        await showNotice(
-          context,
-          title: '${i18n.t('bort.dlo.recovered')}: $name',
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        await showNotice(
-          context,
-          title: '${i18n.t('bort.dlo.retry_failed')}: $error',
-        );
-      }
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
     ref.watch(i18nProvider);
     // Root-level archive imports bump the counter; refresh sizes and
     // conflict counts in response, even when this panel is off-screen.
     ref.listen<int>(dataRefreshTickProvider, (_, __) => _refreshSize());
-    final failures = ref.watch(journalLayerProvider).projectionFailures;
     final bort = ref.read(operationalLayerProvider);
+    final journal = ref.read(journalLayerProvider);
+    final disputableCount = journal.disputableCount;
+    final noopCount = journal.noopCount;
     final i18n = ref.read(i18nProvider)!;
     final fg = bort.fg;
     final mid = bort.mid;
@@ -1100,6 +1102,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           spec: PultSpec(
             id: 'reload',
             icon: Icons.refresh,
+            label: i18n.t('bort.reload'),
             confirm: true,
             onTap: _reload,
             longSubs: () => [
@@ -1174,6 +1177,12 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       ),
     );
 
+    // Diagnostic row: three tappable counters (disputable rows,
+    // unresolved import conflicts, noop records), plus the DLO export
+    // pult. A counter is shown only when non-zero; a gap before the
+    // pult appears only when a counter is present (no drift on empty).
+    final hasDiagnostics =
+        disputableCount > 0 || _importConflictCount > 0 || noopCount > 0;
     final dloRow = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
@@ -1182,38 +1191,40 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
         content: HelpLabel(
           helpKey: 'bort.dlo',
           text: i18n.t('bort.dlo'),
-          style: TextStyle(color: failures.isNotEmpty ? fgsignal : fg),
+          style: TextStyle(color: hasDiagnostics ? fgsignal : fg),
           textAlign: TextAlign.end,
         ),
         controls: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (failures.isNotEmpty) ...[
-              Text(
-                '${failures.length}',
-                style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
+            if (disputableCount > 0)
+              _diagCounter(
+                glyph: '⚠︎',
+                count: disputableCount,
+                fgsignal: fgsignal,
+                onTap: () =>
+                    _showDiagnostics(kind: JournalDiagnosticKind.disputable),
               ),
-              SizedBox(width: side * 0.15),
-            ],
+            if (_importConflictCount > 0)
+              _diagCounter(
+                glyph: '⇄',
+                count: _importConflictCount,
+                fgsignal: fgsignal,
+                onTap: _reviewImportConflicts,
+              ),
+            if (noopCount > 0)
+              _diagCounter(
+                glyph: '∅',
+                count: noopCount,
+                fgsignal: fgsignal,
+                onTap: () => _showDiagnostics(kind: JournalDiagnosticKind.noop),
+              ),
+            if (hasDiagnostics) SizedBox(width: side * 0.15),
             Pult(
               spec: PultSpec(
                 id: 'journal-dlo',
                 icon: Icons.warning_amber_outlined,
                 subsBuilder: () => [
-                  PultSpec(
-                    id: 'dlo-projection',
-                    icon: Icons.broken_image_outlined,
-                    label: '${i18n.t('bort.dlo.damaged')} (${failures.length})',
-                    onTap: _showProjectionFailures,
-                  ),
-                  PultSpec(
-                    id: 'dlo-conflicts',
-                    icon: Icons.compare_arrows,
-                    label:
-                        '${i18n.t('import.conflicts_prefix')} '
-                        '($_importConflictCount)',
-                    onTap: _reviewImportConflicts,
-                  ),
                   PultSpec(
                     id: 'dlo-export',
                     icon: Icons.archive_outlined,
@@ -1222,7 +1233,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                   ),
                 ],
               ),
-              fg: fgsignal,
+              fg: hasDiagnostics ? fgsignal : fg,
               bg: bg,
               signal: fgsignal,
               overrideSize: side,
@@ -1236,45 +1247,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       journalRow,
       mediaRow,
       dloRow,
-      if (failures.isNotEmpty) ...[
-        for (final failure in failures) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(failure.projection, style: TextStyle(color: fgsignal)),
-                SelectableText(
-                  '${i18n.t('bort.dlo.source')}: ${failure.sourceKey}',
-                  style: TextStyle(color: fgsignal, fontFamily: 'monospace'),
-                ),
-                Text(
-                  '${i18n.t('bort.dlo.error')}: ${failure.error}',
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: fgsignal),
-                ),
-              ],
-            ),
-          ),
-          _pultRow(
-            helpKey: 'bort.dlo.retry',
-            label: i18n.t('bort.dlo.retry'),
-            fg: fgsignal,
-            pult: Pult(
-              spec: PultSpec(
-                id: 'retry-${failure.projection}',
-                icon: Icons.replay,
-                onTap: () => _retryProjection(failure.projection),
-              ),
-              fg: fgsignal,
-              bg: bg,
-              signal: fgsignal,
-              overrideSize: side,
-            ),
-          ),
-        ],
-      ],
       divider(),
       _pultRow(
         helpKey: 'bort.export',
@@ -1351,6 +1323,24 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [...group1, divider(), ...group2],
+    );
+  }
+
+  // Tappable diagnostic counter: glyph + count, monospace, signal colour.
+  Widget _diagCounter({
+    required String glyph,
+    required int count,
+    required Color fgsignal,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: LinkText(
+        text: '$glyph $count',
+        fontSize: 14,
+        fontFamily: 'monospace',
+        onTap: onTap,
+      ),
     );
   }
 

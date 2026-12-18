@@ -1,3 +1,4 @@
+// lib/core/data/journal_repository.dart
 // Journal storage port and Drift adapter; allocates immutable origin/sequence
 // identities atomically with local journal rows.
 
@@ -10,25 +11,44 @@ import 'package:polyrutina/core/data/installation_identity_store.dart';
 import 'package:polyrutina/core/domain/journal_entry.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 
-class JournalProjectionFailure {
+/// Kind of a diagnostic record: a row marked disputable (projection threw)
+/// or a noop (unknown action, deliberately skipped).
+enum JournalDiagnosticKind { disputable, noop }
+
+/// A diagnostic record for a row marked disputable or a noop record.
+class JournalDiagnostic {
+  final int id;
   final int sourceJournalId;
   final String sourceKey;
   final String projection;
+  final JournalDiagnosticKind kind;
   final String stage;
   final String error;
   final int failedAt;
   final int attempts;
-  final bool disputed;
+  final int type;
+  final String body;
 
-  const JournalProjectionFailure({
+  // Unknown action value for a noop diagnostic; empty for disputable.
+  final String action;
+
+  // Flags of the source journal row (for the correction mark).
+  final int flags;
+
+  const JournalDiagnostic({
+    required this.id,
     required this.sourceJournalId,
     required this.sourceKey,
     required this.projection,
+    required this.kind,
     required this.stage,
     required this.error,
     required this.failedAt,
     required this.attempts,
-    this.disputed = false,
+    required this.type,
+    required this.body,
+    required this.action,
+    required this.flags,
   });
 }
 
@@ -77,12 +97,19 @@ abstract interface class JournalRepository {
     int flags = 0,
     int? time,
   });
-  Future<JournalImportResult> insertImported(JournalEntry entry);
+
+  /// Inserts an entry with a known identity. Used for foreign imports and
+  /// for reinstalling local rows (disputable, busted) during compaction;
+  /// a null sourceId is allowed (local rows have none). A mismatch on the
+  /// same (origin, seq) yields a conflict.
+  Future<JournalImportResult> insertWithIdentity(JournalEntry entry);
+
   Future<List<JournalImportConflict>> unresolvedImportConflicts();
   Future<void> resolveImportConflict(
     int id,
     String resolution, {
     String? mergedBody,
+    String? resolvedBy,
   });
   Future<Map<String, Map<int, int>>> sourceIdMappings();
   Future<Map<String, Map<String, String>>> mediaPathMappings();
@@ -91,21 +118,34 @@ abstract interface class JournalRepository {
     required String sourcePath,
     required String localPath,
   });
-  Future<void> recordProjectionFailure({
+  Future<void> deleteMediaPathMapping({
+    required String originKey,
+    required String sourcePath,
+  });
+
+  /// Records a diagnostic (disputable or noop) for a journal row.
+  Future<void> recordDiagnostic({
     required JournalEntry entry,
     required String projection,
-    required Object error,
+    required JournalDiagnosticKind kind,
+    required String stage,
+    required String error,
+    String? action,
   });
-  Future<List<JournalProjectionFailure>> unresolvedProjectionFailures();
-  Future<void> markProjectionHealthy(String projection);
+
+  Future<List<JournalDiagnostic>> listDiagnostics();
+
+  /// Marks a journal row `disputable` so it is skipped on later pumps.
+  Future<void> markDisputable(int journalId);
+
   Stream<int> watchLastEntryId();
   Future<List<JournalEntry>> entriesAfter(int fromId, {int? type});
   Future<List<JournalEntry>> all();
   Future<void> clearEntries();
   Future<void> clearAll();
-  Future<int> deleteSynced();
-  Future<int> countSynced();
-  Future<void> markSynced(int id);
+  Future<int> deleteAnchored();
+  Future<int> countAnchored();
+  Future<void> markAnchored(int id);
   Future<int> countEntries();
   Future<int> lastEntryId();
   Future<void> reclaimSpace();
@@ -275,14 +315,14 @@ class DriftJournalRepository implements JournalRepository {
   }
 
   @override
-  Future<JournalImportResult> insertImported(JournalEntry entry) async {
+  Future<JournalImportResult> insertWithIdentity(JournalEntry entry) async {
     await initialize();
     final sourceId = entry.sourceId;
-    if (entry.seq <= 0 ||
-        entry.seq >= _maxSequence ||
-        sourceId == null ||
-        sourceId <= 0) {
-      throw ArgumentError('An imported journal entry has an invalid identity.');
+    if (entry.seq <= 0 || entry.seq >= _maxSequence) {
+      throw ArgumentError('A journal entry has an invalid identity.');
+    }
+    if (sourceId != null && sourceId <= 0) {
+      throw ArgumentError('A source journal ID must be positive.');
     }
     return _db.transaction(() async {
       final originId = await _originIdFor(entry.originKey);
@@ -298,7 +338,9 @@ class DriftJournalRepository implements JournalRepository {
             existing.time == entry.time &&
             existing.flags == entry.flags &&
             existing.body == entry.body) {
-          await _attachSourceId(originId, existing.id, sourceId);
+          if (sourceId != null) {
+            await _attachSourceId(originId, existing.id, sourceId);
+          }
           return JournalImportResult(
             status: JournalImportStatus.duplicate,
             existing: existing,
@@ -318,17 +360,19 @@ class DriftJournalRepository implements JournalRepository {
         );
       }
 
-      final existingSource = await _db
-          .customSelect(
-            'SELECT id FROM journal WHERE origin_id = ? AND source_id = ?',
-            variables: [Variable<int>(originId), Variable<int>(sourceId)],
-          )
-          .getSingleOrNull();
-      if (existingSource != null) {
-        throw StateError(
-          'Source journal ID $sourceId is already mapped for '
-          '${entry.originKey}.',
-        );
+      if (sourceId != null) {
+        final existingSource = await _db
+            .customSelect(
+              'SELECT id FROM journal WHERE origin_id = ? AND source_id = ?',
+              variables: [Variable<int>(originId), Variable<int>(sourceId)],
+            )
+            .getSingleOrNull();
+        if (existingSource != null) {
+          throw StateError(
+            'Source journal ID $sourceId is already mapped for '
+            '${entry.originKey}.',
+          );
+        }
       }
 
       final id = await _db
@@ -409,7 +453,7 @@ class DriftJournalRepository implements JournalRepository {
     final candidateHash = sha256
         .convert(
           [
-            incoming.sourceId,
+            incoming.sourceId ?? 0,
             incoming.time,
             incoming.flags,
             incoming.type,
@@ -422,19 +466,28 @@ class DriftJournalRepository implements JournalRepository {
       'INSERT OR IGNORE INTO journal_import_conflicts '
       '(origin_id, seq, existing_journal_id, candidate_source_id, '
       'candidate_time, candidate_flags, candidate_type, candidate_body, '
-      'candidate_hash, created_at, resolution, resolved_at) '
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)',
+      'candidate_hash, created_at, resolution, resolved_at, '
+      'existing_body, existing_type, existing_time, existing_flags, '
+      'existing_source_id) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)',
       variables: [
         Variable<int>(originId),
         Variable<int>(incoming.seq),
         Variable<int>(existing.id),
-        Variable<int>(incoming.sourceId!),
+        Variable<int>(incoming.sourceId ?? 0),
         Variable<int>(incoming.time),
         Variable<int>(incoming.flags),
         Variable<int>(incoming.type),
         Variable<String>(incoming.body),
         Variable<String>(candidateHash),
         Variable<int>(createdAt),
+        Variable<String>(existing.body),
+        Variable<int>(existing.type),
+        Variable<int>(existing.time),
+        Variable<int>(existing.flags),
+        // Null source_id is stored as 0 (sentinel); source ids are
+        // positive when meaningful, so 0 reads back as null.
+        Variable<int>(existing.sourceId ?? 0),
       ],
       updates: {_db.journalImportConflicts},
     );
@@ -454,10 +507,7 @@ class DriftJournalRepository implements JournalRepository {
     await initialize();
     final rows = await _db
         .customSelect(
-          'SELECT c.id, c.existing_journal_id, c.candidate_source_id, '
-          'c.candidate_time, c.candidate_flags, c.candidate_type, '
-          'c.candidate_body, c.created_at, c.resolution, '
-          'o.origin_key, o.is_local '
+          'SELECT c.*, o.origin_key, o.is_local '
           'FROM journal_import_conflicts c '
           'JOIN journal_origins o ON o.id = c.origin_id '
           'WHERE c.resolved_at IS NULL ORDER BY c.created_at, c.id',
@@ -465,13 +515,13 @@ class DriftJournalRepository implements JournalRepository {
         .get();
     final conflicts = <JournalImportConflict>[];
     for (final row in rows) {
-      final existing = await _entryById(row.read<int>('existing_journal_id'));
       final originKey = row.read<bool>('is_local')
           ? _localOriginKey
           : row.read<String?>('origin_key');
       if (originKey == null) {
         throw StateError('An import conflict has no journal origin key.');
       }
+      final existing = await _existingFromConflictRow(row, originKey);
       conflicts.add(
         JournalImportConflict(
           id: row.read<int>('id'),
@@ -494,11 +544,51 @@ class DriftJournalRepository implements JournalRepository {
     return conflicts;
   }
 
+  Future<JournalEntry> _existingFromConflictRow(
+    QueryRow row,
+    String originKey,
+  ) async {
+    final body = row.readNullable<String>('existing_body');
+    if (body != null) {
+      final existingSourceId = row.readNullable<int>('existing_source_id');
+      return JournalEntry(
+        id: row.read<int>('existing_journal_id'),
+        originKey: originKey,
+        seq: row.read<int>('seq'),
+        sourceId: (existingSourceId == null || existingSourceId == 0)
+            ? null
+            : existingSourceId,
+        time: row.readNullable<int>('existing_time') ?? 0,
+        flags: row.readNullable<int>('existing_flags') ?? 0,
+        type: row.readNullable<int>('existing_type') ?? 0,
+        body: body,
+      );
+    }
+    // Fallback for conflicts created before v7: read the journal row.
+    final journalId = row.read<int>('existing_journal_id');
+    try {
+      return await _entryById(journalId);
+    } catch (_) {
+      // The journal row is gone; synthesize a placeholder from what is left.
+      return JournalEntry(
+        id: journalId,
+        originKey: originKey,
+        seq: row.read<int>('seq'),
+        sourceId: null,
+        time: 0,
+        flags: 0,
+        type: 0,
+        body: '{}',
+      );
+    }
+  }
+
   @override
   Future<void> resolveImportConflict(
     int id,
     String resolution, {
     String? mergedBody,
+    String? resolvedBy,
   }) async {
     const resolutions = {'keep_existing', 'choose_new', 'merge', 'dead_letter'};
     if (!resolutions.contains(resolution)) {
@@ -545,21 +635,25 @@ class DriftJournalRepository implements JournalRepository {
         chosenFlags = item.existing.flags;
         chosenSourceId = item.existing.sourceId;
       }
+      final bodyMap = <String, dynamic>{
+        'action': 'resolve_import_conflict',
+        'resolution': resolution,
+        'origin_key': item.existing.originKey,
+        'seq': item.existing.seq,
+        if (resolution != 'dead_letter') ...{
+          'source_id': chosenSourceId,
+          'time': chosenTime,
+          'flags': chosenFlags,
+          'type': chosenType,
+          'body': chosenBody,
+        },
+        if (resolvedBy != null) 'resolved_by': resolvedBy,
+      };
+      // Resolution records are marked correction so the UI can show them.
       await insert(
         type: JournalType.importResolution,
-        body: jsonEncode({
-          'action': 'resolve_import_conflict',
-          'resolution': resolution,
-          'origin_key': item.existing.originKey,
-          'seq': item.existing.seq,
-          if (resolution != 'dead_letter') ...{
-            'source_id': chosenSourceId,
-            'time': chosenTime,
-            'flags': chosenFlags,
-            'type': chosenType,
-            'body': chosenBody,
-          },
-        }),
+        body: jsonEncode(bodyMap),
+        flags: JournalFlag.correction,
       );
       final int affected;
       if (resolution == 'dead_letter') {
@@ -690,10 +784,35 @@ class DriftJournalRepository implements JournalRepository {
   }
 
   @override
-  Future<void> recordProjectionFailure({
+  Future<void> deleteMediaPathMapping({
+    required String originKey,
+    required String sourcePath,
+  }) async {
+    await initialize();
+    // Deleting must not create an origin row, so resolve it without
+    // _originIdFor's insert-on-miss behavior.
+    final originId = originKey == _localOriginKey
+        ? _localOriginId
+        : await (_db.select(_db.journalOrigins)
+                ..where((origin) => origin.originKey.equals(originKey)))
+              .getSingleOrNull()
+              .then((origin) => origin?.id);
+    if (originId == null) return;
+    await (_db.delete(_db.journalMediaMappings)..where(
+          (row) =>
+              row.originId.equals(originId) & row.sourcePath.equals(sourcePath),
+        ))
+        .go();
+  }
+
+  @override
+  Future<void> recordDiagnostic({
     required JournalEntry entry,
     required String projection,
-    required Object error,
+    required JournalDiagnosticKind kind,
+    required String stage,
+    required String error,
+    String? action,
   }) async {
     await initialize();
     final originId = entry.originKey == _localOriginKey
@@ -703,88 +822,57 @@ class DriftJournalRepository implements JournalRepository {
               .getSingleOrNull()
               .then((origin) => origin?.id);
     if (originId == null) {
-      throw StateError('The failed journal entry has no registered origin.');
+      throw StateError(
+        'The diagnostic journal entry has no registered origin.',
+      );
     }
-
-    final message = '$error';
+    final message = error;
     final persistedMessage = message.length <= 2048
         ? message
         : message.substring(0, 2048);
     final failedAt = DateTime.now().millisecondsSinceEpoch;
-    await _db.transaction(() async {
-      await _db.customInsert(
-        'INSERT INTO journal_dead_letters '
-        '(origin_id, seq, source_journal_id, projection, stage, error, '
-        'failed_at, attempts, resolved_at) '
-        "VALUES (?, ?, ?, ?, 'apply', ?, ?, 1, NULL) "
-        'ON CONFLICT(origin_id, seq, projection) DO UPDATE SET '
-        'source_journal_id = excluded.source_journal_id, '
-        'stage = excluded.stage, error = excluded.error, '
-        'failed_at = excluded.failed_at, '
-        'attempts = journal_dead_letters.attempts + 1, resolved_at = NULL',
-        variables: [
-          Variable<int>(originId),
-          Variable<int>(entry.seq),
-          Variable<int>(entry.id),
-          Variable<String>(projection),
-          Variable<String>(persistedMessage),
-          Variable<int>(failedAt),
-        ],
-        updates: {_db.journalDeadLetters},
-      );
-      await _db.customInsert(
-        'INSERT INTO journal_projection_health '
-        '(projection, is_degraded, failed_journal_id, updated_at) '
-        'VALUES (?, 1, ?, ?) '
-        'ON CONFLICT(projection) DO UPDATE SET '
-        'is_degraded = 1, failed_journal_id = excluded.failed_journal_id, '
-        'updated_at = excluded.updated_at',
-        variables: [
-          Variable<String>(projection),
-          Variable<int>(entry.id),
-          Variable<int>(failedAt),
-        ],
-        updates: {_db.journalProjectionHealth},
-      );
-    });
+    await _db.customInsert(
+      'INSERT INTO journal_dead_letters '
+      '(origin_id, seq, source_journal_id, projection, kind, action, '
+      'stage, error, failed_at, attempts) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1) '
+      'ON CONFLICT(origin_id, seq, projection) DO UPDATE SET '
+      'source_journal_id = excluded.source_journal_id, '
+      'kind = excluded.kind, action = excluded.action, '
+      'stage = excluded.stage, '
+      'error = excluded.error, failed_at = excluded.failed_at, '
+      'attempts = journal_dead_letters.attempts + 1',
+      variables: [
+        Variable<int>(originId),
+        Variable<int>(entry.seq),
+        Variable<int>(entry.id),
+        Variable<String>(projection),
+        Variable<String>(kind.name),
+        // Null action (disputable records have none) is stored as an
+        // empty string; the read side treats an empty action as absent.
+        Variable<String>(action ?? ''),
+        Variable<String>(stage),
+        Variable<String>(persistedMessage),
+        Variable<int>(failedAt),
+      ],
+      updates: {_db.journalDeadLetters},
+    );
   }
 
   @override
-  Future<void> markProjectionHealthy(String projection) async {
-    await initialize();
-    final resolvedAt = DateTime.now().millisecondsSinceEpoch;
-    await _db.transaction(() async {
-      await _db.customUpdate(
-        'UPDATE journal_dead_letters SET resolved_at = ? '
-        'WHERE projection = ? AND resolved_at IS NULL',
-        variables: [Variable<int>(resolvedAt), Variable<String>(projection)],
-        updates: {_db.journalDeadLetters},
-      );
-      await _db.customInsert(
-        'INSERT INTO journal_projection_health '
-        '(projection, is_degraded, failed_journal_id, updated_at) '
-        'VALUES (?, 0, NULL, ?) '
-        'ON CONFLICT(projection) DO UPDATE SET '
-        'is_degraded = 0, failed_journal_id = NULL, updated_at = excluded.updated_at',
-        variables: [Variable<String>(projection), Variable<int>(resolvedAt)],
-        updates: {_db.journalProjectionHealth},
-      );
-    });
-  }
-
-  @override
-  Future<List<JournalProjectionFailure>> unresolvedProjectionFailures() async {
+  Future<List<JournalDiagnostic>> listDiagnostics() async {
     await initialize();
     final rows = await _db
         .customSelect(
-          'SELECT d.source_journal_id, d.origin_id, d.seq, d.projection, '
-          'd.stage, d.error, d.failed_at, d.attempts, '
+          'SELECT d.id, d.source_journal_id, d.origin_id, d.seq, d.projection, '
+          'd.kind, d.action, d.stage, d.error, d.failed_at, d.attempts, '
           'o.origin_key, o.is_local, '
+          'COALESCE(j.type, 0) AS source_type, '
+          "COALESCE(j.body, '{}') AS source_body, "
           'COALESCE(j.flags, 0) AS source_flags '
           'FROM journal_dead_letters d '
           'JOIN journal_origins o ON o.id = d.origin_id '
           'LEFT JOIN journal j ON j.id = d.source_journal_id '
-          'WHERE d.resolved_at IS NULL '
           'ORDER BY d.source_journal_id, d.id',
         )
         .get();
@@ -794,21 +882,43 @@ class DriftJournalRepository implements JournalRepository {
           ? _localOriginKey
           : row.read<String?>('origin_key');
       if (originKey == null) {
-        throw StateError('A dead-letter source has no origin key.');
+        throw StateError('A diagnostic has no origin key.');
       }
       final seq = row.read<int>('seq');
-      final flags = row.read<int>('source_flags');
-      return JournalProjectionFailure(
+      final kindName = row.read<String>('kind');
+      final kind = kindName == 'noop'
+          ? JournalDiagnosticKind.noop
+          : JournalDiagnosticKind.disputable;
+      return JournalDiagnostic(
+        id: row.read<int>('id'),
         sourceJournalId: row.read<int>('source_journal_id'),
         sourceKey: '$originKey.${seq.toString().padLeft(20, '0')}',
         projection: row.read<String>('projection'),
+        kind: kind,
         stage: row.read<String>('stage'),
         error: row.read<String>('error'),
         failedAt: row.read<int>('failed_at'),
         attempts: row.read<int>('attempts'),
-        disputed: (flags & JournalFlag.disputable) != 0,
+        type: row.read<int>('source_type'),
+        body: row.read<String>('source_body'),
+        action: row.readNullable<String>('action') ?? '',
+        flags: row.read<int>('source_flags'),
       );
     }).toList();
+  }
+
+  @override
+  Future<void> markDisputable(int journalId) async {
+    await initialize();
+    await _db.customUpdate(
+      'UPDATE journal SET flags = flags | ?1 '
+      'WHERE id = ?2 AND (flags & ?1) = 0',
+      variables: [
+        const Variable<int>(JournalFlag.disputable),
+        Variable<int>(journalId),
+      ],
+      updates: {_db.journal},
+    );
   }
 
   @override
@@ -871,41 +981,9 @@ class DriftJournalRepository implements JournalRepository {
 
   @override
   Future<void> clearEntries() async {
-    // Disputed failures are investigative: they live in DLO but do not
-    // guard source rows. Only non-disputed unresolved failures block the
-    // clear. Orphaned dead letters (whose source entry is already gone)
-    // likewise do not block: there is nothing left to protect.
-    final unresolved = await _db
-        .customSelect(
-          'SELECT COUNT(*) AS count FROM journal_dead_letters d '
-          'JOIN journal j ON j.id = d.source_journal_id '
-          'WHERE d.resolved_at IS NULL AND (j.flags & ?) = 0',
-          variables: [const Variable<int>(JournalFlag.disputable)],
-        )
-        .getSingle()
-        .then((row) => row.read<int>('count'));
-    if (unresolved > 0) {
-      throw StateError(
-        'Cannot compact the journal while projection failures are unresolved.',
-      );
-    }
-
-    // Only unresolved import conflicts guard source rows. Resolved
-    // conflicts (choose_new, keep_existing, merge) have already been
-    // adjudicated; leaving them countable blocked compaction forever
-    // after the first resolution.
-    final unresolvedConflicts = await _db
-        .customSelect(
-          'SELECT COUNT(*) AS count FROM journal_import_conflicts '
-          'WHERE resolved_at IS NULL',
-        )
-        .getSingle()
-        .then((row) => row.read<int>('count'));
-    if (unresolvedConflicts > 0) {
-      throw StateError(
-        'Cannot compact the journal while import conflicts are unresolved.',
-      );
-    }
+    // Nothing blocks: disputed rows, noop records, and unresolved import
+    // conflicts do not guard journal rows. Conflicts are self-sufficient
+    // (they carry the existing body inline) and survive the wipe.
     await _db.delete(_db.journal).go();
   }
 
@@ -915,48 +993,38 @@ class DriftJournalRepository implements JournalRepository {
     await _db.transaction(() async {
       await _db.delete(_db.journal).go();
       await _db.delete(_db.journalDeadLetters).go();
-      await _db.delete(_db.journalProjectionHealth).go();
       await _db.delete(_db.journalImportConflicts).go();
     });
   }
 
   @override
-  Future<int> deleteSynced() {
+  Future<int> deleteAnchored() {
     return _db.customUpdate(
-      'DELETE FROM journal '
-      'WHERE (flags & ?1) != 0 '
-      'AND NOT EXISTS ('
-      'SELECT 1 FROM journal_dead_letters d '
-      'WHERE d.origin_id = journal.origin_id '
-      'AND d.seq = journal.seq AND d.resolved_at IS NULL) '
-      'AND NOT EXISTS ('
-      'SELECT 1 FROM journal_import_conflicts c '
-      'WHERE c.origin_id = journal.origin_id AND c.seq = journal.seq)',
-      variables: [const Variable<int>(JournalFlag.synced)],
+      'DELETE FROM journal WHERE (flags & ?1) != 0',
+      variables: [const Variable<int>(JournalFlag.anchored)],
       updates: {_db.journal},
     );
   }
 
   @override
-  Future<int> countSynced() async {
+  Future<int> countAnchored() async {
     final count = _db.journal.id.count();
     final query = _db.selectOnly(_db.journal)
       ..addColumns([count])
       ..where(
         _db.journal.flags
-            .bitwiseAnd(const Constant(JournalFlag.synced))
-            .equals(JournalFlag.synced),
+            .bitwiseAnd(const Constant(JournalFlag.anchored))
+            .equals(JournalFlag.anchored),
       );
     final row = await query.getSingle();
     return row.read(count) ?? 0;
   }
 
   @override
-  Future<void> markSynced(int id) async {
+  Future<void> markAnchored(int id) async {
     await _db.customUpdate(
-      'UPDATE journal SET flags = flags | ?1 '
-      'WHERE id = ?2 AND (flags & ?1) = 0',
-      variables: [const Variable<int>(JournalFlag.synced), Variable<int>(id)],
+      'UPDATE journal SET flags = flags | ?1 WHERE id = ?2 AND (flags & ?1) = 0',
+      variables: [const Variable<int>(JournalFlag.anchored), Variable<int>(id)],
       updates: {_db.journal},
     );
   }

@@ -1,30 +1,25 @@
 // tools/nightscribe/nightscribe_injections.dart
-// Failure, dead-letter, and import-conflict injections. Two families of
-// entry points are provided.
+// Failure, diagnostic, and import-conflict injections.
 //
-// Inline path (used by the plan cycle):
-//   injectOneFailure — writes one disputable journal row of a randomly
-//     chosen kind (routine, trace, field, template) at the given time.
-//     Routine and field projections throw on unknown actions, which the
-//     journal layer records as a dead letter automatically; trace
-//     (lenient) and template (absent) need an explicit dead letter.
-//   recordDeadLetter — writes the explicit dead letter for a failure
-//     whose projection would not have produced one.
-//   injectOneConflict — clones a random existing row with a divergent
-//     body and routes it through JournalLayer.importEntry, producing
-//     an import conflict on success.
+// Two kinds of injected failure:
+//   - noop: a valid JSON body with an unknown action. The owning
+//     projection reports it via JournalLayer.reportNoop; the row is
+//     NOT marked (the projection keeps working, the cursor advances).
+//   - disputable: a damaged body (invalid JSON). The projection throws
+//     on decode; JournalLayer.pump catches it, marks the row with
+//     JournalFlag.disputable, and records a diagnostic.
 //
-// Batch path (retained for a post-plan bulk pass, not used by the plan):
-//   runInjections — writes one failure per kind, an explicit dead letter
-//     per kind, and N import conflicts, all stamped at one moment.
+// Both kinds are handled by the projection / pump; the injector does
+// not mark rows itself and does not call recordDeadLetter — that path
+// is retired.
 //
-// writeDlo captures unresolved projection failures and import conflicts
-// into a single JSON document; the runner calls it after the plan
-// finishes.
+// Import conflicts are produced by cloning a random existing row with a
+// divergent body and routing it through JournalLayer.importEntry; the
+// repository records the conflict in journal_import_conflicts.
 //
-// Automatic dead letters appear at the moment of injection, long before
-// any compaction. Compaction must therefore preserve disputable rows
-// and their dead letters; see journal_compactor.dart.
+// writeDlo serializes the current diagnostics (disputable + noop) and
+// the accumulated import conflicts into one JSON document with three
+// sections; conflicts captured before resolution may be passed in.
 
 import 'dart:convert';
 import 'dart:io';
@@ -42,13 +37,24 @@ import 'nightscribe_plan.dart' show NightscribeLayers;
 /// One injected failure, retained for reports and golden files.
 class InjectedFailure {
   final int journalId;
+
+  /// Target kind: 'routine' | 'trace' | 'field'.
   final String kind;
+
+  /// 'noop' (unknown action) or 'disputable' (damaged body).
+  final String mode;
+
   final String body;
+
   const InjectedFailure({
     required this.journalId,
     required this.kind,
+    required this.mode,
     required this.body,
   });
+
+  @override
+  String toString() => 'InjectedFailure($kind/$mode, id=$journalId)';
 }
 
 /// One injected import conflict, retained so the pipeline can resolve it
@@ -56,32 +62,34 @@ class InjectedFailure {
 class InjectedConflict {
   final int conflictId;
   final String existingKey;
+
   const InjectedConflict({required this.conflictId, required this.existingKey});
 }
 
-/// Result of a full injection pass.
+/// Result of a full injection pass (batch helper).
 class NightscribeInjectionReport {
   final List<InjectedFailure> failures;
-  final int deadLetters;
   final List<InjectedConflict> conflicts;
   final String? dloPath;
-  final int dloFailures;
+  final int dloDisputable;
+  final int dloNoop;
   final int dloConflicts;
 
   const NightscribeInjectionReport({
     required this.failures,
-    required this.deadLetters,
     required this.conflicts,
     required this.dloPath,
-    required this.dloFailures,
+    required this.dloDisputable,
+    required this.dloNoop,
     required this.dloConflicts,
   });
 
   @override
   String toString() =>
-      'injections(failures: ${failures.length}, deadLetters: $deadLetters, '
+      'injections(failures: ${failures.length}, '
       'conflicts: ${conflicts.length}, dlo: $dloPath '
-      '[failures: $dloFailures, conflicts: $dloConflicts])';
+      '[disputable: $dloDisputable, noop: $dloNoop, '
+      'conflicts: $dloConflicts])';
 }
 
 /// Configuration for the batch injection helper. `forK` scales the
@@ -90,16 +98,12 @@ class NightscribeInjectionConfig {
   final int routineFailures;
   final int traceFailures;
   final int fieldFailures;
-  final int templateFailures;
-  final int explicitDeadLetters;
   final int importConflicts;
 
   const NightscribeInjectionConfig({
     this.routineFailures = 1,
     this.traceFailures = 1,
     this.fieldFailures = 1,
-    this.templateFailures = 1,
-    this.explicitDeadLetters = 1,
     this.importConflicts = 1,
   });
 
@@ -109,91 +113,54 @@ class NightscribeInjectionConfig {
       routineFailures: scale,
       traceFailures: scale,
       fieldFailures: scale,
-      templateFailures: scale,
-      explicitDeadLetters: 1,
       importConflicts: scale,
     );
   }
 }
 
-/// Writes a disputable journal row of [type] with an unknown-action body.
-/// The journal layer tries to apply it to any projection registered for
-/// [type]; a throw is recorded as a dead letter automatically, and since
-/// the row is disputable the projection cursor advances. Kinds whose
-/// projection is lenient (trace) or absent (template) stay inert and
-/// need an explicit dead letter through recordDeadLetter.
+/// Writes one injected failure row of [type] and [kind] in [mode],
+/// stamped at [at]. The row is stamped with [at] via `log(time: at)`,
+/// which marks it `nightscribe`.
 Future<InjectedFailure> _injectOne(
   NightscribeLayers layers,
   int type,
   String kind,
+  String mode,
   int at,
 ) async {
-  final body = jsonEncode({
-    'action': '__nightscribe_injected_$kind',
-    'payload': 'injected row of kind $kind',
-  });
-  final id = await layers.journal.log(
-    type: type,
-    body: body,
-    flags: JournalFlag.disputable,
-    time: at,
-  );
-  return InjectedFailure(journalId: id, kind: kind, body: body);
-}
-
-/// Explicit dead letter for [failure] on [projection]. Needed when the
-/// projection for the entry's type is lenient or absent, so no automatic
-/// dead letter would exist for it.
-Future<void> _recordOneDeadLetter(
-  NightscribeLayers layers,
-  InjectedFailure failure,
-  String projection,
-) async {
-  final all = await layers.journal.repository.all();
-  JournalEntry? found;
-  for (final e in all) {
-    if (e.id == failure.journalId) {
-      found = e;
-      break;
-    }
+  final String body;
+  if (mode == 'noop') {
+    body = jsonEncode({
+      'action': '__nightscribe_injected_$kind',
+      'payload': 'injected noop row of kind $kind',
+    });
+  } else {
+    // Damaged body: invalid JSON, so jsonDecode throws in the
+    // projection, and pump marks the row disputable.
+    body = '{not-json';
   }
-  if (found == null) return;
-  await layers.journal.repository.recordProjectionFailure(
-    entry: found,
-    projection: projection,
-    error: 'nightscribe: explicit dead letter for ${failure.kind}',
-  );
+  final id = await layers.journal.log(type: type, body: body, time: at);
+  return InjectedFailure(journalId: id, kind: kind, mode: mode, body: body);
 }
 
-// ---- Inline entry points ----
-
-/// Injects one disputable failure at [at], choosing the kind uniformly.
-/// Returns the failure record for the caller to collect. The automatic
-/// dead letter for routine and field kinds is produced by the journal
-/// layer at the moment of this call; trace and template kinds need a
-/// follow-up recordDeadLetter.
+/// Injects one failure at [at], choosing the target kind and mode
+/// uniformly. Returns the failure record for the caller to collect.
+/// Both modes are handled by the projection / pump — no explicit dead
+/// letter is needed.
 Future<InjectedFailure?> injectOneFailure(
   NightscribeLayers layers,
   Random rng,
   int at,
 ) async {
-  const choices = <(int, String)>[
+  const kinds = <(int, String)>[
     (JournalType.routine, 'routine'),
     (JournalType.trace, 'trace'),
     (JournalType.fieldNode, 'field'),
-    (JournalType.template, 'template'),
   ];
-  final (type, kind) = choices[rng.nextInt(choices.length)];
-  return _injectOne(layers, type, kind, at);
+  final (type, kind) = kinds[rng.nextInt(kinds.length)];
+  final mode = rng.nextBool() ? 'noop' : 'disputable';
+  return _injectOne(layers, type, kind, mode, at);
 }
-
-/// Records the explicit dead letter for [failure]. Public wrapper over
-/// the private helper so the plan can call it from the cycle.
-Future<void> recordDeadLetter(
-  NightscribeLayers layers,
-  InjectedFailure failure,
-  String projection,
-) => _recordOneDeadLetter(layers, failure, projection);
 
 /// Injects one import conflict at [at]: clones a random existing row
 /// with a divergent body, routes it through JournalLayer.importEntry,
@@ -234,69 +201,41 @@ Future<InjectedConflict?> injectOneConflict(
   return null;
 }
 
-// ---- Batch entry point ----
-
-/// Clones an existing row's identity with a divergent body and pushes it
-/// through JournalLayer.importEntry, which records a conflict in the
-/// database for review. Batch helper; the plan uses injectOneConflict.
-Future<List<InjectedConflict>> _injectConflicts(
-  NightscribeLayers layers,
-  int count,
-) async {
-  final all = await layers.journal.repository.all();
-  if (all.isEmpty) return const [];
-  final pool = List<JournalEntry>.from(all)
-    ..removeWhere((e) => e.sourceId != null);
-  if (pool.isEmpty) return const [];
-  pool.shuffle();
-  final out = <InjectedConflict>[];
-  for (var i = 0; i < count && i < pool.length; i++) {
-    final existing = pool[i];
-    final divergent = JournalEntry(
-      id: existing.id,
-      originKey: existing.originKey,
-      seq: existing.seq,
-      sourceId: 900000 + i,
-      time: existing.time + 1,
-      flags: existing.flags,
-      type: existing.type,
-      body: jsonEncode({
-        '__nightscribe_conflict': true,
-        'original_body': existing.body,
-      }),
-    );
-    final result = await layers.journal.importEntry(divergent);
-    if (result.status == JournalImportStatus.conflict &&
-        result.conflictId != null) {
-      out.add(
-        InjectedConflict(
-          conflictId: result.conflictId!,
-          existingKey: existing.key,
-        ),
-      );
-    }
-  }
-  return out;
-}
-
 /// Writes the DLO document to [outDir]/dlo.json and returns its path.
-/// Captures whatever the repository reports as unresolved projection
-/// failures and unresolved import conflicts at the moment of the call.
-Future<String> writeDlo(NightscribeLayers layers, Directory outDir) async {
-  final failures = await layers.journal.repository
-      .unresolvedProjectionFailures();
-  final conflicts = await layers.journal.repository.unresolvedImportConflicts();
-  final payload = DloArchive.encode(failures: failures, conflicts: conflicts);
+/// Serializes current diagnostics (disputable + noop) together with
+/// [accumulatedConflicts] (snapshotted before they were resolved) and
+/// the still-unresolved conflicts, deduped by conflict id.
+Future<String> writeDlo(
+  NightscribeLayers layers,
+  Directory outDir, {
+  List<JournalImportConflict> accumulatedConflicts = const [],
+}) async {
+  final diagnostics = layers.journal.diagnostics;
+  final unresolved = await layers.journal.repository
+      .unresolvedImportConflicts();
+  final byId = <int, JournalImportConflict>{};
+  for (final c in accumulatedConflicts) {
+    byId[c.id] = c;
+  }
+  for (final c in unresolved) {
+    byId.putIfAbsent(c.id, () => c);
+  }
+  final combined = byId.values.toList()..sort((a, b) => a.id.compareTo(b.id));
+
+  final payload = DloArchive.encode(
+    diagnostics: diagnostics,
+    conflicts: combined,
+  );
   await outDir.create(recursive: true);
   final file = File(p.join(outDir.path, 'dlo.json'));
   await file.writeAsString(payload, flush: true);
   return file.path;
 }
 
-/// Batch pass: writes one failure per kind, an explicit dead letter per
-/// kind, and N import conflicts, all stamped at one moment, then writes
-/// the DLO. The plan does not call this; it is retained for callers that
-/// want a single concentrated burst instead of inline injection.
+/// Batch pass: writes one failure of each kind in each mode, plus N
+/// import conflicts, all stamped at one moment, then writes the DLO.
+/// The plan does not call this; it is retained for callers that want a
+/// concentrated burst instead of inline injection.
 Future<NightscribeInjectionReport> runInjections({
   required NightscribeLayers layers,
   required NightscribeInjectionConfig config,
@@ -305,51 +244,63 @@ Future<NightscribeInjectionReport> runInjections({
 }) async {
   final failures = <InjectedFailure>[];
   for (var i = 0; i < config.routineFailures; i++) {
-    failures.add(await _injectOne(layers, JournalType.routine, 'routine', at));
+    failures.add(
+      await _injectOne(
+        layers,
+        JournalType.routine,
+        'routine',
+        i.isEven ? 'noop' : 'disputable',
+        at,
+      ),
+    );
   }
   for (var i = 0; i < config.traceFailures; i++) {
-    failures.add(await _injectOne(layers, JournalType.trace, 'trace', at));
+    failures.add(
+      await _injectOne(
+        layers,
+        JournalType.trace,
+        'trace',
+        i.isEven ? 'noop' : 'disputable',
+        at,
+      ),
+    );
   }
   for (var i = 0; i < config.fieldFailures; i++) {
-    failures.add(await _injectOne(layers, JournalType.fieldNode, 'field', at));
-  }
-  for (var i = 0; i < config.templateFailures; i++) {
     failures.add(
-      await _injectOne(layers, JournalType.template, 'template', at),
+      await _injectOne(
+        layers,
+        JournalType.fieldNode,
+        'field',
+        i.isEven ? 'noop' : 'disputable',
+        at,
+      ),
     );
   }
 
-  final perKind = <String, List<InjectedFailure>>{};
-  for (final f in failures) {
-    perKind.putIfAbsent(f.kind, () => []).add(f);
+  final rng = Random(0);
+  final conflicts = <InjectedConflict>[];
+  for (var i = 0; i < config.importConflicts; i++) {
+    final c = await injectOneConflict(layers, rng, at);
+    if (c != null) conflicts.add(c);
   }
-  var deadLetters = 0;
-  for (final entry in perKind.entries) {
-    final list = entry.value;
-    final take = list.length < config.explicitDeadLetters
-        ? list.length
-        : config.explicitDeadLetters;
-    for (var i = 0; i < take; i++) {
-      final f = list[i];
-      await _recordOneDeadLetter(layers, f, 'nightscribe-${f.kind}');
-      deadLetters++;
-    }
-  }
-
-  final conflicts = await _injectConflicts(layers, config.importConflicts);
 
   final dloPath = await writeDlo(layers, outDir);
-  final dloFailures = await layers.journal.repository
-      .unresolvedProjectionFailures();
-  final dloConflicts = await layers.journal.repository
+  final diagnostics = layers.journal.diagnostics;
+  final dispCount = diagnostics
+      .where((d) => d.kind == JournalDiagnosticKind.disputable)
+      .length;
+  final noopCount = diagnostics
+      .where((d) => d.kind == JournalDiagnosticKind.noop)
+      .length;
+  final unresolved = await layers.journal.repository
       .unresolvedImportConflicts();
 
   return NightscribeInjectionReport(
     failures: failures,
-    deadLetters: deadLetters,
     conflicts: conflicts,
     dloPath: dloPath,
-    dloFailures: dloFailures.length,
-    dloConflicts: dloConflicts.length,
+    dloDisputable: dispCount,
+    dloNoop: noopCount,
+    dloConflicts: unresolved.length,
   );
 }

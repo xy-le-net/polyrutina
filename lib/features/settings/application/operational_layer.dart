@@ -270,26 +270,44 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   }
 
   void _applySeriesEntry(JournalEntry e) {
-    try {
-      final data = jsonDecode(e.body) as Map<String, dynamic>;
-      if (data['action'] != 'period_month') return;
-      final kind = data['kind'] as String?;
-      if (kind == null) return;
-      final s = series[kind];
-      if (s == null) return;
-      final fieldId = (data['field_id'] as num?)?.toInt() ?? 0;
-      final year = (data['year'] as num?)?.toInt();
-      final month = (data['month'] as num?)?.toInt();
-      final days = data['days'];
-      if (year == null || month == null || days is! Map) return;
-      for (final dk in days.keys) {
-        final d = int.tryParse(dk.toString());
-        if (d == null) continue;
-        final v = (days[dk] as num?)?.toInt() ?? 0;
-        s.addDay(fieldId, year, month, d, v, persist: false);
-      }
-      unawaited(s.saveNow());
-    } catch (_) {}
+    // Damaged bodies throw (the pump marks the row disputable); unknown
+    // actions report a noop; known actor actions that concern no series
+    // are silently skipped.
+    final data = jsonDecode(e.body) as Map<String, dynamic>;
+    final action = data['action'];
+    if (action is! String) {
+      throw const FormatException('Actor journal entry has no action.');
+    }
+    switch (action) {
+      case 'period_month':
+        final kind = data['kind'] as String?;
+        if (kind == null) return;
+        final s = series[kind];
+        if (s == null) return;
+        final fieldId = (data['field_id'] as num?)?.toInt() ?? 0;
+        final year = (data['year'] as num?)?.toInt();
+        final month = (data['month'] as num?)?.toInt();
+        final days = data['days'];
+        if (year == null || month == null || days is! Map) {
+          throw const FormatException('period_month body is malformed.');
+        }
+        for (final dk in days.keys) {
+          final d = int.tryParse(dk.toString());
+          if (d == null) continue;
+          final v = (days[dk] as num?)?.toInt() ?? 0;
+          s.addDay(fieldId, year, month, d, v, persist: false);
+        }
+        unawaited(s.saveNow());
+        return;
+      case 'shift_start':
+      case 'shift_stop':
+      case 'first_launch':
+        // Known actor actions with no series projection; ignore.
+        return;
+      default:
+        _journal?.reportNoop(e, 'series', action);
+        return;
+    }
   }
 
   void _resetSeries() {
@@ -876,27 +894,27 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   static String traceDraftKey(int objectId, String slot) =>
       DraftsStore.traceKey(objectId, slot);
 
-  void startShift(int fieldId) {
+  void startShift(int fieldId, {int? at}) {
     if (!shiftEnabled) return;
     final s = shiftFor(0);
     if (s.onShift) return;
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final now = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
     s.onShift = true;
     s.shiftStartedAt = now;
     s.shiftEdited = false;
     _journal?.log(
       type: JournalType.actor,
       body: jsonEncode({'action': 'shift_start', 'field_id': fieldId}),
-      time: now,
+      time: at,
     );
     _scheduleSave();
     notifyListeners();
   }
 
-  void stopShift(int fieldId) {
+  void stopShift(int fieldId, {int? at}) {
     final s = shiftFor(0);
     if (!s.onShift) return;
-    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final now = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
     if (s.shiftStartedAt != null) {
       s.totalShiftSeconds += now - s.shiftStartedAt!;
     }
@@ -905,7 +923,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     _journal?.log(
       type: JournalType.actor,
       body: jsonEncode({'action': 'shift_stop', 'field_id': fieldId}),
-      time: now,
+      time: at,
     );
     _scheduleSave();
     notifyListeners();

@@ -420,11 +420,6 @@ class NightscribeActionTable {
         adaptive: (s) => grow(s.scheduledCount, s.routines.length),
       ),
       NightscribeActionSpec(
-        kind: ActionKind.completeRoutine,
-        base: base(ActionKind.completeRoutine),
-        adaptive: (s) => min(3.0, s.openCount.toDouble() / 2.0),
-      ),
-      NightscribeActionSpec(
         kind: ActionKind.scheduleNightCall,
         base: base(ActionKind.scheduleNightCall),
         adaptive: (s) => s.callActive ? 0.5 : 1.0,

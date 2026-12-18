@@ -28,8 +28,10 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
 
   Timer? _saveTimer;
   int _lastJournalId = 0;
+  JournalLayer? _journal;
 
   Future<void> init(JournalLayer journal) async {
+    _journal = journal;
     final cache = await _repository.load();
     _lastJournalId = cache.needsJournalReplay ? 0 : cache.lastJournalId;
     activeFieldId = cache.activeFieldId;
@@ -168,7 +170,11 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
         }
         break;
       default:
-        throw FormatException('Unknown field journal action: $action');
+        // Unknown field actions are recorded as a noop diagnostic and
+        // skipped, matching the unified lenient policy of all projections.
+        // A damaged body still throws; the pump marks the row disputable.
+        _journal?.reportNoop(e, 'field', action ?? '');
+        return;
     }
     if (activeFieldId == null || !nodes.containsKey(activeFieldId)) {
       activeFieldId = (rootId != null && nodes.containsKey(rootId))

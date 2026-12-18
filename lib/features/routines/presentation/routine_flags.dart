@@ -15,22 +15,15 @@ const List<int> kFlagBits = [
   JournalFlag.emergency,
   JournalFlag.important,
   JournalFlag.complex,
-<<<<<<< HEAD
-=======
   JournalFlag.busted,
->>>>>>> UI_wrx
 ];
 
 const List<String> kFlagKeys = [
   'flag.urgent',
   'flag.emergency',
   'flag.important',
-<<<<<<< HEAD
   'flag.complex',
-=======
-  'flag.complexOp',
   'flag.busted',
->>>>>>> UI_wrx
 ];
 
 const List<IconData> kFlagIcons = [

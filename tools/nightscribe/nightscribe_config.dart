@@ -263,7 +263,8 @@ class NightscribeConfig {
   // Derived quotas (from d, computed once)
   // ================================================================
 
-  /// Fields and branches: 2 + (d ~/ 10) and 2 + (d ~/ 5) respectively.
+  /// Fields: the plan seeds three fields (root plus two branches); the
+  /// target is `3 + d` so the tree can grow beyond the seed.
   final int targetFields;
   final int targetBranches;
 
@@ -587,7 +588,7 @@ class NightscribeConfig {
       ),
       checklistGroupProbability: _dbl(json, 'checklist_group_probability', 0.7),
 
-      targetFields: 2 + (d ~/ 10),
+      targetFields: 3 + d,
       targetBranches: 2 + (d ~/ 5),
       targetDepth: 3,
       targetRoutines: 5 * d * k,

@@ -2,11 +2,15 @@
 //
 // The rebuild replaces intermediate operation rows with state snapshots,
 // which is how compaction frees space. Rows that carry identity —
-// entries flagged disputable and the projection failures hanging off
-// them — are captured before clearEntries() and re-imported after the
-// snapshots are written, preserving their origin_key and seq. Gaps in
-// the local seq sequence are tolerated: the cursor state that the
-// generator keeps only requires monotonicity, not contiguity.
+// entries flagged disputable — are captured before clearEntries() and
+// re-imported after the snapshots are written, preserving their
+// origin_key and seq. Gaps in the local seq sequence are tolerated:
+// the cursor state that the generator keeps only requires monotonicity,
+// not contiguity.
+//
+// Nothing blocks compaction: clearEntries() wipes every journal row
+// regardless of disputable rows, noop records, or unresolved import
+// conflicts (conflicts are self-sufficient and survive the wipe).
 //
 // The transaction cannot partially fail: if any preservation re-import
 // returns a conflict, the fact is recorded in CompactResult.preserveErrors
@@ -126,9 +130,11 @@ class JournalCompactor {
     }
     onProgress?.call(0.22);
 
-    // 4.5. Capture rows that must survive the rebuild. Disputable
-    // entries are the explicit surviving category; their projection
-    // failures regenerate after reread() and need no separate capture.
+    // 4.5. Capture rows that must survive the rebuild. Disputable rows
+    // are the explicit surviving category; their diagnostics stay in
+    // journal_dead_letters (not wiped by clearEntries) and need no
+    // separate capture. insertWithIdentity allows a null sourceId, so
+    // local disputable rows reinstall cleanly.
     final allBefore = await journal.repository.all();
     final disputable = allBefore
         .where((e) => (e.flags & JournalFlag.disputable) != 0)
@@ -265,12 +271,11 @@ class JournalCompactor {
     onProgress?.call(0.65);
 
     // 6. Reread the journal. Rebuilds projections from the rewritten
-    // journal; preserved disputable entries fail their projections
-    // again, and the repository records fresh dead letters. No
-    // separate failure preservation is required. A throw here happens
-    // after the transaction has committed, so the compaction is
-    // already durable; log and continue rather than discard a
-    // successful rebuild.
+    // journal; preserved disputable rows are skipped on pump (the
+    // disputable flag is set, so they are not re-applied and no fresh
+    // diagnostics are written). A throw here happens after the
+    // transaction has committed, so the compaction is already durable;
+    // log and continue rather than discard a successful rebuild.
     try {
       await journal.reread();
     } catch (error) {

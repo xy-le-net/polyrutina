@@ -907,6 +907,25 @@ class $JournalDeadLettersTable extends JournalDeadLetters
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _kindMeta = const VerificationMeta('kind');
+  @override
+  late final GeneratedColumn<String> kind = GeneratedColumn<String>(
+    'kind',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('disputable'),
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _stageMeta = const VerificationMeta('stage');
   @override
   late final GeneratedColumn<String> stage = GeneratedColumn<String>(
@@ -948,17 +967,6 @@ class $JournalDeadLettersTable extends JournalDeadLetters
     requiredDuringInsert: false,
     defaultValue: const Constant(1),
   );
-  static const VerificationMeta _resolvedAtMeta = const VerificationMeta(
-    'resolvedAt',
-  );
-  @override
-  late final GeneratedColumn<int> resolvedAt = GeneratedColumn<int>(
-    'resolved_at',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -966,11 +974,12 @@ class $JournalDeadLettersTable extends JournalDeadLetters
     seq,
     sourceJournalId,
     projection,
+    kind,
+    action,
     stage,
     error,
     failedAt,
     attempts,
-    resolvedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1022,6 +1031,18 @@ class $JournalDeadLettersTable extends JournalDeadLetters
     } else if (isInserting) {
       context.missing(_projectionMeta);
     }
+    if (data.containsKey('kind')) {
+      context.handle(
+        _kindMeta,
+        kind.isAcceptableOrUnknown(data['kind']!, _kindMeta),
+      );
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    }
     if (data.containsKey('stage')) {
       context.handle(
         _stageMeta,
@@ -1050,12 +1071,6 @@ class $JournalDeadLettersTable extends JournalDeadLetters
       context.handle(
         _attemptsMeta,
         attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta),
-      );
-    }
-    if (data.containsKey('resolved_at')) {
-      context.handle(
-        _resolvedAtMeta,
-        resolvedAt.isAcceptableOrUnknown(data['resolved_at']!, _resolvedAtMeta),
       );
     }
     return context;
@@ -1087,6 +1102,14 @@ class $JournalDeadLettersTable extends JournalDeadLetters
         DriftSqlType.string,
         data['${effectivePrefix}projection'],
       )!,
+      kind: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}kind'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      ),
       stage: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}stage'],
@@ -1103,10 +1126,6 @@ class $JournalDeadLettersTable extends JournalDeadLetters
         DriftSqlType.int,
         data['${effectivePrefix}attempts'],
       )!,
-      resolvedAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}resolved_at'],
-      ),
     );
   }
 
@@ -1123,22 +1142,24 @@ class JournalDeadLetter extends DataClass
   final int seq;
   final int sourceJournalId;
   final String projection;
+  final String kind;
+  final String? action;
   final String stage;
   final String error;
   final int failedAt;
   final int attempts;
-  final int? resolvedAt;
   const JournalDeadLetter({
     required this.id,
     required this.originId,
     required this.seq,
     required this.sourceJournalId,
     required this.projection,
+    required this.kind,
+    this.action,
     required this.stage,
     required this.error,
     required this.failedAt,
     required this.attempts,
-    this.resolvedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1148,13 +1169,14 @@ class JournalDeadLetter extends DataClass
     map['seq'] = Variable<int>(seq);
     map['source_journal_id'] = Variable<int>(sourceJournalId);
     map['projection'] = Variable<String>(projection);
+    map['kind'] = Variable<String>(kind);
+    if (!nullToAbsent || action != null) {
+      map['action'] = Variable<String>(action);
+    }
     map['stage'] = Variable<String>(stage);
     map['error'] = Variable<String>(error);
     map['failed_at'] = Variable<int>(failedAt);
     map['attempts'] = Variable<int>(attempts);
-    if (!nullToAbsent || resolvedAt != null) {
-      map['resolved_at'] = Variable<int>(resolvedAt);
-    }
     return map;
   }
 
@@ -1165,13 +1187,14 @@ class JournalDeadLetter extends DataClass
       seq: Value(seq),
       sourceJournalId: Value(sourceJournalId),
       projection: Value(projection),
+      kind: Value(kind),
+      action: action == null && nullToAbsent
+          ? const Value.absent()
+          : Value(action),
       stage: Value(stage),
       error: Value(error),
       failedAt: Value(failedAt),
       attempts: Value(attempts),
-      resolvedAt: resolvedAt == null && nullToAbsent
-          ? const Value.absent()
-          : Value(resolvedAt),
     );
   }
 
@@ -1186,11 +1209,12 @@ class JournalDeadLetter extends DataClass
       seq: serializer.fromJson<int>(json['seq']),
       sourceJournalId: serializer.fromJson<int>(json['sourceJournalId']),
       projection: serializer.fromJson<String>(json['projection']),
+      kind: serializer.fromJson<String>(json['kind']),
+      action: serializer.fromJson<String?>(json['action']),
       stage: serializer.fromJson<String>(json['stage']),
       error: serializer.fromJson<String>(json['error']),
       failedAt: serializer.fromJson<int>(json['failedAt']),
       attempts: serializer.fromJson<int>(json['attempts']),
-      resolvedAt: serializer.fromJson<int?>(json['resolvedAt']),
     );
   }
   @override
@@ -1202,11 +1226,12 @@ class JournalDeadLetter extends DataClass
       'seq': serializer.toJson<int>(seq),
       'sourceJournalId': serializer.toJson<int>(sourceJournalId),
       'projection': serializer.toJson<String>(projection),
+      'kind': serializer.toJson<String>(kind),
+      'action': serializer.toJson<String?>(action),
       'stage': serializer.toJson<String>(stage),
       'error': serializer.toJson<String>(error),
       'failedAt': serializer.toJson<int>(failedAt),
       'attempts': serializer.toJson<int>(attempts),
-      'resolvedAt': serializer.toJson<int?>(resolvedAt),
     };
   }
 
@@ -1216,22 +1241,24 @@ class JournalDeadLetter extends DataClass
     int? seq,
     int? sourceJournalId,
     String? projection,
+    String? kind,
+    Value<String?> action = const Value.absent(),
     String? stage,
     String? error,
     int? failedAt,
     int? attempts,
-    Value<int?> resolvedAt = const Value.absent(),
   }) => JournalDeadLetter(
     id: id ?? this.id,
     originId: originId ?? this.originId,
     seq: seq ?? this.seq,
     sourceJournalId: sourceJournalId ?? this.sourceJournalId,
     projection: projection ?? this.projection,
+    kind: kind ?? this.kind,
+    action: action.present ? action.value : this.action,
     stage: stage ?? this.stage,
     error: error ?? this.error,
     failedAt: failedAt ?? this.failedAt,
     attempts: attempts ?? this.attempts,
-    resolvedAt: resolvedAt.present ? resolvedAt.value : this.resolvedAt,
   );
   JournalDeadLetter copyWithCompanion(JournalDeadLettersCompanion data) {
     return JournalDeadLetter(
@@ -1244,13 +1271,12 @@ class JournalDeadLetter extends DataClass
       projection: data.projection.present
           ? data.projection.value
           : this.projection,
+      kind: data.kind.present ? data.kind.value : this.kind,
+      action: data.action.present ? data.action.value : this.action,
       stage: data.stage.present ? data.stage.value : this.stage,
       error: data.error.present ? data.error.value : this.error,
       failedAt: data.failedAt.present ? data.failedAt.value : this.failedAt,
       attempts: data.attempts.present ? data.attempts.value : this.attempts,
-      resolvedAt: data.resolvedAt.present
-          ? data.resolvedAt.value
-          : this.resolvedAt,
     );
   }
 
@@ -1262,11 +1288,12 @@ class JournalDeadLetter extends DataClass
           ..write('seq: $seq, ')
           ..write('sourceJournalId: $sourceJournalId, ')
           ..write('projection: $projection, ')
+          ..write('kind: $kind, ')
+          ..write('action: $action, ')
           ..write('stage: $stage, ')
           ..write('error: $error, ')
           ..write('failedAt: $failedAt, ')
-          ..write('attempts: $attempts, ')
-          ..write('resolvedAt: $resolvedAt')
+          ..write('attempts: $attempts')
           ..write(')'))
         .toString();
   }
@@ -1278,11 +1305,12 @@ class JournalDeadLetter extends DataClass
     seq,
     sourceJournalId,
     projection,
+    kind,
+    action,
     stage,
     error,
     failedAt,
     attempts,
-    resolvedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -1293,11 +1321,12 @@ class JournalDeadLetter extends DataClass
           other.seq == this.seq &&
           other.sourceJournalId == this.sourceJournalId &&
           other.projection == this.projection &&
+          other.kind == this.kind &&
+          other.action == this.action &&
           other.stage == this.stage &&
           other.error == this.error &&
           other.failedAt == this.failedAt &&
-          other.attempts == this.attempts &&
-          other.resolvedAt == this.resolvedAt);
+          other.attempts == this.attempts);
 }
 
 class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
@@ -1306,22 +1335,24 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
   final Value<int> seq;
   final Value<int> sourceJournalId;
   final Value<String> projection;
+  final Value<String> kind;
+  final Value<String?> action;
   final Value<String> stage;
   final Value<String> error;
   final Value<int> failedAt;
   final Value<int> attempts;
-  final Value<int?> resolvedAt;
   const JournalDeadLettersCompanion({
     this.id = const Value.absent(),
     this.originId = const Value.absent(),
     this.seq = const Value.absent(),
     this.sourceJournalId = const Value.absent(),
     this.projection = const Value.absent(),
+    this.kind = const Value.absent(),
+    this.action = const Value.absent(),
     this.stage = const Value.absent(),
     this.error = const Value.absent(),
     this.failedAt = const Value.absent(),
     this.attempts = const Value.absent(),
-    this.resolvedAt = const Value.absent(),
   });
   JournalDeadLettersCompanion.insert({
     this.id = const Value.absent(),
@@ -1329,11 +1360,12 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
     required int seq,
     required int sourceJournalId,
     required String projection,
+    this.kind = const Value.absent(),
+    this.action = const Value.absent(),
     required String stage,
     required String error,
     required int failedAt,
     this.attempts = const Value.absent(),
-    this.resolvedAt = const Value.absent(),
   }) : originId = Value(originId),
        seq = Value(seq),
        sourceJournalId = Value(sourceJournalId),
@@ -1347,11 +1379,12 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
     Expression<int>? seq,
     Expression<int>? sourceJournalId,
     Expression<String>? projection,
+    Expression<String>? kind,
+    Expression<String>? action,
     Expression<String>? stage,
     Expression<String>? error,
     Expression<int>? failedAt,
     Expression<int>? attempts,
-    Expression<int>? resolvedAt,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1359,11 +1392,12 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
       if (seq != null) 'seq': seq,
       if (sourceJournalId != null) 'source_journal_id': sourceJournalId,
       if (projection != null) 'projection': projection,
+      if (kind != null) 'kind': kind,
+      if (action != null) 'action': action,
       if (stage != null) 'stage': stage,
       if (error != null) 'error': error,
       if (failedAt != null) 'failed_at': failedAt,
       if (attempts != null) 'attempts': attempts,
-      if (resolvedAt != null) 'resolved_at': resolvedAt,
     });
   }
 
@@ -1373,11 +1407,12 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
     Value<int>? seq,
     Value<int>? sourceJournalId,
     Value<String>? projection,
+    Value<String>? kind,
+    Value<String?>? action,
     Value<String>? stage,
     Value<String>? error,
     Value<int>? failedAt,
     Value<int>? attempts,
-    Value<int?>? resolvedAt,
   }) {
     return JournalDeadLettersCompanion(
       id: id ?? this.id,
@@ -1385,11 +1420,12 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
       seq: seq ?? this.seq,
       sourceJournalId: sourceJournalId ?? this.sourceJournalId,
       projection: projection ?? this.projection,
+      kind: kind ?? this.kind,
+      action: action ?? this.action,
       stage: stage ?? this.stage,
       error: error ?? this.error,
       failedAt: failedAt ?? this.failedAt,
       attempts: attempts ?? this.attempts,
-      resolvedAt: resolvedAt ?? this.resolvedAt,
     );
   }
 
@@ -1411,6 +1447,12 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
     if (projection.present) {
       map['projection'] = Variable<String>(projection.value);
     }
+    if (kind.present) {
+      map['kind'] = Variable<String>(kind.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
     if (stage.present) {
       map['stage'] = Variable<String>(stage.value);
     }
@@ -1423,9 +1465,6 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
     if (attempts.present) {
       map['attempts'] = Variable<int>(attempts.value);
     }
-    if (resolvedAt.present) {
-      map['resolved_at'] = Variable<int>(resolvedAt.value);
-    }
     return map;
   }
 
@@ -1437,352 +1476,12 @@ class JournalDeadLettersCompanion extends UpdateCompanion<JournalDeadLetter> {
           ..write('seq: $seq, ')
           ..write('sourceJournalId: $sourceJournalId, ')
           ..write('projection: $projection, ')
+          ..write('kind: $kind, ')
+          ..write('action: $action, ')
           ..write('stage: $stage, ')
           ..write('error: $error, ')
           ..write('failedAt: $failedAt, ')
-          ..write('attempts: $attempts, ')
-          ..write('resolvedAt: $resolvedAt')
-          ..write(')'))
-        .toString();
-  }
-}
-
-class $JournalProjectionHealthTable extends JournalProjectionHealth
-    with TableInfo<$JournalProjectionHealthTable, JournalProjectionHealthData> {
-  @override
-  final GeneratedDatabase attachedDatabase;
-  final String? _alias;
-  $JournalProjectionHealthTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _projectionMeta = const VerificationMeta(
-    'projection',
-  );
-  @override
-  late final GeneratedColumn<String> projection = GeneratedColumn<String>(
-    'projection',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  );
-  static const VerificationMeta _isDegradedMeta = const VerificationMeta(
-    'isDegraded',
-  );
-  @override
-  late final GeneratedColumn<bool> isDegraded = GeneratedColumn<bool>(
-    'is_degraded',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("is_degraded" IN (0, 1))',
-    ),
-    defaultValue: const Constant(false),
-  );
-  static const VerificationMeta _failedJournalIdMeta = const VerificationMeta(
-    'failedJournalId',
-  );
-  @override
-  late final GeneratedColumn<int> failedJournalId = GeneratedColumn<int>(
-    'failed_journal_id',
-    aliasedName,
-    true,
-    type: DriftSqlType.int,
-    requiredDuringInsert: false,
-  );
-  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
-    'updatedAt',
-  );
-  @override
-  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
-    'updated_at',
-    aliasedName,
-    false,
-    type: DriftSqlType.int,
-    requiredDuringInsert: true,
-  );
-  @override
-  List<GeneratedColumn> get $columns => [
-    projection,
-    isDegraded,
-    failedJournalId,
-    updatedAt,
-  ];
-  @override
-  String get aliasedName => _alias ?? actualTableName;
-  @override
-  String get actualTableName => $name;
-  static const String $name = 'journal_projection_health';
-  @override
-  VerificationContext validateIntegrity(
-    Insertable<JournalProjectionHealthData> instance, {
-    bool isInserting = false,
-  }) {
-    final context = VerificationContext();
-    final data = instance.toColumns(true);
-    if (data.containsKey('projection')) {
-      context.handle(
-        _projectionMeta,
-        projection.isAcceptableOrUnknown(data['projection']!, _projectionMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_projectionMeta);
-    }
-    if (data.containsKey('is_degraded')) {
-      context.handle(
-        _isDegradedMeta,
-        isDegraded.isAcceptableOrUnknown(data['is_degraded']!, _isDegradedMeta),
-      );
-    }
-    if (data.containsKey('failed_journal_id')) {
-      context.handle(
-        _failedJournalIdMeta,
-        failedJournalId.isAcceptableOrUnknown(
-          data['failed_journal_id']!,
-          _failedJournalIdMeta,
-        ),
-      );
-    }
-    if (data.containsKey('updated_at')) {
-      context.handle(
-        _updatedAtMeta,
-        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_updatedAtMeta);
-    }
-    return context;
-  }
-
-  @override
-  Set<GeneratedColumn> get $primaryKey => {projection};
-  @override
-  JournalProjectionHealthData map(
-    Map<String, dynamic> data, {
-    String? tablePrefix,
-  }) {
-    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return JournalProjectionHealthData(
-      projection: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}projection'],
-      )!,
-      isDegraded: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}is_degraded'],
-      )!,
-      failedJournalId: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}failed_journal_id'],
-      ),
-      updatedAt: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
-        data['${effectivePrefix}updated_at'],
-      )!,
-    );
-  }
-
-  @override
-  $JournalProjectionHealthTable createAlias(String alias) {
-    return $JournalProjectionHealthTable(attachedDatabase, alias);
-  }
-}
-
-class JournalProjectionHealthData extends DataClass
-    implements Insertable<JournalProjectionHealthData> {
-  final String projection;
-  final bool isDegraded;
-  final int? failedJournalId;
-  final int updatedAt;
-  const JournalProjectionHealthData({
-    required this.projection,
-    required this.isDegraded,
-    this.failedJournalId,
-    required this.updatedAt,
-  });
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    map['projection'] = Variable<String>(projection);
-    map['is_degraded'] = Variable<bool>(isDegraded);
-    if (!nullToAbsent || failedJournalId != null) {
-      map['failed_journal_id'] = Variable<int>(failedJournalId);
-    }
-    map['updated_at'] = Variable<int>(updatedAt);
-    return map;
-  }
-
-  JournalProjectionHealthCompanion toCompanion(bool nullToAbsent) {
-    return JournalProjectionHealthCompanion(
-      projection: Value(projection),
-      isDegraded: Value(isDegraded),
-      failedJournalId: failedJournalId == null && nullToAbsent
-          ? const Value.absent()
-          : Value(failedJournalId),
-      updatedAt: Value(updatedAt),
-    );
-  }
-
-  factory JournalProjectionHealthData.fromJson(
-    Map<String, dynamic> json, {
-    ValueSerializer? serializer,
-  }) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return JournalProjectionHealthData(
-      projection: serializer.fromJson<String>(json['projection']),
-      isDegraded: serializer.fromJson<bool>(json['isDegraded']),
-      failedJournalId: serializer.fromJson<int?>(json['failedJournalId']),
-      updatedAt: serializer.fromJson<int>(json['updatedAt']),
-    );
-  }
-  @override
-  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
-    serializer ??= driftRuntimeOptions.defaultSerializer;
-    return <String, dynamic>{
-      'projection': serializer.toJson<String>(projection),
-      'isDegraded': serializer.toJson<bool>(isDegraded),
-      'failedJournalId': serializer.toJson<int?>(failedJournalId),
-      'updatedAt': serializer.toJson<int>(updatedAt),
-    };
-  }
-
-  JournalProjectionHealthData copyWith({
-    String? projection,
-    bool? isDegraded,
-    Value<int?> failedJournalId = const Value.absent(),
-    int? updatedAt,
-  }) => JournalProjectionHealthData(
-    projection: projection ?? this.projection,
-    isDegraded: isDegraded ?? this.isDegraded,
-    failedJournalId: failedJournalId.present
-        ? failedJournalId.value
-        : this.failedJournalId,
-    updatedAt: updatedAt ?? this.updatedAt,
-  );
-  JournalProjectionHealthData copyWithCompanion(
-    JournalProjectionHealthCompanion data,
-  ) {
-    return JournalProjectionHealthData(
-      projection: data.projection.present
-          ? data.projection.value
-          : this.projection,
-      isDegraded: data.isDegraded.present
-          ? data.isDegraded.value
-          : this.isDegraded,
-      failedJournalId: data.failedJournalId.present
-          ? data.failedJournalId.value
-          : this.failedJournalId,
-      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
-    );
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('JournalProjectionHealthData(')
-          ..write('projection: $projection, ')
-          ..write('isDegraded: $isDegraded, ')
-          ..write('failedJournalId: $failedJournalId, ')
-          ..write('updatedAt: $updatedAt')
-          ..write(')'))
-        .toString();
-  }
-
-  @override
-  int get hashCode =>
-      Object.hash(projection, isDegraded, failedJournalId, updatedAt);
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      (other is JournalProjectionHealthData &&
-          other.projection == this.projection &&
-          other.isDegraded == this.isDegraded &&
-          other.failedJournalId == this.failedJournalId &&
-          other.updatedAt == this.updatedAt);
-}
-
-class JournalProjectionHealthCompanion
-    extends UpdateCompanion<JournalProjectionHealthData> {
-  final Value<String> projection;
-  final Value<bool> isDegraded;
-  final Value<int?> failedJournalId;
-  final Value<int> updatedAt;
-  final Value<int> rowid;
-  const JournalProjectionHealthCompanion({
-    this.projection = const Value.absent(),
-    this.isDegraded = const Value.absent(),
-    this.failedJournalId = const Value.absent(),
-    this.updatedAt = const Value.absent(),
-    this.rowid = const Value.absent(),
-  });
-  JournalProjectionHealthCompanion.insert({
-    required String projection,
-    this.isDegraded = const Value.absent(),
-    this.failedJournalId = const Value.absent(),
-    required int updatedAt,
-    this.rowid = const Value.absent(),
-  }) : projection = Value(projection),
-       updatedAt = Value(updatedAt);
-  static Insertable<JournalProjectionHealthData> custom({
-    Expression<String>? projection,
-    Expression<bool>? isDegraded,
-    Expression<int>? failedJournalId,
-    Expression<int>? updatedAt,
-    Expression<int>? rowid,
-  }) {
-    return RawValuesInsertable({
-      if (projection != null) 'projection': projection,
-      if (isDegraded != null) 'is_degraded': isDegraded,
-      if (failedJournalId != null) 'failed_journal_id': failedJournalId,
-      if (updatedAt != null) 'updated_at': updatedAt,
-      if (rowid != null) 'rowid': rowid,
-    });
-  }
-
-  JournalProjectionHealthCompanion copyWith({
-    Value<String>? projection,
-    Value<bool>? isDegraded,
-    Value<int?>? failedJournalId,
-    Value<int>? updatedAt,
-    Value<int>? rowid,
-  }) {
-    return JournalProjectionHealthCompanion(
-      projection: projection ?? this.projection,
-      isDegraded: isDegraded ?? this.isDegraded,
-      failedJournalId: failedJournalId ?? this.failedJournalId,
-      updatedAt: updatedAt ?? this.updatedAt,
-      rowid: rowid ?? this.rowid,
-    );
-  }
-
-  @override
-  Map<String, Expression> toColumns(bool nullToAbsent) {
-    final map = <String, Expression>{};
-    if (projection.present) {
-      map['projection'] = Variable<String>(projection.value);
-    }
-    if (isDegraded.present) {
-      map['is_degraded'] = Variable<bool>(isDegraded.value);
-    }
-    if (failedJournalId.present) {
-      map['failed_journal_id'] = Variable<int>(failedJournalId.value);
-    }
-    if (updatedAt.present) {
-      map['updated_at'] = Variable<int>(updatedAt.value);
-    }
-    if (rowid.present) {
-      map['rowid'] = Variable<int>(rowid.value);
-    }
-    return map;
-  }
-
-  @override
-  String toString() {
-    return (StringBuffer('JournalProjectionHealthCompanion(')
-          ..write('projection: $projection, ')
-          ..write('isDegraded: $isDegraded, ')
-          ..write('failedJournalId: $failedJournalId, ')
-          ..write('updatedAt: $updatedAt, ')
-          ..write('rowid: $rowid')
+          ..write('attempts: $attempts')
           ..write(')'))
         .toString();
   }
@@ -1837,6 +1536,61 @@ class $JournalImportConflictsTable extends JournalImportConflicts
     false,
     type: DriftSqlType.int,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _existingBodyMeta = const VerificationMeta(
+    'existingBody',
+  );
+  @override
+  late final GeneratedColumn<String> existingBody = GeneratedColumn<String>(
+    'existing_body',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _existingTypeMeta = const VerificationMeta(
+    'existingType',
+  );
+  @override
+  late final GeneratedColumn<int> existingType = GeneratedColumn<int>(
+    'existing_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _existingTimeMeta = const VerificationMeta(
+    'existingTime',
+  );
+  @override
+  late final GeneratedColumn<int> existingTime = GeneratedColumn<int>(
+    'existing_time',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _existingFlagsMeta = const VerificationMeta(
+    'existingFlags',
+  );
+  @override
+  late final GeneratedColumn<int> existingFlags = GeneratedColumn<int>(
+    'existing_flags',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _existingSourceIdMeta = const VerificationMeta(
+    'existingSourceId',
+  );
+  @override
+  late final GeneratedColumn<int> existingSourceId = GeneratedColumn<int>(
+    'existing_source_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _candidateSourceIdMeta = const VerificationMeta(
     'candidateSourceId',
@@ -1943,6 +1697,11 @@ class $JournalImportConflictsTable extends JournalImportConflicts
     originId,
     seq,
     existingJournalId,
+    existingBody,
+    existingType,
+    existingTime,
+    existingFlags,
+    existingSourceId,
     candidateSourceId,
     candidateTime,
     candidateFlags,
@@ -1994,6 +1753,51 @@ class $JournalImportConflictsTable extends JournalImportConflicts
       );
     } else if (isInserting) {
       context.missing(_existingJournalIdMeta);
+    }
+    if (data.containsKey('existing_body')) {
+      context.handle(
+        _existingBodyMeta,
+        existingBody.isAcceptableOrUnknown(
+          data['existing_body']!,
+          _existingBodyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('existing_type')) {
+      context.handle(
+        _existingTypeMeta,
+        existingType.isAcceptableOrUnknown(
+          data['existing_type']!,
+          _existingTypeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('existing_time')) {
+      context.handle(
+        _existingTimeMeta,
+        existingTime.isAcceptableOrUnknown(
+          data['existing_time']!,
+          _existingTimeMeta,
+        ),
+      );
+    }
+    if (data.containsKey('existing_flags')) {
+      context.handle(
+        _existingFlagsMeta,
+        existingFlags.isAcceptableOrUnknown(
+          data['existing_flags']!,
+          _existingFlagsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('existing_source_id')) {
+      context.handle(
+        _existingSourceIdMeta,
+        existingSourceId.isAcceptableOrUnknown(
+          data['existing_source_id']!,
+          _existingSourceIdMeta,
+        ),
+      );
     }
     if (data.containsKey('candidate_source_id')) {
       context.handle(
@@ -2106,6 +1910,26 @@ class $JournalImportConflictsTable extends JournalImportConflicts
         DriftSqlType.int,
         data['${effectivePrefix}existing_journal_id'],
       )!,
+      existingBody: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}existing_body'],
+      ),
+      existingType: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}existing_type'],
+      ),
+      existingTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}existing_time'],
+      ),
+      existingFlags: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}existing_flags'],
+      ),
+      existingSourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}existing_source_id'],
+      ),
       candidateSourceId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}candidate_source_id'],
@@ -2157,6 +1981,11 @@ class JournalImportConflict extends DataClass
   final int originId;
   final int seq;
   final int existingJournalId;
+  final String? existingBody;
+  final int? existingType;
+  final int? existingTime;
+  final int? existingFlags;
+  final int? existingSourceId;
   final int candidateSourceId;
   final int candidateTime;
   final int candidateFlags;
@@ -2171,6 +2000,11 @@ class JournalImportConflict extends DataClass
     required this.originId,
     required this.seq,
     required this.existingJournalId,
+    this.existingBody,
+    this.existingType,
+    this.existingTime,
+    this.existingFlags,
+    this.existingSourceId,
     required this.candidateSourceId,
     required this.candidateTime,
     required this.candidateFlags,
@@ -2188,6 +2022,21 @@ class JournalImportConflict extends DataClass
     map['origin_id'] = Variable<int>(originId);
     map['seq'] = Variable<int>(seq);
     map['existing_journal_id'] = Variable<int>(existingJournalId);
+    if (!nullToAbsent || existingBody != null) {
+      map['existing_body'] = Variable<String>(existingBody);
+    }
+    if (!nullToAbsent || existingType != null) {
+      map['existing_type'] = Variable<int>(existingType);
+    }
+    if (!nullToAbsent || existingTime != null) {
+      map['existing_time'] = Variable<int>(existingTime);
+    }
+    if (!nullToAbsent || existingFlags != null) {
+      map['existing_flags'] = Variable<int>(existingFlags);
+    }
+    if (!nullToAbsent || existingSourceId != null) {
+      map['existing_source_id'] = Variable<int>(existingSourceId);
+    }
     map['candidate_source_id'] = Variable<int>(candidateSourceId);
     map['candidate_time'] = Variable<int>(candidateTime);
     map['candidate_flags'] = Variable<int>(candidateFlags);
@@ -2210,6 +2059,21 @@ class JournalImportConflict extends DataClass
       originId: Value(originId),
       seq: Value(seq),
       existingJournalId: Value(existingJournalId),
+      existingBody: existingBody == null && nullToAbsent
+          ? const Value.absent()
+          : Value(existingBody),
+      existingType: existingType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(existingType),
+      existingTime: existingTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(existingTime),
+      existingFlags: existingFlags == null && nullToAbsent
+          ? const Value.absent()
+          : Value(existingFlags),
+      existingSourceId: existingSourceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(existingSourceId),
       candidateSourceId: Value(candidateSourceId),
       candidateTime: Value(candidateTime),
       candidateFlags: Value(candidateFlags),
@@ -2236,6 +2100,11 @@ class JournalImportConflict extends DataClass
       originId: serializer.fromJson<int>(json['originId']),
       seq: serializer.fromJson<int>(json['seq']),
       existingJournalId: serializer.fromJson<int>(json['existingJournalId']),
+      existingBody: serializer.fromJson<String?>(json['existingBody']),
+      existingType: serializer.fromJson<int?>(json['existingType']),
+      existingTime: serializer.fromJson<int?>(json['existingTime']),
+      existingFlags: serializer.fromJson<int?>(json['existingFlags']),
+      existingSourceId: serializer.fromJson<int?>(json['existingSourceId']),
       candidateSourceId: serializer.fromJson<int>(json['candidateSourceId']),
       candidateTime: serializer.fromJson<int>(json['candidateTime']),
       candidateFlags: serializer.fromJson<int>(json['candidateFlags']),
@@ -2255,6 +2124,11 @@ class JournalImportConflict extends DataClass
       'originId': serializer.toJson<int>(originId),
       'seq': serializer.toJson<int>(seq),
       'existingJournalId': serializer.toJson<int>(existingJournalId),
+      'existingBody': serializer.toJson<String?>(existingBody),
+      'existingType': serializer.toJson<int?>(existingType),
+      'existingTime': serializer.toJson<int?>(existingTime),
+      'existingFlags': serializer.toJson<int?>(existingFlags),
+      'existingSourceId': serializer.toJson<int?>(existingSourceId),
       'candidateSourceId': serializer.toJson<int>(candidateSourceId),
       'candidateTime': serializer.toJson<int>(candidateTime),
       'candidateFlags': serializer.toJson<int>(candidateFlags),
@@ -2272,6 +2146,11 @@ class JournalImportConflict extends DataClass
     int? originId,
     int? seq,
     int? existingJournalId,
+    Value<String?> existingBody = const Value.absent(),
+    Value<int?> existingType = const Value.absent(),
+    Value<int?> existingTime = const Value.absent(),
+    Value<int?> existingFlags = const Value.absent(),
+    Value<int?> existingSourceId = const Value.absent(),
     int? candidateSourceId,
     int? candidateTime,
     int? candidateFlags,
@@ -2286,6 +2165,15 @@ class JournalImportConflict extends DataClass
     originId: originId ?? this.originId,
     seq: seq ?? this.seq,
     existingJournalId: existingJournalId ?? this.existingJournalId,
+    existingBody: existingBody.present ? existingBody.value : this.existingBody,
+    existingType: existingType.present ? existingType.value : this.existingType,
+    existingTime: existingTime.present ? existingTime.value : this.existingTime,
+    existingFlags: existingFlags.present
+        ? existingFlags.value
+        : this.existingFlags,
+    existingSourceId: existingSourceId.present
+        ? existingSourceId.value
+        : this.existingSourceId,
     candidateSourceId: candidateSourceId ?? this.candidateSourceId,
     candidateTime: candidateTime ?? this.candidateTime,
     candidateFlags: candidateFlags ?? this.candidateFlags,
@@ -2306,6 +2194,21 @@ class JournalImportConflict extends DataClass
       existingJournalId: data.existingJournalId.present
           ? data.existingJournalId.value
           : this.existingJournalId,
+      existingBody: data.existingBody.present
+          ? data.existingBody.value
+          : this.existingBody,
+      existingType: data.existingType.present
+          ? data.existingType.value
+          : this.existingType,
+      existingTime: data.existingTime.present
+          ? data.existingTime.value
+          : this.existingTime,
+      existingFlags: data.existingFlags.present
+          ? data.existingFlags.value
+          : this.existingFlags,
+      existingSourceId: data.existingSourceId.present
+          ? data.existingSourceId.value
+          : this.existingSourceId,
       candidateSourceId: data.candidateSourceId.present
           ? data.candidateSourceId.value
           : this.candidateSourceId,
@@ -2341,6 +2244,11 @@ class JournalImportConflict extends DataClass
           ..write('originId: $originId, ')
           ..write('seq: $seq, ')
           ..write('existingJournalId: $existingJournalId, ')
+          ..write('existingBody: $existingBody, ')
+          ..write('existingType: $existingType, ')
+          ..write('existingTime: $existingTime, ')
+          ..write('existingFlags: $existingFlags, ')
+          ..write('existingSourceId: $existingSourceId, ')
           ..write('candidateSourceId: $candidateSourceId, ')
           ..write('candidateTime: $candidateTime, ')
           ..write('candidateFlags: $candidateFlags, ')
@@ -2360,6 +2268,11 @@ class JournalImportConflict extends DataClass
     originId,
     seq,
     existingJournalId,
+    existingBody,
+    existingType,
+    existingTime,
+    existingFlags,
+    existingSourceId,
     candidateSourceId,
     candidateTime,
     candidateFlags,
@@ -2378,6 +2291,11 @@ class JournalImportConflict extends DataClass
           other.originId == this.originId &&
           other.seq == this.seq &&
           other.existingJournalId == this.existingJournalId &&
+          other.existingBody == this.existingBody &&
+          other.existingType == this.existingType &&
+          other.existingTime == this.existingTime &&
+          other.existingFlags == this.existingFlags &&
+          other.existingSourceId == this.existingSourceId &&
           other.candidateSourceId == this.candidateSourceId &&
           other.candidateTime == this.candidateTime &&
           other.candidateFlags == this.candidateFlags &&
@@ -2395,6 +2313,11 @@ class JournalImportConflictsCompanion
   final Value<int> originId;
   final Value<int> seq;
   final Value<int> existingJournalId;
+  final Value<String?> existingBody;
+  final Value<int?> existingType;
+  final Value<int?> existingTime;
+  final Value<int?> existingFlags;
+  final Value<int?> existingSourceId;
   final Value<int> candidateSourceId;
   final Value<int> candidateTime;
   final Value<int> candidateFlags;
@@ -2409,6 +2332,11 @@ class JournalImportConflictsCompanion
     this.originId = const Value.absent(),
     this.seq = const Value.absent(),
     this.existingJournalId = const Value.absent(),
+    this.existingBody = const Value.absent(),
+    this.existingType = const Value.absent(),
+    this.existingTime = const Value.absent(),
+    this.existingFlags = const Value.absent(),
+    this.existingSourceId = const Value.absent(),
     this.candidateSourceId = const Value.absent(),
     this.candidateTime = const Value.absent(),
     this.candidateFlags = const Value.absent(),
@@ -2424,6 +2352,11 @@ class JournalImportConflictsCompanion
     required int originId,
     required int seq,
     required int existingJournalId,
+    this.existingBody = const Value.absent(),
+    this.existingType = const Value.absent(),
+    this.existingTime = const Value.absent(),
+    this.existingFlags = const Value.absent(),
+    this.existingSourceId = const Value.absent(),
     required int candidateSourceId,
     required int candidateTime,
     required int candidateFlags,
@@ -2448,6 +2381,11 @@ class JournalImportConflictsCompanion
     Expression<int>? originId,
     Expression<int>? seq,
     Expression<int>? existingJournalId,
+    Expression<String>? existingBody,
+    Expression<int>? existingType,
+    Expression<int>? existingTime,
+    Expression<int>? existingFlags,
+    Expression<int>? existingSourceId,
     Expression<int>? candidateSourceId,
     Expression<int>? candidateTime,
     Expression<int>? candidateFlags,
@@ -2463,6 +2401,11 @@ class JournalImportConflictsCompanion
       if (originId != null) 'origin_id': originId,
       if (seq != null) 'seq': seq,
       if (existingJournalId != null) 'existing_journal_id': existingJournalId,
+      if (existingBody != null) 'existing_body': existingBody,
+      if (existingType != null) 'existing_type': existingType,
+      if (existingTime != null) 'existing_time': existingTime,
+      if (existingFlags != null) 'existing_flags': existingFlags,
+      if (existingSourceId != null) 'existing_source_id': existingSourceId,
       if (candidateSourceId != null) 'candidate_source_id': candidateSourceId,
       if (candidateTime != null) 'candidate_time': candidateTime,
       if (candidateFlags != null) 'candidate_flags': candidateFlags,
@@ -2480,6 +2423,11 @@ class JournalImportConflictsCompanion
     Value<int>? originId,
     Value<int>? seq,
     Value<int>? existingJournalId,
+    Value<String?>? existingBody,
+    Value<int?>? existingType,
+    Value<int?>? existingTime,
+    Value<int?>? existingFlags,
+    Value<int?>? existingSourceId,
     Value<int>? candidateSourceId,
     Value<int>? candidateTime,
     Value<int>? candidateFlags,
@@ -2495,6 +2443,11 @@ class JournalImportConflictsCompanion
       originId: originId ?? this.originId,
       seq: seq ?? this.seq,
       existingJournalId: existingJournalId ?? this.existingJournalId,
+      existingBody: existingBody ?? this.existingBody,
+      existingType: existingType ?? this.existingType,
+      existingTime: existingTime ?? this.existingTime,
+      existingFlags: existingFlags ?? this.existingFlags,
+      existingSourceId: existingSourceId ?? this.existingSourceId,
       candidateSourceId: candidateSourceId ?? this.candidateSourceId,
       candidateTime: candidateTime ?? this.candidateTime,
       candidateFlags: candidateFlags ?? this.candidateFlags,
@@ -2521,6 +2474,21 @@ class JournalImportConflictsCompanion
     }
     if (existingJournalId.present) {
       map['existing_journal_id'] = Variable<int>(existingJournalId.value);
+    }
+    if (existingBody.present) {
+      map['existing_body'] = Variable<String>(existingBody.value);
+    }
+    if (existingType.present) {
+      map['existing_type'] = Variable<int>(existingType.value);
+    }
+    if (existingTime.present) {
+      map['existing_time'] = Variable<int>(existingTime.value);
+    }
+    if (existingFlags.present) {
+      map['existing_flags'] = Variable<int>(existingFlags.value);
+    }
+    if (existingSourceId.present) {
+      map['existing_source_id'] = Variable<int>(existingSourceId.value);
     }
     if (candidateSourceId.present) {
       map['candidate_source_id'] = Variable<int>(candidateSourceId.value);
@@ -2559,6 +2527,11 @@ class JournalImportConflictsCompanion
           ..write('originId: $originId, ')
           ..write('seq: $seq, ')
           ..write('existingJournalId: $existingJournalId, ')
+          ..write('existingBody: $existingBody, ')
+          ..write('existingType: $existingType, ')
+          ..write('existingTime: $existingTime, ')
+          ..write('existingFlags: $existingFlags, ')
+          ..write('existingSourceId: $existingSourceId, ')
           ..write('candidateSourceId: $candidateSourceId, ')
           ..write('candidateTime: $candidateTime, ')
           ..write('candidateFlags: $candidateFlags, ')
@@ -2853,8 +2826,6 @@ abstract class _$AppDb extends GeneratedDatabase {
   late final $JournalOriginsTable journalOrigins = $JournalOriginsTable(this);
   late final $JournalDeadLettersTable journalDeadLetters =
       $JournalDeadLettersTable(this);
-  late final $JournalProjectionHealthTable journalProjectionHealth =
-      $JournalProjectionHealthTable(this);
   late final $JournalImportConflictsTable journalImportConflicts =
       $JournalImportConflictsTable(this);
   late final $JournalMediaMappingsTable journalMediaMappings =
@@ -2867,7 +2838,6 @@ abstract class _$AppDb extends GeneratedDatabase {
     journal,
     journalOrigins,
     journalDeadLetters,
-    journalProjectionHealth,
     journalImportConflicts,
     journalMediaMappings,
   ];
@@ -3337,11 +3307,12 @@ typedef $$JournalDeadLettersTableCreateCompanionBuilder =
       required int seq,
       required int sourceJournalId,
       required String projection,
+      Value<String> kind,
+      Value<String?> action,
       required String stage,
       required String error,
       required int failedAt,
       Value<int> attempts,
-      Value<int?> resolvedAt,
     });
 typedef $$JournalDeadLettersTableUpdateCompanionBuilder =
     JournalDeadLettersCompanion Function({
@@ -3350,11 +3321,12 @@ typedef $$JournalDeadLettersTableUpdateCompanionBuilder =
       Value<int> seq,
       Value<int> sourceJournalId,
       Value<String> projection,
+      Value<String> kind,
+      Value<String?> action,
       Value<String> stage,
       Value<String> error,
       Value<int> failedAt,
       Value<int> attempts,
-      Value<int?> resolvedAt,
     });
 
 class $$JournalDeadLettersTableFilterComposer
@@ -3391,6 +3363,16 @@ class $$JournalDeadLettersTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get stage => $composableBuilder(
     column: $table.stage,
     builder: (column) => ColumnFilters(column),
@@ -3408,11 +3390,6 @@ class $$JournalDeadLettersTableFilterComposer
 
   ColumnFilters<int> get attempts => $composableBuilder(
     column: $table.attempts,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get resolvedAt => $composableBuilder(
-    column: $table.resolvedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3451,6 +3428,16 @@ class $$JournalDeadLettersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get stage => $composableBuilder(
     column: $table.stage,
     builder: (column) => ColumnOrderings(column),
@@ -3468,11 +3455,6 @@ class $$JournalDeadLettersTableOrderingComposer
 
   ColumnOrderings<int> get attempts => $composableBuilder(
     column: $table.attempts,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get resolvedAt => $composableBuilder(
-    column: $table.resolvedAt,
     builder: (column) => ColumnOrderings(column),
   );
 }
@@ -3505,6 +3487,12 @@ class $$JournalDeadLettersTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
   GeneratedColumn<String> get stage =>
       $composableBuilder(column: $table.stage, builder: (column) => column);
 
@@ -3516,11 +3504,6 @@ class $$JournalDeadLettersTableAnnotationComposer
 
   GeneratedColumn<int> get attempts =>
       $composableBuilder(column: $table.attempts, builder: (column) => column);
-
-  GeneratedColumn<int> get resolvedAt => $composableBuilder(
-    column: $table.resolvedAt,
-    builder: (column) => column,
-  );
 }
 
 class $$JournalDeadLettersTableTableManager
@@ -3568,22 +3551,24 @@ class $$JournalDeadLettersTableTableManager
                 Value<int> seq = const Value.absent(),
                 Value<int> sourceJournalId = const Value.absent(),
                 Value<String> projection = const Value.absent(),
+                Value<String> kind = const Value.absent(),
+                Value<String?> action = const Value.absent(),
                 Value<String> stage = const Value.absent(),
                 Value<String> error = const Value.absent(),
                 Value<int> failedAt = const Value.absent(),
                 Value<int> attempts = const Value.absent(),
-                Value<int?> resolvedAt = const Value.absent(),
               }) => JournalDeadLettersCompanion(
                 id: id,
                 originId: originId,
                 seq: seq,
                 sourceJournalId: sourceJournalId,
                 projection: projection,
+                kind: kind,
+                action: action,
                 stage: stage,
                 error: error,
                 failedAt: failedAt,
                 attempts: attempts,
-                resolvedAt: resolvedAt,
               ),
           createCompanionCallback:
               ({
@@ -3592,22 +3577,24 @@ class $$JournalDeadLettersTableTableManager
                 required int seq,
                 required int sourceJournalId,
                 required String projection,
+                Value<String> kind = const Value.absent(),
+                Value<String?> action = const Value.absent(),
                 required String stage,
                 required String error,
                 required int failedAt,
                 Value<int> attempts = const Value.absent(),
-                Value<int?> resolvedAt = const Value.absent(),
               }) => JournalDeadLettersCompanion.insert(
                 id: id,
                 originId: originId,
                 seq: seq,
                 sourceJournalId: sourceJournalId,
                 projection: projection,
+                kind: kind,
+                action: action,
                 stage: stage,
                 error: error,
                 failedAt: failedAt,
                 attempts: attempts,
-                resolvedAt: resolvedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -3645,230 +3632,17 @@ typedef $$JournalDeadLettersTableProcessedTableManager =
       JournalDeadLetter,
       PrefetchHooks Function()
     >;
-typedef $$JournalProjectionHealthTableCreateCompanionBuilder =
-    JournalProjectionHealthCompanion Function({
-      required String projection,
-      Value<bool> isDegraded,
-      Value<int?> failedJournalId,
-      required int updatedAt,
-      Value<int> rowid,
-    });
-typedef $$JournalProjectionHealthTableUpdateCompanionBuilder =
-    JournalProjectionHealthCompanion Function({
-      Value<String> projection,
-      Value<bool> isDegraded,
-      Value<int?> failedJournalId,
-      Value<int> updatedAt,
-      Value<int> rowid,
-    });
-
-class $$JournalProjectionHealthTableFilterComposer
-    extends Composer<_$AppDb, $JournalProjectionHealthTable> {
-  $$JournalProjectionHealthTableFilterComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnFilters<String> get projection => $composableBuilder(
-    column: $table.projection,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get isDegraded => $composableBuilder(
-    column: $table.isDegraded,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get failedJournalId => $composableBuilder(
-    column: $table.failedJournalId,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<int> get updatedAt => $composableBuilder(
-    column: $table.updatedAt,
-    builder: (column) => ColumnFilters(column),
-  );
-}
-
-class $$JournalProjectionHealthTableOrderingComposer
-    extends Composer<_$AppDb, $JournalProjectionHealthTable> {
-  $$JournalProjectionHealthTableOrderingComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  ColumnOrderings<String> get projection => $composableBuilder(
-    column: $table.projection,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<bool> get isDegraded => $composableBuilder(
-    column: $table.isDegraded,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get failedJournalId => $composableBuilder(
-    column: $table.failedJournalId,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<int> get updatedAt => $composableBuilder(
-    column: $table.updatedAt,
-    builder: (column) => ColumnOrderings(column),
-  );
-}
-
-class $$JournalProjectionHealthTableAnnotationComposer
-    extends Composer<_$AppDb, $JournalProjectionHealthTable> {
-  $$JournalProjectionHealthTableAnnotationComposer({
-    required super.$db,
-    required super.$table,
-    super.joinBuilder,
-    super.$addJoinBuilderToRootComposer,
-    super.$removeJoinBuilderFromRootComposer,
-  });
-  GeneratedColumn<String> get projection => $composableBuilder(
-    column: $table.projection,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<bool> get isDegraded => $composableBuilder(
-    column: $table.isDegraded,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get failedJournalId => $composableBuilder(
-    column: $table.failedJournalId,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<int> get updatedAt =>
-      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
-}
-
-class $$JournalProjectionHealthTableTableManager
-    extends
-        RootTableManager<
-          _$AppDb,
-          $JournalProjectionHealthTable,
-          JournalProjectionHealthData,
-          $$JournalProjectionHealthTableFilterComposer,
-          $$JournalProjectionHealthTableOrderingComposer,
-          $$JournalProjectionHealthTableAnnotationComposer,
-          $$JournalProjectionHealthTableCreateCompanionBuilder,
-          $$JournalProjectionHealthTableUpdateCompanionBuilder,
-          (
-            JournalProjectionHealthData,
-            BaseReferences<
-              _$AppDb,
-              $JournalProjectionHealthTable,
-              JournalProjectionHealthData
-            >,
-          ),
-          JournalProjectionHealthData,
-          PrefetchHooks Function()
-        > {
-  $$JournalProjectionHealthTableTableManager(
-    _$AppDb db,
-    $JournalProjectionHealthTable table,
-  ) : super(
-        TableManagerState(
-          db: db,
-          table: table,
-          createFilteringComposer: () =>
-              $$JournalProjectionHealthTableFilterComposer(
-                $db: db,
-                $table: table,
-              ),
-          createOrderingComposer: () =>
-              $$JournalProjectionHealthTableOrderingComposer(
-                $db: db,
-                $table: table,
-              ),
-          createComputedFieldComposer: () =>
-              $$JournalProjectionHealthTableAnnotationComposer(
-                $db: db,
-                $table: table,
-              ),
-          updateCompanionCallback:
-              ({
-                Value<String> projection = const Value.absent(),
-                Value<bool> isDegraded = const Value.absent(),
-                Value<int?> failedJournalId = const Value.absent(),
-                Value<int> updatedAt = const Value.absent(),
-                Value<int> rowid = const Value.absent(),
-              }) => JournalProjectionHealthCompanion(
-                projection: projection,
-                isDegraded: isDegraded,
-                failedJournalId: failedJournalId,
-                updatedAt: updatedAt,
-                rowid: rowid,
-              ),
-          createCompanionCallback:
-              ({
-                required String projection,
-                Value<bool> isDegraded = const Value.absent(),
-                Value<int?> failedJournalId = const Value.absent(),
-                required int updatedAt,
-                Value<int> rowid = const Value.absent(),
-              }) => JournalProjectionHealthCompanion.insert(
-                projection: projection,
-                isDegraded: isDegraded,
-                failedJournalId: failedJournalId,
-                updatedAt: updatedAt,
-                rowid: rowid,
-              ),
-          withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable<
-                    $JournalProjectionHealthTable,
-                    JournalProjectionHealthData
-                  >(table),
-                  BaseReferences<
-                    _$AppDb,
-                    $JournalProjectionHealthTable,
-                    JournalProjectionHealthData
-                  >(db, table, e),
-                ),
-              )
-              .toList(),
-          prefetchHooksCallback: null,
-        ),
-      );
-}
-
-typedef $$JournalProjectionHealthTableProcessedTableManager =
-    ProcessedTableManager<
-      _$AppDb,
-      $JournalProjectionHealthTable,
-      JournalProjectionHealthData,
-      $$JournalProjectionHealthTableFilterComposer,
-      $$JournalProjectionHealthTableOrderingComposer,
-      $$JournalProjectionHealthTableAnnotationComposer,
-      $$JournalProjectionHealthTableCreateCompanionBuilder,
-      $$JournalProjectionHealthTableUpdateCompanionBuilder,
-      (
-        JournalProjectionHealthData,
-        BaseReferences<
-          _$AppDb,
-          $JournalProjectionHealthTable,
-          JournalProjectionHealthData
-        >,
-      ),
-      JournalProjectionHealthData,
-      PrefetchHooks Function()
-    >;
 typedef $$JournalImportConflictsTableCreateCompanionBuilder =
     JournalImportConflictsCompanion Function({
       Value<int> id,
       required int originId,
       required int seq,
       required int existingJournalId,
+      Value<String?> existingBody,
+      Value<int?> existingType,
+      Value<int?> existingTime,
+      Value<int?> existingFlags,
+      Value<int?> existingSourceId,
       required int candidateSourceId,
       required int candidateTime,
       required int candidateFlags,
@@ -3885,6 +3659,11 @@ typedef $$JournalImportConflictsTableUpdateCompanionBuilder =
       Value<int> originId,
       Value<int> seq,
       Value<int> existingJournalId,
+      Value<String?> existingBody,
+      Value<int?> existingType,
+      Value<int?> existingTime,
+      Value<int?> existingFlags,
+      Value<int?> existingSourceId,
       Value<int> candidateSourceId,
       Value<int> candidateTime,
       Value<int> candidateFlags,
@@ -3922,6 +3701,31 @@ class $$JournalImportConflictsTableFilterComposer
 
   ColumnFilters<int> get existingJournalId => $composableBuilder(
     column: $table.existingJournalId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get existingBody => $composableBuilder(
+    column: $table.existingBody,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get existingType => $composableBuilder(
+    column: $table.existingType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get existingTime => $composableBuilder(
+    column: $table.existingTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get existingFlags => $composableBuilder(
+    column: $table.existingFlags,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get existingSourceId => $composableBuilder(
+    column: $table.existingSourceId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4000,6 +3804,31 @@ class $$JournalImportConflictsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get existingBody => $composableBuilder(
+    column: $table.existingBody,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get existingType => $composableBuilder(
+    column: $table.existingType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get existingTime => $composableBuilder(
+    column: $table.existingTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get existingFlags => $composableBuilder(
+    column: $table.existingFlags,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get existingSourceId => $composableBuilder(
+    column: $table.existingSourceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get candidateSourceId => $composableBuilder(
     column: $table.candidateSourceId,
     builder: (column) => ColumnOrderings(column),
@@ -4066,6 +3895,31 @@ class $$JournalImportConflictsTableAnnotationComposer
 
   GeneratedColumn<int> get existingJournalId => $composableBuilder(
     column: $table.existingJournalId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get existingBody => $composableBuilder(
+    column: $table.existingBody,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get existingType => $composableBuilder(
+    column: $table.existingType,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get existingTime => $composableBuilder(
+    column: $table.existingTime,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get existingFlags => $composableBuilder(
+    column: $table.existingFlags,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get existingSourceId => $composableBuilder(
+    column: $table.existingSourceId,
     builder: (column) => column,
   );
 
@@ -4163,6 +4017,11 @@ class $$JournalImportConflictsTableTableManager
                 Value<int> originId = const Value.absent(),
                 Value<int> seq = const Value.absent(),
                 Value<int> existingJournalId = const Value.absent(),
+                Value<String?> existingBody = const Value.absent(),
+                Value<int?> existingType = const Value.absent(),
+                Value<int?> existingTime = const Value.absent(),
+                Value<int?> existingFlags = const Value.absent(),
+                Value<int?> existingSourceId = const Value.absent(),
                 Value<int> candidateSourceId = const Value.absent(),
                 Value<int> candidateTime = const Value.absent(),
                 Value<int> candidateFlags = const Value.absent(),
@@ -4177,6 +4036,11 @@ class $$JournalImportConflictsTableTableManager
                 originId: originId,
                 seq: seq,
                 existingJournalId: existingJournalId,
+                existingBody: existingBody,
+                existingType: existingType,
+                existingTime: existingTime,
+                existingFlags: existingFlags,
+                existingSourceId: existingSourceId,
                 candidateSourceId: candidateSourceId,
                 candidateTime: candidateTime,
                 candidateFlags: candidateFlags,
@@ -4193,6 +4057,11 @@ class $$JournalImportConflictsTableTableManager
                 required int originId,
                 required int seq,
                 required int existingJournalId,
+                Value<String?> existingBody = const Value.absent(),
+                Value<int?> existingType = const Value.absent(),
+                Value<int?> existingTime = const Value.absent(),
+                Value<int?> existingFlags = const Value.absent(),
+                Value<int?> existingSourceId = const Value.absent(),
                 required int candidateSourceId,
                 required int candidateTime,
                 required int candidateFlags,
@@ -4207,6 +4076,11 @@ class $$JournalImportConflictsTableTableManager
                 originId: originId,
                 seq: seq,
                 existingJournalId: existingJournalId,
+                existingBody: existingBody,
+                existingType: existingType,
+                existingTime: existingTime,
+                existingFlags: existingFlags,
+                existingSourceId: existingSourceId,
                 candidateSourceId: candidateSourceId,
                 candidateTime: candidateTime,
                 candidateFlags: candidateFlags,
@@ -4459,11 +4333,6 @@ class $AppDbManager {
       $$JournalOriginsTableTableManager(_db, _db.journalOrigins);
   $$JournalDeadLettersTableTableManager get journalDeadLetters =>
       $$JournalDeadLettersTableTableManager(_db, _db.journalDeadLetters);
-  $$JournalProjectionHealthTableTableManager get journalProjectionHealth =>
-      $$JournalProjectionHealthTableTableManager(
-        _db,
-        _db.journalProjectionHealth,
-      );
   $$JournalImportConflictsTableTableManager get journalImportConflicts =>
       $$JournalImportConflictsTableTableManager(
         _db,

@@ -12,18 +12,18 @@
 | **Слот / slot** | A named position or category used to associate a trace with a routine block or description area. It is not itself a timer block. |
 | **Шифт / shift** | Operational work-time accounting, separate from the elapsed time of individual routine blocks. |
 | **Флаг / flag** | A bit in a journal entry or routine state that marks circumstances such as urgency, importance, complexity, or emergency. |
-| **Журнал / journal** | The local SQLite stream of typed, timestamped JSON entries. It is the replay source for routine, field, and trace projections. The timestamp is the wall clock by default but can be explicitly provided (e.g., by test harnesses) to simulate historical events. |
-| **Мёртвое письмо / dead letter (DLO)** | A durable diagnostic for a journal entry that failed in one projection; it preserves the source entry and marks the projection degraded until an ordered rebuild succeeds. |
+| **Журнал / journal** | The local SQLite stream of typed, timestamped JSON entries; the replay source for routine, field, and trace projections. See [`JOURNOPS.md`](JOURNOPS.md) for the row format and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the flow. |
+| **Мёртвое письмо / dead letter (DLO)** | A durable diagnostic for a journal entry that failed in one projection; it preserves the source entry and marks the projection degraded until an ordered rebuild succeeds. See [`ARCHITECTURE.md`](ARCHITECTURE.md). |
 | **Спорный отказ / disputed failure** | A journal entry marked with `JournalFlag.disputable` that throws during projection. It is recorded in the DLO but does *not* block the projection; the cursor advances past it. |
-| **Мягкий путь / no-op** | The policy of treating an unrecognized trace action as a no-op instead of throwing a dead letter; it keeps the journal forward-compatible. `FieldLayer` and `RoutineLayer` remain strict. |
+| **Мягкий путь / no-op** | The policy of treating an unrecognized trace action as a no-op instead of throwing a dead letter; `FieldLayer` and `RoutineLayer` remain strict. A planned extension records each no-op in the DLO diagnostics without changing the projection health. See [`ARCHITECTURE.md`](ARCHITECTURE.md). |
 | **Ключ origin / origin key** | An opaque installation UUID protected by the platform and owned by one database lineage; distinct from a routine source key. |
 | **Последовательность / sequence (`seq`)** | A monotonically increasing integer within one origin. Its external representation is 20 decimal digits; with the origin key it forms the immutable event key. |
 | **Ключ события / event key** | The immutable journal identity `origin_key.seq`, separate from the local SQLite row ID. |
-| **Проекция / projection** | In-memory feature state built by applying the journal entries registered to that feature. |
+| **Проекция / projection** | In-memory feature state built by applying the journal entries registered to that feature. See [`ARCHITECTURE.md`](ARCHITECTURE.md). |
 | **Снимок / snapshot** | A JSON cache of a projection and its last processed journal ID; it accelerates startup but can be rebuilt from the journal. |
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
 | **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `nightscribe`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
-| **Найтскрайб / nightscribe** | The deterministic test-data generator and harness (`tools/nightscribe/`) that generates synthetic journals, simulates user actions, injects failures and import conflicts, exports the DLO, and checks export, compaction, and import. It replaced pisar, which in turn replaced argen. |
+| **Найтскрайб / nightscribe** | The deterministic test-data generator and harness under `tools/nightscribe/`; it replaced pisar, which replaced argen. See [`ROADMAP.md`](ROADMAP.md) and `CHANGELOG.md`. |
 | **Рубка / Rubka** | The settings and data interface, including appearance/interface controls and export/import functions. |
 | **Борт / Bort** | The operational-settings layer and its persisted preferences/state. This is an implementation term, not a separate user account or server. |
 

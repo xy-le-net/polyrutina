@@ -11,6 +11,112 @@ time mark; older entries are never reordered below newer ones.
 
 ## [Unreleased]
 
+### 2026-12-17 19:00 — inbox distributed; CI workflow and local check script
+
+The `MD/_INBOX.md` no-op diagnostics task is applied to the target documents
+and the inbox is cleared; continuous integration and a local check script are
+added; the audit reports stay in the repository.
+
+- `MD/ROADMAP.md` — the no-op diagnostics task added to In progress.
+- `MD/ARCHITECTURE.md` — the planned extension of the lenient path recorded in the projection failures section.
+- `MD/GLOSSARY.md` — the lenient-path term extended with the planned DLO diagnostics.
+- `AGENTS.md` — the no-op diagnostic rule recorded; the audit list consolidated (`tools/audit/libmap.dart`, `tools/audit/links.dart`) without results; the reconciliation rule added: when changes in `lib/` accumulate, check `MD/ARCHITECTURE.md` and `MD/UI_FLOWS.md` against actual behavior; `dart run tools/check.dart` added to the checks.
+- `MD/_INBOX.md` — the entry is cleared.
+- `.github/workflows/ci.yml` — added: `flutter analyze`, focused tests (excluding the deferred `routine_plate_test.dart`), both documentation audits.
+- `tools/check.dart` — added: the same checks run locally; `dart run tools/check.dart`.
+- `tools/audit/libmap.md`, `tools/audit/links.md` — kept in the repository as the audit reports.
+
+### 2026-12-17 12:00 — left-handed layout by control clusters; sub-pult stayOpen; UI fixes
+
+The `MD/_INBOX.md` entry on no-op diagnostics is applied to the target
+documents; the inbox is empty.
+
+- `MD/ROADMAP.md` — the no-op diagnostics task added to In progress.
+- `MD/ARCHITECTURE.md` — the planned extension of the lenient path recorded
+  in the projection failures section.
+- `MD/GLOSSARY.md` — the lenient-path term extended with the planned DLO
+  diagnostics.
+- `AGENTS.md` — the no-op diagnostic rule recorded in the projection failures
+  and DLO section.
+- `MD/_INBOX.md` — the entry is cleared.
+
+### 2026-12-17 12:00 — left-handed layout by control clusters; sub-pult stayOpen; UI fixes
+
+The 16.12 work was followed by corrections and new work in the 17.12 session.
+
+- `pult_sheet.dart` — `closeOnSelect` reverted: the sheet closes on selection
+  by default; the filter sub-pult stays on screen via `stayOpen: true` on the
+  needed tiles, and closure happens on a tap outside the sub-pult. The sub-pult
+  signal updates through `rebuildOn` and `subsBuilder` passed to
+  `showPultSheet`.
+- `routines_tab.dart` — the routine visibility is four independent toggles
+  (running, open, scheduled, completed), checked and classified in one order;
+  «open» no longer overrides neighboring toggles.
+- `routine_block_view.dart`, `pult_mosaic.dart` — the mosaic is secondary:
+  folds by free space, no `stackLimit`, the tiles are divided evenly by columns
+  or rows, and the overflow continues the last column or row along the
+  orientation; the vertical mosaic height in a slot is capped by the body
+  height through the measurement in `Block`.
+- left-handed layout — no global `Directionality` flip: the layout is always
+  LTR, and only the control clusters (pults, mosaics, dialog buttons, Rubka
+  columns) are flipped; `RubkaColumns` follows the same principle and is
+  refreshed under the wrapper.
+- `action_row.dart` — added `ActionRow`: the dangerous or interrupting action
+  is far from the thumb, the obvious action close, the middle in between; only
+  the dangerous and irreversible one is signaled; the row wraps (`Wrap`), the
+  number of buttons does not matter.
+- colors — the neutral pair is `fg`/`bg`, the signal pair `fgsignal`/`bgsignal`;
+  `LinkText` gained `color` and `bgColor` parameters.
+- signs — `⚒` for `busted`, `¶` for an edited time; `⚠︎` (U+26A0 U+FE0E) for
+  `disputable`, deferred until the IO layers return.
+- `rubka_interface.dart` / `operational_layer.dart` — the hand switch is named
+  «правая рука» and on by default; internally the old `left_handed` is stored
+  with inverted display.
+- `report.dart` — the copy export encodes the entries and media before the
+  isolate, so `Isolate.run` no longer receives `JournalEntry` or
+  `JournalArchiveMedia` objects (the «invalid argument» cause).
+- `control_row.dart` — the reservation under the root pult uses the full `side`
+  instead of `smallSide`, fixed in the routines list, calendar, card, header.
+- `media_viewer.dart` — audio duration updates on `setFilePath` through
+  `setState`; `trace_media_row.dart` groups by effective kind by extension,
+  matching the viewer.
+- `rubka_data.dart` — the DLO panel adds the gap before its pult only when the
+  counter is present; the Rubka divider is a full-width simple row instead of a
+  `RubkaColumns` wrapper.
+
+**Deferred until the IO layers return.** `⚠︎` signs on the body and ancestors
+by `affectedByDisputable`; `⚒` propagation to field and trace ancestors; the
+«needs attention» filters in the routines list; diagnostic counters and the
+three-section DLO in Rubka; `retryProjection` cleanup; the `insertImported` →
+`insertWithIdentity` rename; the diagnostics shim; returning
+`routine_flags.dart` to `JournalFlag.complex`; mirroring the root pult in
+`main.dart` after the left-hand check.
+
+### 2026-12-14 17:00 — scope caveats moved to CONVENTIONS.md; architecture and glossary deduplicated
+
+- `MD/CONVENTIONS.md` — new Scope section: server synchronization out of
+  scope; the ZIP archive is the manual exchange and merge mode; local secrets
+  and allocator state are never exported.
+- `AGENTS.md` — the repeated scope and archive caveats replaced by pointers
+  to `MD/CONVENTIONS.md` and `MD/ARCHITECTURE.md`.
+- `MD/ARCHITECTURE.md` — the journal row format and the lenient-path wording
+  replaced by references to `MD/JOURNOPS.md` and `MD/GLOSSARY.md`; the header
+  now points to both.
+- `MD/GLOSSARY.md` — the long definitions for journal, dead letter, lenient
+  path, projection, and nightscribe shortened to pointers.
+
+### 2026-12-14 16:00 — conventions split out of the roadmap; changelog In progress dropped
+
+- `MD/CONVENTIONS.md` — new: agreed conventions (journal identity and DLO),
+  completion conditions, and archive and compaction boundaries moved out of
+  `MD/ROADMAP.md`.
+- `MD/ROADMAP.md` — the Done section condensed to a summary with a pointer to
+  `CHANGELOG.md`; the moved sections replaced by a link to `CONVENTIONS.md`.
+- `AGENTS.md` — required reading extended with `MD/CONVENTIONS.md`; `.md`
+  mentions turned into links.
+- `CHANGELOG.md` — the `In progress` section dropped: current work is kept
+  in `MD/ROADMAP.md`, the changelog keeps historical blocks only.
+
 ### 2026-12-14 14:00 — documentation moved to MD/; protocols renamed; audit script
 
 Documentation is consolidated under `MD/`; the overview, the operating
@@ -59,10 +165,9 @@ main), with the HEAD wording kept for the `trace_layer.dart` entry in
 - `README.md` — reduced to the core: purpose, journal and identity, data flow,
   features, archive exchange, projection failures, status, follow-ups,
   documentation index.
-- `tools/audit/libmap.dart` — added: parses the `last modified` baselines
-  from `MD/LIBRARY_MAP.md`, walks `lib/`, and accumulates the pending updates
-  (modified with their actual mtime, new, deleted) in `tools/audit/libmap.md`
-  next to the script; a separate tool applies that file to the map.
+- `tools/md_audit.dart` — added: parses the `last modified` baselines from
+  `MD/LIBRARY_MAP.md`, walks `lib/`, reports deleted, new, and modified files;
+  `--update` rewrites the baselines.
 - `MD/_INBOX.md` — replaces the former `inbox.md`; the inbox work item is
   applied to the affected documents (routine list pults, block mosaics, Rubka
   data rows, media viewer fixes, diagnosed causes, deferred media ghosts).
@@ -74,7 +179,52 @@ main), with the HEAD wording kept for the `trace_layer.dart` entry in
 **Consequences.** one documentation root under `MD/`; relative links inside
 `MD/` point up one level to the source tree; the root keeps `README.md`,
 `AGENTS.md`, and `CHANGELOG.md`; the revision audit is reproducible via
-`dart run tools/md_audit.dart`.
+`dart run tools/audit/libmap.dart`.
+
+### 2026-12-14 12:00 — routine list pults, block mosaics, Rubka data rows, media viewer fixes
+
+Ten files were touched across nine editing sessions: six under
+`tools/nightscribe/`, one under `lib/features/export_import/application/`, plus
+two JSON configuration files and one auxiliary import in the compactor.
+
+- `routines_tab.dart` — basket visibility split into independent toggles; the
+  collapse toggle moved to the bottom-right corner; filters became a sub-pult
+  on long press with labels; the sub-pult rebuilds on layer notification
+  (`rebuildOn`, `subsBuilder`).
+- `routine_plate.dart` — trace indicators: one chip per present kind in one
+  row; the checklist icon aligned with the slot pult; the ticker time
+  repositioned relative to the pult by handedness.
+- `assets/i18n.json` — sub-pult label keys in four dictionary languages.
+- `routine_block_view.dart` — fixed mosaic assembly order (the cause of
+  disappearing slot pults); vertical mosaic in `bodyTrailing`; horizontal
+  mosaic of summary pults after the text trace; trace actions laid out as
+  separate tiles.
+- `trace_field.dart` — removed the now-unnecessary `TraceFieldActions`.
+- `pult_mosaic.dart` — rewritten: folding by free space, no `stackLimit`,
+  continuation in the orientation direction on overflow.
+- `pult_sheet.dart` — `closeOnSelect` parameter; by default the sheet does not
+  close on select and closes on tap outside the sub-pult (reverted in the
+  17.12 session to closing on select with `stayOpen` on the needed tiles).
+- `block.dart` — `bottomStrip` slot; body height measurement and side column
+  height limit; the block became a `StatefulWidget`.
+- `rubka_data.dart` — «journal» row with the «reread» pult (delete and compress
+  are its sub-pults); «media» row in the same form; media list as a grid of
+  one to three columns with a `LinkText` «ok» at the bottom.
+- `report.dart` — the share call in the copy export is wrapped in `try/catch`,
+  as in the slice export.
+- `media_viewer.dart` — single-file index limit, audio duration update, file
+  name color, correct source index on delete.
+- `trace_media_row.dart` — grouping by effective kind (by extension),
+  consistent with the viewer.
+
+**Diagnosis.** the cause of disappearing slot pults was found (the mosaic was
+built before the tile list was filled); «invalid argument» in the copy export
+was traced to a surfaced share error (the same call is wrapped in `try/catch`
+in the slice but not in the copy); the media list date stub was investigated
+(`trace.id` in the absence of a routine and file gives January 1970).
+
+**Deferred.** media ghosts (replacing the date stub with a «no date» group,
+finding the owner among fields, marking a missing file) are postponed.
 
 ### 2026-12-13 19:20 — nightscribe rework; disputable rows preserved through compaction
 
@@ -317,23 +467,3 @@ level, and not merely by an absent DLO.
 - `_updateChecklistItems` now decrements `closeCount` by at most two items
   instead of closing the whole list at once, and `flagPortalBusted` sets
   `JournalFlag.busted` rather than `complexOp`.
-
-#### In progress
-
-- Android file-opening support for exported ZIP archives is being integrated.
-  Incoming archives are now handled outside the collapsible Rubka data panel,
-  and the release APK builds; cold- and warm-start device verification remains.
-- Serializing `reclaimSpace` against an active `JournalLayer` pump and a
-  concurrent transaction. The current repository `reclaimSpace` runs
-  `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; the
-  coordination flag is planned.
-- Persisting feature memory atomically with the journal: rename, flags,
-  delete, field link changes, and trace edits mutate the in-memory model
-  before `journal.log` succeeds, and a failed insert leaves the model ahead
-  of the journal. A consistent rule (persist before publish, or roll back on
-  failure) is being chosen.
-- Rolling back `journal_media_mappings` on a failed journal-copy import; the
-  current rollback deletes saved media files but leaves the mapping rows.
-- Export of individual fields and branches: planned alongside the existing
-  export of individual routines and the full state; the ZIP archive is the
-  manual exchange and merge mode.

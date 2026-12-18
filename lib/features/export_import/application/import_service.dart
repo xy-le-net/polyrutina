@@ -474,6 +474,7 @@ class ArchiveImportService {
     // are visible in Rubka next to the journal size.
 
     final written = <String>[];
+    final savedMappings = <({String originKey, String sourcePath})>[];
     final localMediaPaths = <String, String>{};
     var mediaBytes = 0;
     try {
@@ -522,6 +523,10 @@ class ArchiveImportService {
             sourcePath: item.sourcePath,
             localPath: localPath,
           );
+          savedMappings.add((
+            originKey: item.originKey,
+            sourcePath: item.sourcePath,
+          ));
         }
         for (final entry in needsImport) {
           final result = await app.journal.importEntry(entry);
@@ -543,7 +548,7 @@ class ArchiveImportService {
         conflicts: conflicts,
       );
     } catch (_) {
-      await _rollback(written);
+      await _rollback(written, journal: app.journal, mappings: savedMappings);
       onIndeterminate?.call(false);
       rethrow;
     }
@@ -559,7 +564,15 @@ class ArchiveImportService {
     return null;
   }
 
-  Future<void> _rollback(List<String> written) async {
+  /// Removes saved media files and, when given, the corresponding
+  /// journal_media_mappings rows. Mappings saved inside a failed
+  /// transaction are already rolled back by Drift; the explicit delete
+  /// is defensive and clears anything left by a partial save.
+  Future<void> _rollback(
+    List<String> written, {
+    JournalLayer? journal,
+    List<({String originKey, String sourcePath})>? mappings,
+  }) async {
     for (final path in written) {
       try {
         await _mediaRepository.delete(path);
@@ -570,6 +583,24 @@ class ArchiveImportService {
           error: error,
           stackTrace: stackTrace,
         );
+      }
+    }
+    if (journal != null && mappings != null) {
+      for (final m in mappings) {
+        try {
+          await journal.deleteImportedMediaMapping(
+            originKey: m.originKey,
+            sourcePath: m.sourcePath,
+          );
+        } catch (error, stackTrace) {
+          developer.log(
+            'Failed to roll back media mapping '
+            '${m.originKey}/${m.sourcePath}',
+            name: 'export_import',
+            error: error,
+            stackTrace: stackTrace,
+          );
+        }
       }
     }
   }

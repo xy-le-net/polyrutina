@@ -1112,6 +1112,12 @@ Wheel pickers: `WheelValuePicker` (generic), `WheelColumn` (values + optional
 formatter), static `WheelValuePicker.showDurationWheelPicker` and
 `showDateWheelPicker` dialogs, plus the dialog scaffolding.
 
+**[`../lib/features/settings/presentation/time_log_dialog.dart`](../lib/features/settings/presentation/time_log_dialog.dart)** — Unified log viewer: a routine's slot timings and the shift/bort series in one dialog, with share and save.
+
+last modified: 2026-12-13 23:57.
+
+`TimeLogRow(time, title)` — one row of the unified log; `showRoutineLog(context, routine)` opens the collapsed start/stop intervals of the routine slots (no month navigation); `showSeriesLog(context, kind)` opens the per-day totals of the selected month (shift or bort) with month navigation matching the calendar; `_TimeLogDialog` renders the two-column list (time right, name left), the month pult row for series, share and save pults, and an `OK` link; the report text mirrors the row layout so share and save yield the same content the user sees; `_seriesRows` skips zero-total days.
+
 ## `tools/`
 
 Developer-only Dart entry points; not shipped with the app. Hosts the

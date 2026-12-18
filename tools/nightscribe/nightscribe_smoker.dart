@@ -9,26 +9,31 @@
 //   raw   — same plan, no compaction, ZIP kept for inspection when
 //           keep_raw is true. Verifies the roundtrip as in clean.
 //   dirty — same plan; inline injections roll inside the cycle, so
-//           disputable rows are scattered through the history. The
-//           compactor preserves disputable entries with their
-//           origin_key and seq; DLO is non-empty; import conflicts are
-//           resolvable through all four resolutions.
+//           disputable rows (damaged body) and noop rows (unknown
+//           action) are scattered through the history. Compaction
+//           preserves disputable entries with their origin_key and seq;
+//           conflicts are resolved cyclically via JournalLayer (the
+//           journal records importResolution events); a fresh conflict
+//           is injected and resolved as dead_letter after each
+//           compaction, so dead_letter stays visible; DLO is non-empty.
 //
 // All three passes share the same seed and base_time, so the plan
 // produces the same base history; only the post-plan phases differ.
-// base_time comes from the config (or the current date when absent);
-// it is passed unchanged to all three passes. State chaining:
-// NightscribeState.seq is the last consumed seq. Each pass seeds its
-// fresh in-memory database so its first insert lands at state.seq + 1,
-// returns the actual high-water mark as endSeq, and saves the next
-// state with seq = endSeq. Passes therefore reserve disjoint seq
-// windows by construction.
+// base_time is resolved once and pinned into the config copy passed to
+// every pass; the seed entries, the plan, and the tree dump all use it.
+// State chaining: NightscribeState.seq is the last consumed seq. Each
+// pass seeds its fresh in-memory database so its first insert lands at
+// state.seq + 1, returns the actual high-water mark as endSeq, and saves
+// the next state with seq = endSeq. Passes therefore reserve disjoint
+// seq windows by construction.
 //
 // Verification of the dirty pass tolerates errors that stem from the
-// injected unknown-action rows: the importer reports them, and
-// _verifyRoundtrip bubbles them up, which is the visible symptom of
-// the injections surviving to export. Errors that do not match the
-// injection pattern still fail the pass.
+// injected rows: the importer reports them, and _verifyRoundtrip
+// bubbles them up, which is the visible symptom of the injections
+// surviving to export. Errors that do not match the injection pattern
+// still fail the pass. With the new lenient projection policy the
+// disputes are caught by pump (no error bubbles); the tolerance is kept
+// for defensive reasons only.
 //
 // The drift multiple-database warning is silenced in this file's main;
 // the pipeline entry point (nightscribe.dart) silences it in its own
@@ -43,9 +48,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
+
+import 'package:polyrutina/core/domain/journal_types.dart';
+import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
 
 import 'nightscribe.dart' show NightscribePassResult, runOnePass;
 import 'nightscribe_config.dart';
@@ -62,13 +71,13 @@ class PassSummary {
   final int fields;
   final int failures;
   final int conflicts;
-  final int injectedDeadLetters;
   final int actionsExecuted;
   final int unknownActions;
   final int blocksAttempted;
   final int blocksSucceeded;
   final int blocksFailed;
-  final int dloFailures;
+  final int dloDisputable;
+  final int dloNoop;
   final int dloConflicts;
   final bool verified;
   final List<String> errors;
@@ -88,6 +97,10 @@ class PassSummary {
   /// dump was disabled or failed to write.
   final String? treeDumpPath;
 
+  /// Number of importResolution events per resolution method (from the
+  /// journal-copy ZIP).
+  final Map<String, int> resolutionCounts;
+
   const PassSummary({
     required this.pass,
     required this.startSeq,
@@ -97,13 +110,13 @@ class PassSummary {
     required this.fields,
     required this.failures,
     required this.conflicts,
-    required this.injectedDeadLetters,
     required this.actionsExecuted,
     required this.unknownActions,
     required this.blocksAttempted,
     required this.blocksSucceeded,
     required this.blocksFailed,
-    required this.dloFailures,
+    required this.dloDisputable,
+    required this.dloNoop,
     required this.dloConflicts,
     required this.verified,
     required this.errors,
@@ -112,6 +125,7 @@ class PassSummary {
     required this.totalLicenses,
     required this.totalApprehensions,
     required this.treeDumpPath,
+    required this.resolutionCounts,
   });
 
   Map<String, dynamic> toJson() => {
@@ -123,13 +137,13 @@ class PassSummary {
     'fields': fields,
     'failures': failures,
     'conflicts': conflicts,
-    'injected_dead_letters': injectedDeadLetters,
     'actions_executed': actionsExecuted,
     'unknown_actions': unknownActions,
     'blocks_attempted': blocksAttempted,
     'blocks_succeeded': blocksSucceeded,
     'blocks_failed': blocksFailed,
-    'dlo_failures': dloFailures,
+    'dlo_disputable': dloDisputable,
+    'dlo_noop': dloNoop,
     'dlo_conflicts': dloConflicts,
     'verified': verified,
     'errors': errors,
@@ -138,6 +152,7 @@ class PassSummary {
     'total_licenses': totalLicenses,
     'total_apprehensions': totalApprehensions,
     'tree_dump': treeDumpPath,
+    'resolution_counts': resolutionCounts,
   };
 
   @override
@@ -145,9 +160,11 @@ class PassSummary {
       '[$pass] seq $startSeq..$endSeq, rows=$rows, routines=$routines, '
       'fields=$fields, actions=$actionsExecuted, '
       'blocks=$blocksSucceeded/$blocksAttempted, '
-      'failures=$failures, conflicts=$conflicts, dead=$injectedDeadLetters, '
+      'failures=$failures, conflicts=$conflicts, '
       'unknown=$unknownActions, '
-      'dlo(failures=$dloFailures, conflicts=$dloConflicts), '
+      'dlo(disputable=$dloDisputable, noop=$dloNoop, '
+      'conflicts=$dloConflicts), '
+      'resolutions=$resolutionCounts, '
       'totals(portals=$totalPortals, licenses=$totalLicenses, '
       'apprehensions=$totalApprehensions), '
       'tree=${treeDumpPath ?? "-"}, '
@@ -161,21 +178,72 @@ class PassSummary {
 NightscribeConfig _withCompactions(NightscribeConfig config, int n) =>
     config.copyWith(compactions: n);
 
-/// Reads the DLO JSON produced by the dirty pass and returns its entry
-/// counts. Returns (0, 0) when the file is absent or malformed.
-({int failures, int conflicts}) _readDloCounts(String? dloPath) {
-  if (dloPath == null) return (failures: 0, conflicts: 0);
+/// Reads the DLO JSON produced by the dirty pass and returns its section
+/// counts. Returns zeros when the file is absent or malformed.
+({int disputable, int noop, int conflicts}) _readDloCounts(String? dloPath) {
+  if (dloPath == null) return (disputable: 0, noop: 0, conflicts: 0);
   final f = File(dloPath);
-  if (!f.existsSync()) return (failures: 0, conflicts: 0);
+  if (!f.existsSync()) return (disputable: 0, noop: 0, conflicts: 0);
   try {
     final decoded = jsonDecode(f.readAsStringSync());
-    if (decoded is! Map<String, dynamic>) return (failures: 0, conflicts: 0);
+    if (decoded is! Map<String, dynamic>) {
+      return (disputable: 0, noop: 0, conflicts: 0);
+    }
     return (
-      failures: (decoded['failures'] as List?)?.length ?? 0,
+      disputable: (decoded['disputable'] as List?)?.length ?? 0,
+      noop: (decoded['noop'] as List?)?.length ?? 0,
       conflicts: (decoded['conflicts'] as List?)?.length ?? 0,
     );
   } catch (_) {
-    return (failures: 0, conflicts: 0);
+    return (disputable: 0, noop: 0, conflicts: 0);
+  }
+}
+
+/// Counts importResolution events per resolution method in the
+/// journal-copy ZIP. Returns an empty map when the file is absent or
+/// carries no such events.
+Future<Map<String, int>> _countResolutions(String? zipPath) async {
+  if (zipPath == null) return const {};
+  final f = File(zipPath);
+  if (!f.existsSync()) return const {};
+  final input = InputFileStream(zipPath);
+  try {
+    final archive = ZipDecoder().decodeBuffer(input);
+    String? eventsText;
+    for (final e in archive.files) {
+      if (!e.isFile) continue;
+      if (e.name == JournalArchiveFormat.eventsName) {
+        eventsText = utf8.decode(e.content as List<int>);
+        break;
+      }
+    }
+    if (eventsText == null) return const {};
+    final counts = <String, int>{};
+    for (final line in eventsText.split('\n')) {
+      if (line.trim().isEmpty) continue;
+      Object? decoded;
+      try {
+        decoded = jsonDecode(line);
+      } catch (_) {
+        continue;
+      }
+      if (decoded is! Map<String, dynamic>) continue;
+      if ((decoded['type'] as num?)?.toInt() != JournalType.importResolution) {
+        continue;
+      }
+      final body = decoded['body'];
+      if (body is! String) continue;
+      try {
+        final b = jsonDecode(body);
+        if (b is Map<String, dynamic>) {
+          final r = b['resolution'];
+          if (r is String) counts[r] = (counts[r] ?? 0) + 1;
+        }
+      } catch (_) {}
+    }
+    return counts;
+  } finally {
+    await input.close();
   }
 }
 
@@ -183,8 +251,10 @@ NightscribeConfig _withCompactions(NightscribeConfig config, int n) =>
 PassSummary _summarize(
   String pass,
   NightscribePassResult result, {
-  required int dloFailures,
+  required int dloDisputable,
+  required int dloNoop,
   required int dloConflicts,
+  required Map<String, int> resolutionCounts,
 }) {
   return PassSummary(
     pass: pass,
@@ -195,13 +265,13 @@ PassSummary _summarize(
     fields: result.stateFields,
     failures: result.failures,
     conflicts: result.conflicts,
-    injectedDeadLetters: result.injectedDeadLetters,
     actionsExecuted: result.actionsExecuted,
     unknownActions: result.unknownActions,
     blocksAttempted: result.blocksAttempted,
     blocksSucceeded: result.blocksSucceeded,
     blocksFailed: result.blocksFailed,
-    dloFailures: dloFailures,
+    dloDisputable: dloDisputable,
+    dloNoop: dloNoop,
     dloConflicts: dloConflicts,
     verified: result.verified,
     errors: List<String>.from(result.verificationErrors),
@@ -210,6 +280,7 @@ PassSummary _summarize(
     totalLicenses: result.totalLicenses,
     totalApprehensions: result.totalApprehensions,
     treeDumpPath: result.treeDumpPath,
+    resolutionCounts: Map<String, int>.from(resolutionCounts),
   );
 }
 
@@ -218,7 +289,8 @@ PassSummary _summarize(
 /// these when verifying the dirty pass, without hiding genuine failures.
 bool _isInjectionArtifact(String message) {
   return message.contains('__nightscribe_injected_') ||
-      message.contains('__nightscribe_conflict');
+      message.contains('__nightscribe_conflict') ||
+      message.contains('{not-json');
 }
 
 /// Runs the three passes against a shared state and returns their
@@ -245,7 +317,10 @@ Future<List<PassSummary>> runSmoke({
   final summaries = <PassSummary>[];
   var state = initialState;
 
+  // Pin base_time once and hand the pinned config to every pass so all
+  // three share the same horizon end even across local midnight.
   final baseTime = config.baseTime ?? NightscribeCursor.deterministicBaseTime();
+  final pinnedConfig = config.copyWith(baseTime: baseTime);
   if (verbose) {
     stderr.writeln(
       'nightscribe: smoke baseTime = $baseTime '
@@ -260,7 +335,7 @@ Future<List<PassSummary>> runSmoke({
     await runRoot.create(recursive: true);
     final result = await runOnePass(
       passName: 'clean',
-      config: config,
+      config: pinnedConfig,
       state: state,
       runRoot: runRoot,
       outDir: outDir,
@@ -269,12 +344,15 @@ Future<List<PassSummary>> runSmoke({
       verbose: verbose,
     );
     final dlo = _readDloCounts(result.dloPath);
+    final resolutions = await _countResolutions(result.journalCopyPath);
     summaries.add(
       _summarize(
         'clean',
         result,
-        dloFailures: dlo.failures,
+        dloDisputable: dlo.disputable,
+        dloNoop: dlo.noop,
         dloConflicts: dlo.conflicts,
+        resolutionCounts: resolutions,
       ),
     );
     state = NightscribeState(
@@ -291,7 +369,7 @@ Future<List<PassSummary>> runSmoke({
     final runRoot = Directory(p.join(outDir.path, 'smoke_raw'));
     if (await runRoot.exists()) await runRoot.delete(recursive: true);
     await runRoot.create(recursive: true);
-    final rawConfig = _withCompactions(config, 0);
+    final rawConfig = _withCompactions(pinnedConfig, 0);
     final result = await runOnePass(
       passName: 'raw',
       config: rawConfig,
@@ -312,12 +390,15 @@ Future<List<PassSummary>> runSmoke({
       }
     }
     final dlo = _readDloCounts(result.dloPath);
+    final resolutions = await _countResolutions(result.journalCopyPath);
     summaries.add(
       _summarize(
         'raw',
         result,
-        dloFailures: dlo.failures,
+        dloDisputable: dlo.disputable,
+        dloNoop: dlo.noop,
         dloConflicts: dlo.conflicts,
+        resolutionCounts: resolutions,
       ),
     );
     state = NightscribeState(
@@ -336,7 +417,7 @@ Future<List<PassSummary>> runSmoke({
     await runRoot.create(recursive: true);
     final result = await runOnePass(
       passName: 'dirty',
-      config: config,
+      config: pinnedConfig,
       state: state,
       runRoot: runRoot,
       outDir: outDir,
@@ -345,12 +426,15 @@ Future<List<PassSummary>> runSmoke({
       verbose: verbose,
     );
     final dlo = _readDloCounts(result.dloPath);
+    final resolutions = await _countResolutions(result.journalCopyPath);
     summaries.add(
       _summarize(
         'dirty',
         result,
-        dloFailures: dlo.failures,
+        dloDisputable: dlo.disputable,
+        dloNoop: dlo.noop,
         dloConflicts: dlo.conflicts,
+        resolutionCounts: resolutions,
       ),
     );
     state = NightscribeState(
@@ -384,25 +468,50 @@ Future<List<PassSummary>> runSmoke({
 
   for (final s in summaries) {
     if (s.pass == 'clean' || s.pass == 'raw') {
-      if (s.failures != 0 || s.conflicts != 0 || s.injectedDeadLetters != 0) {
+      if (s.failures != 0 || s.conflicts != 0) {
         throw StateError(
           '${s.pass} pass has unexpected injections: '
-          '${s.failures} failures, ${s.conflicts} conflicts, '
-          '${s.injectedDeadLetters} dead letters',
+          '${s.failures} failures, ${s.conflicts} conflicts',
         );
       }
-      if (s.dloFailures != 0 || s.dloConflicts != 0) {
+      if (s.dloDisputable != 0 || s.dloNoop != 0 || s.dloConflicts != 0) {
         throw StateError(
           '${s.pass} pass has unexpected DLO entries: '
-          '${s.dloFailures} failures, ${s.dloConflicts} conflicts',
+          'disputable=${s.dloDisputable}, noop=${s.dloNoop}, '
+          'conflicts=${s.dloConflicts}',
+        );
+      }
+      if (s.resolutionCounts.isNotEmpty) {
+        throw StateError(
+          '${s.pass} pass has unexpected resolution events: '
+          '${s.resolutionCounts}',
         );
       }
     }
   }
 
   final dirty = summaries.firstWhere((s) => s.pass == 'dirty');
-  if (dirty.dloFailures == 0 && dirty.dloConflicts == 0) {
+  if (dirty.dloDisputable == 0 &&
+      dirty.dloNoop == 0 &&
+      dirty.dloConflicts == 0) {
     throw StateError('dirty pass produced an empty DLO');
+  }
+
+  // The dirty pass must exercise every resolution method: the cyclic
+  // ones during compaction and dead_letter after each compaction.
+  for (final method in const [
+    'keep_existing',
+    'choose_new',
+    'merge',
+    'dead_letter',
+  ]) {
+    final n = dirty.resolutionCounts[method] ?? 0;
+    if (n == 0) {
+      throw StateError(
+        'dirty pass did not exercise resolution "$method" '
+        '(counts: ${dirty.resolutionCounts})',
+      );
+    }
   }
 
   for (final s in summaries) {
@@ -488,7 +597,10 @@ void main() {
     expect(summaries, hasLength(3));
     expect(summaries.every((s) => s.rows > 0), isTrue);
     final dirty = summaries.firstWhere((s) => s.pass == 'dirty');
-    expect(dirty.dloFailures + dirty.dloConflicts, greaterThan(0));
+    expect(
+      dirty.dloDisputable + dirty.dloNoop + dirty.dloConflicts,
+      greaterThan(0),
+    );
     for (final s in summaries) {
       if (s.pass == 'dirty') continue;
       expect(s.verified, isTrue, reason: '${s.pass} verification: ${s.errors}');
