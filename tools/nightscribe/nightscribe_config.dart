@@ -569,7 +569,7 @@ class NightscribeConfig {
       completionUnscheduled: _dbl(json, 'completion_unscheduled', 0.03),
       completionOverdue: _dbl(json, 'completion_overdue', 0.3),
       completionNearScheduled: _dbl(json, 'completion_near_scheduled', 0.05),
-      completionFarScheduled: _dbl(json, 'completion_far_scheduled', 0.05),
+      completionFarScheduled: _dbl(json, 'completion_far_scheduled', 0.01),
       completionNearDays: _int(json, 'completion_near_days', 5),
       nightCallHour: _int(json, 'night_call_hour', 22),
       nightCallNoticeSec: _int(json, 'night_call_notice_sec', 1800),
