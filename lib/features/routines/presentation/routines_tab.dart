@@ -80,8 +80,7 @@ class _RoutineListModel {
 
 // Visible buckets for one field node. Categories are independent
 // filter buckets: each routine is classified into exactly one bucket,
-// and the flag selects which buckets show. Sort order is fixed:
-// running -> open -> scheduled -> completed.
+// and the flag selects which buckets show.
 class _RoutineGroups {
   final List<Routine> running = [];
   final List<Routine> open = [];
@@ -552,9 +551,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final journal = readProvider(context, journalLayerProvider);
     final bort = readProvider(context, operationalLayerProvider);
 
-    // Node options: create a new field here; the routine-on-branch
-    // entry was removed, so routine creation lives only with the
-    // global create pult.
     final subs = <PultSpec>[
       PultSpec(
         id: 'new_field',
@@ -588,7 +584,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     subs.addAll([
       PultSpec(
         id: 'add_child_$id',
-        icon: Icons.add_box_outlined,
+        icon: Icons.subdirectory_arrow_right,
         label: i18n.t('field.new_node'),
         onTap: () => _createChildNode(id),
       ),
@@ -615,7 +611,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       subs.add(
         PultSpec(
           id: 'shake_$id',
-          icon: Icons.alt_route,
+          icon: Icons.cleaning_services,
           label: i18n.t('field.shake'),
           confirm: true,
           onTap: () => _shakeNode(id),
@@ -909,10 +905,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   }
 
   // Classify routines into the four independent visibility buckets.
-  // Each bucket's flag controls it alone: completed, running,
-  // scheduled (has a due date), and plain open (neither running nor
-  // scheduled). The classification below and this visibility test
-  // must stay in the same order.
   _RoutineGroups _splitRoutines(List<Routine> routines) {
     final groups = _RoutineGroups();
     final bort = ref.read(operationalLayerProvider);
@@ -1039,7 +1031,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   }
 
   // Append routine rows for each group in the fixed display order:
-  // running -> open -> scheduled -> completed, separated by dividers.
+  // running -> open -> scheduled -> completed.
   void _collectGroupRows(_RoutineGroups groups, List<_NodeRow> out) {
     void appendGroup(List<Routine> list) {
       for (final r in list) {
@@ -1205,7 +1197,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             child: Pult(
               spec: PultSpec(
                 id: 'traces_${node.id}',
-                icon: Icons.text_snippet,
+                icon: Icons.notes_outlined,
                 centerText: '${plan.traceCount}',
                 selected: false,
                 onTap: () => _showTraceList(node.id),
@@ -1374,6 +1366,110 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
   }
 
+  // The path of the first visible routine, shown under the control row.
+  List<({int id, String name})> _firstVisiblePath(
+    List<_RoutineListSection> sections,
+  ) {
+    final routineLayer = ref.read(routineLayerProvider);
+    final fieldLayer = ref.read(fieldLayerProvider);
+
+    Routine? first;
+    // Walk the tree plans instead of widget builders: collect the same
+    // order the sections are built in.
+    final visibleIds = <int>[];
+    void addGroup(_RoutineGroups g) {
+      for (final r in g.running) {
+        visibleIds.add(r.id);
+      }
+      for (final r in g.open) {
+        visibleIds.add(r.id);
+      }
+      for (final r in g.scheduled) {
+        visibleIds.add(r.id);
+      }
+      for (final r in g.completed) {
+        visibleIds.add(r.id);
+      }
+    }
+
+    void walk(int nodeId, int depth, Set<int> visited) {
+      final node = fieldLayer.nodes[nodeId];
+      if (node == null || !visited.add(nodeId)) return;
+      final nodeRoutines = routineLayer.routinesForNode(nodeId);
+      if (node.isRoot || _expanded.contains(nodeId)) {
+        addGroup(_splitRoutines(nodeRoutines));
+      }
+      if (node.isRoot || _expanded.contains(nodeId)) {
+        for (final childId in node.children) {
+          walk(childId, depth + 1, visited);
+        }
+      }
+      visited.remove(nodeId);
+    }
+
+    final activeFieldId = fieldLayer.activeFieldId;
+    if (activeFieldId != null && activeFieldId == fieldLayer.rootId) {
+      final roots = fieldLayer.nodes.values.where((n) => n.isRoot).toList()
+        ..sort((a, b) => a.id.compareTo(b.id));
+      for (final root in roots) {
+        walk(root.id, 0, {});
+      }
+    } else if (activeFieldId != null) {
+      walk(activeFieldId, 0, {});
+    }
+
+    if (visibleIds.isNotEmpty) {
+      first = routineLayer.findRoutine(visibleIds.first);
+    }
+    if (first == null) return const [];
+
+    final chain = <({int id, String name})>[];
+    final nodes = fieldLayer.nodes;
+    final seen = <int>{};
+    int? current = first.fieldParents.isEmpty ? null : first.fieldParents.first;
+    while (current != null && seen.add(current)) {
+      final node = nodes[current];
+      if (node == null) break;
+      chain.add((id: node.id, name: node.name.isEmpty ? '—' : node.name));
+      current = node.parents.isEmpty ? null : node.parents.first;
+    }
+    return chain.reversed.toList();
+  }
+
+  Widget _pathRow(List<({int id, String name})> path) {
+    if (path.isEmpty) return const SizedBox.shrink();
+    final fontSize = BortMetrics.of(
+      context,
+      compact: true,
+    ).textSize(BortTextRole.caption);
+
+    void openField(int id) {
+      ref.read(fieldLayerProvider).setActiveField(id);
+      setState(() {});
+    }
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        start: 12,
+        end: 12,
+        bottom: 6,
+      ),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (var i = 0; i < path.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            LinkText(
+              text: path[i].name,
+              fontSize: fontSize,
+              onTap: () => openField(path[i].id),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _routinePlate(Routine r) {
     return RoutinePlate(
       routine: r,
@@ -1383,6 +1479,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         _showRoutineActions(r);
       },
       onChanged: () => setState(() {}),
+      onEditSchedule: () => appActionsOf(context).openRoutine(r.id),
     );
   }
 
@@ -1400,11 +1497,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final signal = bort.fgsignal;
     final dim = bort.mid;
     final pultState = PultScope.of(context);
-    // Side used for the small pults in this screen; the root pult in
-    // the app shell is drawn at the full side, so the control row
-    // must reserve that much.
     final side = pultState.smallSide;
-    final rootSide = pultState.side;
 
     final fieldLayer = ref.read(fieldLayerProvider);
     final routineLayer = ref.read(routineLayerProvider);
@@ -1443,9 +1536,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       }
     }
     final listModel = _RoutineListModel(sections);
+    final path = _firstVisiblePath(sections);
 
-    // Unified size for both the left control pult and the right
-    // filter toggle: 0.75 of the smallSide.
     final toggleSize = side * 0.75;
 
     return LayoutBuilder(
@@ -1471,69 +1563,64 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             ? i18n.t('field.root')
             : activeNode?.name ?? '';
 
-        // Single corner toggle: tap collapses or expands the whole
-        // tree, long-press opens the visibility filters as a labeled
-        // sub-pult. This replaces the former group of four filter
-        // toggles in the same corner.
         final filterToggle = Pult(
           spec: PultSpec(
             id: 'expand_all',
             icon: _activeExpanded ? Icons.unfold_less : Icons.unfold_more,
             onTap: () => _setActiveExpanded(!_activeExpanded),
             onLongPress: () {
-              // Build the filter pults from the live layer on every
-              // rebuild, so the selected state follows each tap while
-              // the sheet stays open. stayOpen keeps the sheet up
-              // across taps; the barrier still dismisses it.
               List<PultSpec> buildFilterSubs() => [
-                PultSpec(
-                  id: 'show_running',
-                  icon: bort.routineShowRunning
-                      ? Icons.play_circle
-                      : Icons.play_circle_outline,
-                  label: i18n.t('routine.show_running'),
-                  alwaysLabel: true,
-                  selected: bort.routineShowRunning,
-                  stayOpen: true,
-                  onTap: () =>
-                      bort.setRoutineShowRunning(!bort.routineShowRunning),
-                ),
-                PultSpec(
-                  id: 'show_open',
-                  icon: bort.routineShowOpen
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  label: i18n.t('routine.show_open'),
-                  alwaysLabel: true,
-                  selected: bort.routineShowOpen,
-                  stayOpen: true,
-                  onTap: () => bort.setRoutineShowOpen(!bort.routineShowOpen),
-                ),
-                PultSpec(
-                  id: 'show_scheduled',
-                  icon: bort.routineShowScheduled
-                      ? Icons.event
-                      : Icons.event_outlined,
-                  label: i18n.t('routine.show_scheduled'),
-                  alwaysLabel: true,
-                  selected: bort.routineShowScheduled,
-                  stayOpen: true,
-                  onTap: () =>
-                      bort.setRoutineShowScheduled(!bort.routineShowScheduled),
-                ),
-                PultSpec(
-                  id: 'show_completed',
-                  icon: bort.routineShowCompleted
-                      ? Icons.check_circle
-                      : Icons.check_circle_outline,
-                  label: i18n.t('routine.show_completed'),
-                  alwaysLabel: true,
-                  selected: bort.routineShowCompleted,
-                  stayOpen: true,
-                  onTap: () =>
-                      bort.setRoutineShowCompleted(!bort.routineShowCompleted),
-                ),
-              ];
+                    PultSpec(
+                      id: 'show_running',
+                      icon: bort.routineShowRunning
+                          ? Icons.play_circle
+                          : Icons.play_circle_outline,
+                      label: i18n.t('routine.show_running'),
+                      alwaysLabel: true,
+                      selected: bort.routineShowRunning,
+                      stayOpen: true,
+                      onTap: () =>
+                          bort.setRoutineShowRunning(!bort.routineShowRunning),
+                    ),
+                    PultSpec(
+                      id: 'show_open',
+                      icon: bort.routineShowOpen
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      label: i18n.t('routine.show_open'),
+                      alwaysLabel: true,
+                      selected: bort.routineShowOpen,
+                      stayOpen: true,
+                      onTap: () =>
+                          bort.setRoutineShowOpen(!bort.routineShowOpen),
+                    ),
+                    PultSpec(
+                      id: 'show_scheduled',
+                      icon: bort.routineShowScheduled
+                          ? Icons.event
+                          : Icons.event_outlined,
+                      label: i18n.t('routine.show_scheduled'),
+                      alwaysLabel: true,
+                      selected: bort.routineShowScheduled,
+                      stayOpen: true,
+                      onTap: () => bort.setRoutineShowScheduled(
+                        !bort.routineShowScheduled,
+                      ),
+                    ),
+                    PultSpec(
+                      id: 'show_completed',
+                      icon: bort.routineShowCompleted
+                          ? Icons.check_circle
+                          : Icons.check_circle_outline,
+                      label: i18n.t('routine.show_completed'),
+                      alwaysLabel: true,
+                      selected: bort.routineShowCompleted,
+                      stayOpen: true,
+                      onTap: () => bort.setRoutineShowCompleted(
+                        !bort.routineShowCompleted,
+                      ),
+                    ),
+                  ];
               showPultSheet(
                 context: context,
                 subs: buildFilterSubs(),
@@ -1553,9 +1640,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           overrideSize: toggleSize,
         );
 
-        // Bottom-left (create) and bottom-right (filter/collapse) pults
-        // swap sides for left-handed mode; the anchor is the thumb of
-        // the dominant hand, not the reading direction.
         return Stack(
           children: [
             Column(
@@ -1563,7 +1647,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 Padding(
                   padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
                   child: ControlRow(
-                    rootSide: rootSide,
+                    rootSide: side,
                     alignment: AlignmentDirectional.centerStart,
                     child: Row(
                       children: [
@@ -1598,6 +1682,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                     ),
                   ),
                 ),
+                _pathRow(path),
                 Expanded(child: body),
               ],
             ),

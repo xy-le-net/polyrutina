@@ -21,6 +21,7 @@ import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 /// Bumped when the user asks to return to today (back/escape on the
 /// calendar tab). The calendar listens and jumps to the current month.
@@ -34,8 +35,6 @@ class DaysTab extends ConsumerStatefulWidget {
 }
 
 class _DaysTabState extends ConsumerState<DaysTab> {
-  // A generous anchor so that both directions are effectively
-  // unbounded. About 8300 years in either direction.
   static const int _centerPage = 100000;
 
   late final PageController _controller;
@@ -44,15 +43,11 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   int _currentPage = _centerPage;
   bool _animating = false;
 
-  // Fixed width of the middle label, computed from the longest month
-  // name so the navigation pults do not jitter between months.
   double _monthLabelWidth = 0;
 
   @override
   void initState() {
     super.initState();
-    // Open on the last visited month if the operational layer recorded
-    // one; otherwise fall back to the current month.
     final saved = ref.read(operationalLayerProvider).lastOpenedCalendarMonth;
     if (saved != null) {
       final d = DateTime.fromMillisecondsSinceEpoch(saved * 1000);
@@ -106,8 +101,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     }
   }
 
-  // Jump to the month of today; used by the calendar's own controls and
-  // by the back/escape handler.
   void _goToday() {
     final now = DateTime.now();
     final target = DateTime(now.year, now.month, 1);
@@ -150,9 +143,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     return _Mark.none;
   }
 
-  // Repeating routines: the set of day numbers in `month` that carry a
-  // future tick (from the first pending tick through repeatUntil, or the
-  // end of the month when no end date is set).
   Set<int> _repeatDaysInMonth(DateTime month, Routine r) {
     final out = <int>{};
     if (!r.hasRepeat || r.deleted) return out;
@@ -173,7 +163,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
         : monthEnd;
     if (from > cap) return out;
     if (r.repeatUntil != null && r.repeatUntil! < start) return out;
-    // Snap `from` up to the grid.
     if (from > first) {
       final k = ((from - first) + r.repeatPeriodSec - 1) ~/ r.repeatPeriodSec;
       from = first + k * r.repeatPeriodSec;
@@ -183,7 +172,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       if (d.year == month.year && d.month == month.month) {
         out.add(d.day);
       }
-      // Guard against a zero/negative step.
       if (r.repeatPeriodSec <= 0) break;
     }
     return out;
@@ -264,7 +252,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
-  // Flag-filtered routines: same sheet, only routines carrying the flag.
   void _showFlaggedSheet(int flagBit, List<Routine> routines) {
     final filtered = [
       for (final r in routines)
@@ -273,10 +260,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     _showLegendSheet(filtered);
   }
 
-  // Widest month name in the current language at the caption size,
-  // with parentheses. Measured with the same style the Text widget
-  // will use, plus a small margin so a slight theme difference does
-  // not truncate the name.
   double _measureMonthLabelWidth(BuildContext context, I18n i18n) {
     final metrics = BortMetrics.of(context);
     final style = DefaultTextStyle.of(context).style.merge(
@@ -304,13 +287,11 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
     ref.watch(routineLayerProvider);
-    // Back/escape on the calendar tab bumps this tick; jump to today.
     ref.listen<int>(calendarTodayTickProvider, (_, __) => _goToday());
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
     final pultState = PultScope.of(context);
     final side = pultState.smallSide;
-    final rootSide = pultState.side;
 
     _monthLabelWidth = _measureMonthLabelWidth(context, i18n);
 
@@ -325,7 +306,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
         Padding(
           padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
           child: ControlRow(
-            rootSide: rootSide,
+            rootSide: side,
             alignment: Alignment.center,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -433,11 +414,15 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     final completedRoutines = <Routine>[];
     final todayRoutines = <Routine>[];
     final repeatDays = <int>{};
+    // Routines shown in this month (for flag chips); kept in a set to
+    // avoid double counting a routine on several days.
+    final monthRoutines = <int, Routine>{};
 
     for (final r in ref.read(routineLayerProvider).routines) {
       final day = _dayOf(month, r);
       if (day != null) {
         cells.putIfAbsent(day, () => []).add(r);
+        monthRoutines[r.id] = r;
         switch (_markOfRoutine(month, r, day)) {
           case _Mark.scheduled:
             scheduledRoutines.add(r);
@@ -494,14 +479,14 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       children: grid,
     );
 
-    // The number row replaces the old labeled legend: category marks
-    // (scheduled / unfinished / completed) followed by flag marks, all
-    // in one centered horizontal mosaic, without labels.
+    // Number row: category marks in the category colours, then flag
+    // chips in the style of the routine plate's trace chips (pill with
+    // icon and count). No labels.
     final legendWidget = _legend(
       side,
       bort,
       i18n,
-      allRoutines: cells.values.expand((l) => l).toList(),
+      allRoutines: monthRoutines.values.toList(),
       scheduled: scheduledRoutines,
       unfinished: unfinishedRoutines,
       completed: completedRoutines,
@@ -535,7 +520,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                 ),
               ),
               SizedBox(height: side * 0.4),
-              // Today's plates span the full width like the routine list.
               todaySection,
             ],
           ),
@@ -544,9 +528,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
-  // Today's routines: the same plates as the routine list, with the
-  // field path above each plate. The section shows always, with just
-  // the heading when there are none.
   Widget _todaySection(
     OperationalLayer bort,
     I18n i18n,
@@ -598,8 +579,10 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
-  // Field path above a plate: linkText(root)/linkText(branch)/... The
-  // tap switches the active field and lands on the routine tab.
+  // Field path above a plate: linkText(root) linkText(branch) ... with
+  // a minimal gap and no separator (same style as the routine list's
+  // path row). A tap switches the active field and lands on the
+  // routine tab.
   Widget _fieldPathRow(
     Routine r,
     I18n i18n,
@@ -632,18 +615,11 @@ class _DaysTabState extends ConsumerState<DaysTab> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           for (var i = 0; i < ordered.length; i++) ...[
-            if (i > 0)
-              Text(
-                '/',
-                style: TextStyle(color: bort.mid, fontSize: fontSize),
-              ),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            if (i > 0) const SizedBox(width: 4),
+            LinkText(
+              text: ordered[i].name,
+              fontSize: fontSize,
               onTap: () => openField(ordered[i].id),
-              child: Text(
-                ordered[i].name,
-                style: TextStyle(color: bort.fgsignal, fontSize: fontSize),
-              ),
             ),
           ],
         ],
@@ -651,10 +627,10 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
-  // The number row: a centered horizontal mosaic of category marks
-  // followed by flag marks with counts. No labels; a mark or a flag
-  // without routines is not shown. Tapping a mark opens the routine
-  // list of its category; tapping a flag opens the flagged routines.
+  // Number row: category marks in the category colours, then flag chips
+  // in the style of the routine plate's trace chips (pill, signal
+  // fill, icon inside, count beside). No labels; a mark or a flag
+  // without routines is not shown.
   Widget _legend(
     double side,
     OperationalLayer bort,
@@ -665,97 +641,86 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     required List<Routine> completed,
   }) {
     final color = bort.mid;
-    final markStroke = side * 0.04;
     final fontSize = BortMetrics.of(context).textSize(BortTextRole.base);
+    final caption = BortMetrics.of(context).textSize(BortTextRole.caption);
     final tile = side * 0.7;
 
-    Widget counter({
-      required Widget glyph,
-      required int count,
-      required VoidCallback onTap,
-      required Color tint,
-    }) {
+    // Flag chip: pill with a flag icon (like the plate trace chip) and
+    // the count beside it, in signal colour.
+    Widget flagChip(int count, IconData icon, VoidCallback onTap) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: SizedBox(
-          width: tile,
-          height: tile,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              glyph,
-              Text(
-                '$count',
-                style: TextStyle(
-                  color: tint,
-                  fontSize: fontSize,
-                  height: 1.0,
-                ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: caption * 0.25,
+                vertical: caption * 0.15,
               ),
-            ],
-          ),
+              decoration: BoxDecoration(
+                color: bort.fgsignal,
+                borderRadius: BorderRadius.circular(caption * 0.35),
+              ),
+              child: Icon(icon, size: caption, color: bort.bg),
+            ),
+            SizedBox(width: caption * 0.2),
+            Text(
+              '$count',
+              style: TextStyle(
+                color: bort.fgsignal,
+                fontSize: fontSize,
+                height: 1.0,
+              ),
+            ),
+          ],
         ),
       );
     }
 
-    final marks = <Widget>[];
+    final items = <Widget>[];
     if (scheduled.isNotEmpty) {
-      marks.add(
-        counter(
-          glyph: Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: color, width: markStroke),
-                borderRadius: BorderRadius.circular(side * 0.05),
-              ),
-            ),
-          ),
+      items.add(
+        _countMark(
+          side: side,
+          tile: tile,
           count: scheduled.length,
-          tint: color,
+          color: color,
+          fontSize: fontSize,
           onTap: () => _showLegendSheet(scheduled),
+          shape: _CountMarkShape.square,
         ),
       );
     }
     if (unfinished.isNotEmpty) {
-      marks.add(
-        counter(
-          glyph: Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: color, width: markStroke),
-              ),
-            ),
-          ),
+      items.add(
+        _countMark(
+          side: side,
+          tile: tile,
           count: unfinished.length,
-          tint: color,
+          color: color,
+          fontSize: fontSize,
           onTap: () => _showLegendSheet(unfinished),
+          shape: _CountMarkShape.circle,
         ),
       );
     }
     if (completed.isNotEmpty) {
-      marks.add(
-        counter(
-          glyph: Align(
-            alignment: Alignment.bottomCenter,
-            child: Container(
-              margin: EdgeInsets.only(bottom: tile * 0.12),
-              height: markStroke,
-              width: tile * 0.6,
-              color: color,
-            ),
-          ),
+      items.add(
+        _countMark(
+          side: side,
+          tile: tile,
           count: completed.length,
-          tint: color,
+          color: color,
+          fontSize: fontSize,
           onTap: () => _showLegendSheet(completed),
+          shape: _CountMarkShape.underline,
         ),
       );
     }
 
-    // Flags: one counter per flag bit present on any routine in the
-    // month, ordered as in kFlagBits.
-    final flags = <Widget>[];
     for (var i = 0; i < kFlagBits.length; i++) {
       final bit = kFlagBits[i];
       final flagged = [
@@ -763,23 +728,92 @@ class _DaysTabState extends ConsumerState<DaysTab> {
           if ((r.flags & bit) != 0) r,
       ];
       if (flagged.isEmpty) continue;
-      flags.add(
-        counter(
-          glyph: Icon(kFlagIcons[i], color: bort.fgsignal, size: tile * 0.5),
-          count: flagged.length,
-          tint: bort.fgsignal,
-          onTap: () => _showFlaggedSheet(bit, allRoutines),
+      items.add(
+        flagChip(
+          flagged.length,
+          kFlagIcons[i],
+          () => _showFlaggedSheet(bit, allRoutines),
         ),
       );
     }
 
-    if (marks.isEmpty && flags.isEmpty) return const SizedBox.shrink();
+    if (items.isEmpty) return const SizedBox.shrink();
 
     return PultMosaic(
       tileSize: tile,
       spacing: side * 0.25,
       axis: PultMosaicAxis.row,
-      children: [...marks, ...flags],
+      children: items,
+    );
+  }
+
+  // Category mark: the old square / circle / underline mark with the
+  // count inside, sized like a mosaic tile.
+  Widget _countMark({
+    required double side,
+    required double tile,
+    required int count,
+    required Color color,
+    required double fontSize,
+    required VoidCallback onTap,
+    required _CountMarkShape shape,
+  }) {
+    final markStroke = side * 0.04;
+    Widget glyph;
+    switch (shape) {
+      case _CountMarkShape.square:
+        glyph = Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: color, width: markStroke),
+              borderRadius: BorderRadius.circular(side * 0.05),
+            ),
+          ),
+        );
+        break;
+      case _CountMarkShape.circle:
+        glyph = Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: color, width: markStroke),
+            ),
+          ),
+        );
+        break;
+      case _CountMarkShape.underline:
+        glyph = Align(
+          alignment: Alignment.bottomCenter,
+          child: Container(
+            margin: EdgeInsets.only(bottom: tile * 0.12),
+            height: markStroke,
+            width: tile * 0.6,
+            color: color,
+          ),
+        );
+        break;
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        width: tile,
+        height: tile,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            glyph,
+            Text(
+              '$count',
+              style: TextStyle(
+                color: color,
+                fontSize: fontSize,
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -838,9 +872,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       );
     }
     if (repeatTick) {
-      // Four corner brackets ("cover") around the scheduled square:
-      // a contour hugging the square, with thickened corners. One
-      // CustomPaint draws all four.
       layers.add(
         Positioned.fill(
           child: CustomPaint(
@@ -883,8 +914,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       ),
     );
   }
-
-  // (the corner brackets are painted by _RepeatCornersPainter below)
 
   void _openDay(List<Routine> routines) {
     final bort = ref.read(operationalLayerProvider);
@@ -942,6 +971,8 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
 enum _Mark { none, scheduled, unfinished, completed }
 
+enum _CountMarkShape { square, circle, underline }
+
 /// Paints the four corner brackets ("cover") of a repeating routine's
 /// scheduled day: an L-shaped stroke at each corner of the square,
 /// hugging it without a gap.
@@ -968,7 +999,6 @@ class _RepeatCornersPainter extends CustomPainter {
     final h = size.height;
     final a = arm;
 
-    // Top-left.
     canvas.drawPath(
       Path()
         ..moveTo(0, a)
@@ -976,7 +1006,6 @@ class _RepeatCornersPainter extends CustomPainter {
         ..lineTo(a, 0),
       paint,
     );
-    // Top-right.
     canvas.drawPath(
       Path()
         ..moveTo(w - a, 0)
@@ -984,7 +1013,6 @@ class _RepeatCornersPainter extends CustomPainter {
         ..lineTo(w, a),
       paint,
     );
-    // Bottom-left.
     canvas.drawPath(
       Path()
         ..moveTo(0, h - a)
@@ -992,7 +1020,6 @@ class _RepeatCornersPainter extends CustomPainter {
         ..lineTo(a, h),
       paint,
     );
-    // Bottom-right.
     canvas.drawPath(
       Path()
         ..moveTo(w - a, h)

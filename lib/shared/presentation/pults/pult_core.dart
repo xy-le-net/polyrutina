@@ -407,28 +407,9 @@ class Pult extends ConsumerWidget {
       );
     }
 
-    // Signal border: a pult in signal state (selected or confirming)
-    // takes a thin outline in the opposite signal colour (bgsignal on
-    // fgsignal and vice versa) so the signal state stands out.
-    Color? signalBorder;
-    if (selected || confirming) {
-      if (signal == bort.fgsignal) {
-        signalBorder = bort.bgsignal;
-      } else if (signal == bort.bgsignal) {
-        signalBorder = bort.fgsignal;
-      }
-    }
-    if (signalBorder != null) {
-      final sbw = borderW * 0.5;
-      core = Container(
-        padding: EdgeInsets.all(sbw),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(PultGeometry.rOuter(side) + sbw),
-          border: Border.all(color: signalBorder, width: sbw),
-        ),
-        child: core,
-      );
-    }
+    // Signal state is carried by the middle ring: the rim turns to the
+    // icon colour, which is the counter-signal against the core fill.
+    // No extra outer border is added, so the pult size stays the same.
 
     // Apply scale ONLY to the core, preserving label size and layout.
     Widget scaledCore = AnimatedScale(

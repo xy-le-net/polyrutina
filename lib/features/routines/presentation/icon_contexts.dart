@@ -1,5 +1,5 @@
 // Catalogue of icon contexts: every place where an icon is drawn, with
-// the current icon and the proposed alternatives. Shown in Rubka's
+// the current icon and proposed alternatives. Shown in Rubka's
 // technical panel so the icon for each place can be picked.
 
 import 'package:material_ui/material_ui.dart';
@@ -53,10 +53,6 @@ const List<IconContext> kIconContexts = [
         'notification_important_outlined',
         Icons.notification_important_outlined,
       ),
-      IconCandidate.icon(
-        'report_problem_outlined',
-        Icons.report_problem_outlined,
-      ),
     ],
   ),
   IconContext(
@@ -73,8 +69,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('warning_amber', Icons.warning_amber),
       IconCandidate.icon('dangerous_outlined', Icons.dangerous_outlined),
       IconCandidate.icon('emergency_outlined', Icons.emergency_outlined),
-      IconCandidate.icon('report_outlined', Icons.report_outlined),
-      IconCandidate.icon('crisis_alert_outlined', Icons.crisis_alert_outlined),
     ],
   ),
   IconContext(
@@ -87,7 +81,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('star_border', Icons.star_border),
       IconCandidate.icon('push_pin_outlined', Icons.push_pin_outlined),
       IconCandidate.icon('bookmark_outline', Icons.bookmark_outline),
-      IconCandidate.icon('flag_outlined', Icons.flag_outlined),
       IconCandidate.icon('grade', Icons.grade),
     ],
   ),
@@ -100,20 +93,13 @@ const List<IconContext> kIconContexts = [
       IconCandidate.sign('hammer_and_pick', '⚒︎'),
       IconCandidate.sign('heavy_greek_cross', '✚'),
       IconCandidate.sign('reference_mark', '※'),
-      IconCandidate.sign('open_cross', '✜'),
       IconCandidate.sign('dagger', '†'),
-      IconCandidate.sign('maltese_cross', '✠'),
     ],
     icons: [
       IconCandidate.icon('construction', Icons.construction),
       IconCandidate.icon('build_outlined', Icons.build_outlined),
       IconCandidate.icon('handyman_outlined', Icons.handyman_outlined),
-      IconCandidate.icon(
-        'home_repair_service_outlined',
-        Icons.home_repair_service_outlined,
-      ),
       IconCandidate.icon('architecture', Icons.architecture),
-      IconCandidate.icon('hardware_outlined', Icons.hardware_outlined),
     ],
   ),
   IconContext(
@@ -125,9 +111,7 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('fitness_center', Icons.fitness_center),
       IconCandidate.icon('all_inclusive', Icons.all_inclusive),
       IconCandidate.icon('hub_outlined', Icons.hub_outlined),
-      IconCandidate.icon('account_tree_outlined', Icons.account_tree_outlined),
       IconCandidate.icon('insights_outlined', Icons.insights_outlined),
-      IconCandidate.icon('polyline', Icons.polyline),
     ],
   ),
   IconContext(
@@ -138,17 +122,11 @@ const List<IconContext> kIconContexts = [
     signs: [
       IconCandidate.sign('warning_sign', '⚠︎'),
       IconCandidate.sign('triangle_up', '△'),
-      IconCandidate.sign('circled_division_slash', '⊘'),
     ],
     icons: [
       IconCandidate.icon('help_outlined', Icons.help_outlined),
       IconCandidate.icon('warning_amber', Icons.warning_amber),
-      IconCandidate.icon(
-        'report_problem_outlined',
-        Icons.report_problem_outlined,
-      ),
       IconCandidate.icon('error_outline', Icons.error_outline),
-      IconCandidate.icon('rule_outlined', Icons.rule_outlined),
     ],
   ),
   IconContext(
@@ -160,9 +138,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('verified_user', Icons.verified_user),
       IconCandidate.icon('anchor', Icons.anchor),
       IconCandidate.icon('verified_outlined', Icons.verified_outlined),
-      IconCandidate.icon('check_circle_outline', Icons.check_circle_outline),
-      IconCandidate.icon('lock_outline', Icons.lock_outline),
-      IconCandidate.icon('done_all', Icons.done_all),
     ],
   ),
   IconContext(
@@ -173,16 +148,10 @@ const List<IconContext> kIconContexts = [
     signs: [
       IconCandidate.sign('pilcrow', '¶'),
       IconCandidate.sign('dagger', '†'),
-      IconCandidate.sign('increment', 'Δ'),
     ],
     icons: [
       IconCandidate.icon('edit_note', Icons.edit_note),
       IconCandidate.icon('edit_outlined', Icons.edit_outlined),
-      IconCandidate.icon(
-        'drive_file_rename_outline',
-        Icons.drive_file_rename_outline,
-      ),
-      IconCandidate.icon('history_edu_outlined', Icons.history_edu_outlined),
       IconCandidate.icon('draw_outlined', Icons.draw_outlined),
     ],
   ),
@@ -194,10 +163,7 @@ const List<IconContext> kIconContexts = [
     icons: [
       IconCandidate.icon('architecture', Icons.architecture),
       IconCandidate.icon('nightlight_outlined', Icons.nightlight_outlined),
-      IconCandidate.icon('dark_mode_outlined', Icons.dark_mode_outlined),
-      IconCandidate.icon('bedtime_outlined', Icons.bedtime_outlined),
       IconCandidate.icon('history', Icons.history),
-      IconCandidate.icon('schedule', Icons.schedule),
     ],
   ),
 
@@ -208,11 +174,8 @@ const List<IconContext> kIconContexts = [
     currentIcon: Icons.dashboard,
     icons: [
       IconCandidate.icon('dashboard', Icons.dashboard),
-      IconCandidate.icon('apps', Icons.apps),
       IconCandidate.icon('apps_outlined', Icons.apps_outlined),
-      IconCandidate.icon('widgets_outlined', Icons.widgets_outlined),
       IconCandidate.icon('grid_view', Icons.grid_view),
-      IconCandidate.icon('view_module_outlined', Icons.view_module_outlined),
       IconCandidate.icon('menu', Icons.menu),
     ],
   ),
@@ -225,10 +188,7 @@ const List<IconContext> kIconContexts = [
     icons: [
       IconCandidate.icon('settings', Icons.settings),
       IconCandidate.icon('settings_outlined', Icons.settings_outlined),
-      IconCandidate.icon('dashboard', Icons.dashboard),
       IconCandidate.icon('tune', Icons.tune),
-      IconCandidate.icon('room_preferences', Icons.room_preferences),
-      IconCandidate.icon('dashboard_outlined', Icons.dashboard_outlined),
     ],
   ),
   IconContext(
@@ -239,7 +199,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('compress', Icons.compress),
       IconCandidate.icon('folder_zip_outlined', Icons.folder_zip_outlined),
       IconCandidate.icon('archive_outlined', Icons.archive_outlined),
-      IconCandidate.icon('folder_zip', Icons.folder_zip),
     ],
   ),
   IconContext(
@@ -248,10 +207,7 @@ const List<IconContext> kIconContexts = [
     currentIcon: Icons.bug_report_outlined,
     icons: [
       IconCandidate.icon('bug_report_outlined', Icons.bug_report_outlined),
-      IconCandidate.icon(
-        'warning_amber_outlined',
-        Icons.warning_amber_outlined,
-      ),
+      IconCandidate.icon('warning_amber_outlined', Icons.warning_amber_outlined),
       IconCandidate.icon('troubleshoot', Icons.troubleshoot),
     ],
   ),
@@ -261,13 +217,8 @@ const List<IconContext> kIconContexts = [
     currentIcon: Icons.broken_image,
     icons: [
       IconCandidate.icon('broken_image', Icons.broken_image),
-      IconCandidate.icon('broken_image_outlined', Icons.broken_image_outlined),
       IconCandidate.icon('healing_outlined', Icons.healing_outlined),
       IconCandidate.icon('build_outlined', Icons.build_outlined),
-      IconCandidate.icon(
-        'report_problem_outlined',
-        Icons.report_problem_outlined,
-      ),
     ],
   ),
   IconContext(
@@ -300,7 +251,6 @@ const List<IconContext> kIconContexts = [
     icons: [
       IconCandidate.icon('upload', Icons.upload),
       IconCandidate.icon('archive_outlined', Icons.archive_outlined),
-      IconCandidate.icon('bug_report_outlined', Icons.bug_report_outlined),
       IconCandidate.icon('save_alt', Icons.save_alt),
     ],
   ),
@@ -311,7 +261,6 @@ const List<IconContext> kIconContexts = [
     icons: [
       IconCandidate.icon('upload', Icons.upload),
       IconCandidate.icon('upload_file', Icons.upload_file),
-      IconCandidate.icon('archive_outlined', Icons.archive_outlined),
       IconCandidate.icon('outbox_outlined', Icons.outbox_outlined),
     ],
   ),
@@ -321,14 +270,7 @@ const List<IconContext> kIconContexts = [
     currentIcon: Icons.download,
     icons: [
       IconCandidate.icon('download', Icons.download),
-      IconCandidate.icon(
-        'file_download_outlined',
-        Icons.file_download_outlined,
-      ),
-      IconCandidate.icon(
-        'download_for_offline_outlined',
-        Icons.download_for_offline_outlined,
-      ),
+      IconCandidate.icon('file_download_outlined', Icons.file_download_outlined),
       IconCandidate.icon('unarchive_outlined', Icons.unarchive_outlined),
     ],
   ),
@@ -340,7 +282,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('vibration', Icons.vibration),
       IconCandidate.icon('vibration_outlined', Icons.vibration_outlined),
       IconCandidate.icon('waves', Icons.waves),
-      IconCandidate.icon('smartphone_outlined', Icons.smartphone_outlined),
     ],
   ),
   IconContext(
@@ -362,8 +303,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('layers', Icons.layers),
       IconCandidate.icon('layers_outlined', Icons.layers_outlined),
       IconCandidate.icon('account_tree_outlined', Icons.account_tree_outlined),
-      IconCandidate.icon('hub_outlined', Icons.hub_outlined),
-      IconCandidate.icon('folder_outlined', Icons.folder_outlined),
     ],
   ),
   IconContext(
@@ -373,11 +312,6 @@ const List<IconContext> kIconContexts = [
     icons: [
       IconCandidate.icon('text_snippet', Icons.text_snippet),
       IconCandidate.icon('notes_outlined', Icons.notes_outlined),
-      IconCandidate.icon('description_outlined', Icons.description_outlined),
-      IconCandidate.icon(
-        'sticky_note_2_outlined',
-        Icons.sticky_note_2_outlined,
-      ),
       IconCandidate.icon('article_outlined', Icons.article_outlined),
     ],
   ),
@@ -408,7 +342,6 @@ const List<IconContext> kIconContexts = [
         'create_new_folder_outlined',
         Icons.create_new_folder_outlined,
       ),
-      IconCandidate.icon('add_circle_outline', Icons.add_circle_outline),
     ],
   ),
   IconContext(
@@ -421,8 +354,6 @@ const List<IconContext> kIconContexts = [
         'cleaning_services_outlined',
         Icons.cleaning_services_outlined,
       ),
-      IconCandidate.icon('alt_route', Icons.alt_route),
-      IconCandidate.icon('auto_delete_outlined', Icons.auto_delete_outlined),
       IconCandidate.icon('delete_sweep_outlined', Icons.delete_sweep_outlined),
     ],
   ),
@@ -433,10 +364,6 @@ const List<IconContext> kIconContexts = [
     icons: [
       IconCandidate.icon('edit_note', Icons.edit_note),
       IconCandidate.icon('notes', Icons.notes),
-      IconCandidate.icon(
-        'sticky_note_2_outlined',
-        Icons.sticky_note_2_outlined,
-      ),
       IconCandidate.icon('subject', Icons.subject),
     ],
   ),
@@ -445,40 +372,40 @@ const List<IconContext> kIconContexts = [
   IconContext(
     section: 'plate',
     name: 'media_audio',
-    currentIcon: Icons.mic,
+    currentIcon: Icons.mic_none,
     icons: [
-      IconCandidate.icon('mic', Icons.mic),
       IconCandidate.icon('mic_none', Icons.mic_none),
+      IconCandidate.icon('mic', Icons.mic),
       IconCandidate.icon('graphic_eq', Icons.graphic_eq),
     ],
   ),
   IconContext(
     section: 'plate',
     name: 'media_photo',
-    currentIcon: Icons.photo_camera,
+    currentIcon: Icons.photo_camera_outlined,
     icons: [
-      IconCandidate.icon('photo_camera', Icons.photo_camera),
       IconCandidate.icon('photo_camera_outlined', Icons.photo_camera_outlined),
+      IconCandidate.icon('photo_camera', Icons.photo_camera),
       IconCandidate.icon('image_outlined', Icons.image_outlined),
     ],
   ),
   IconContext(
     section: 'plate',
     name: 'media_video',
-    currentIcon: Icons.videocam,
+    currentIcon: Icons.videocam_outlined,
     icons: [
-      IconCandidate.icon('videocam', Icons.videocam),
       IconCandidate.icon('videocam_outlined', Icons.videocam_outlined),
+      IconCandidate.icon('videocam', Icons.videocam),
       IconCandidate.icon('movie_outlined', Icons.movie_outlined),
     ],
   ),
   IconContext(
     section: 'plate',
     name: 'media_geo',
-    currentIcon: Icons.place,
+    currentIcon: Icons.place_outlined,
     icons: [
-      IconCandidate.icon('place', Icons.place),
       IconCandidate.icon('place_outlined', Icons.place_outlined),
+      IconCandidate.icon('place', Icons.place),
       IconCandidate.icon('location_on_outlined', Icons.location_on_outlined),
     ],
   ),
@@ -501,11 +428,7 @@ const List<IconContext> kIconContexts = [
     icons: [
       IconCandidate.icon('event', Icons.event),
       IconCandidate.icon('event_outlined', Icons.event_outlined),
-      IconCandidate.icon(
-        'calendar_today_outlined',
-        Icons.calendar_today_outlined,
-      ),
-      IconCandidate.icon('today_outlined', Icons.today_outlined),
+      IconCandidate.icon('calendar_today_outlined', Icons.calendar_today_outlined),
     ],
   ),
   IconContext(
@@ -519,8 +442,6 @@ const List<IconContext> kIconContexts = [
       ),
       IconCandidate.icon('repeat', Icons.repeat),
       IconCandidate.icon('autorenew', Icons.autorenew),
-      IconCandidate.icon('sync', Icons.sync),
-      IconCandidate.icon('loop', Icons.loop),
     ],
   ),
   IconContext(

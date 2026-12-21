@@ -485,8 +485,6 @@ class Routine {
       }
     }
 
-    // Old snapshots carry `notice_before_sec` / `notice_set`; those fields
-    // were replaced by the repeat series and are ignored on read.
     return Routine(
       id: id,
       name: j['name'] as String? ?? '',

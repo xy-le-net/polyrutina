@@ -526,7 +526,7 @@ class DriftJournalRepository implements JournalRepository {
       if (originKey == null) {
         throw StateError('An import conflict has no journal origin key.');
       }
-      final existing = await _existingFromConflictRow(row, originKey);
+      final existing = _existingFromConflictRow(row, originKey);
       conflicts.add(
         JournalImportConflict(
           id: row.read<int>('id'),

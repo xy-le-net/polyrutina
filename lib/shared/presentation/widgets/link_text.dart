@@ -83,6 +83,10 @@ class LinkText extends ConsumerWidget {
           child: Align(
             alignment: AlignmentDirectional.centerStart,
             child: DecoratedBox(
+              // Signal state is carried by a thin contour in the
+              // counter-signal colour (bgsignal on fgsignal and vice
+              // versa), drawn inside the plate so the size does not
+              // change.
               decoration: BoxDecoration(
                 color: plateColor,
                 borderRadius: BorderRadius.circular(linkSize * 0.22),

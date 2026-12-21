@@ -38,10 +38,6 @@ class Block extends StatefulWidget {
   final double radiusW;
 
   // Frame state.
-  // active — the item is running (frame turns fgsignal, doubled).
-  // parity — 0 for an even position in the visible order, 1 for an
-  // odd one; decides between fg and mid for the non-active frame.
-  // Ignored when active is true.
   final bool active;
   final int parity;
 
@@ -91,18 +87,21 @@ class Block extends StatefulWidget {
 class _BlockState extends State<Block> {
   final _headerKey = GlobalKey();
   final _bodyKey = GlobalKey();
+  final _trailingKey = GlobalKey();
   double? _headerHeight;
   double? _bodyHeight;
+  double? _trailingNaturalHeight;
 
-  // Measure the header and body after layout. The trailing column is
-  // capped to their sum (header + body) so a mosaic in the column can
-  // fold; when the body is shorter than the mosaic itself, the cap is
-  // not applied (a short body must not squeeze the mosaic).
+  // Measure the header, body, and the trailing column's natural height
+  // after layout. The trailing column is capped to header + body only
+  // when that cap is at least the column's own natural height (a short
+  // body must not squeeze the mosaic).
   void _scheduleMeasure() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final headerH = _headerKey.currentContext?.size?.height;
       final bodyH = _bodyKey.currentContext?.size?.height;
+      final trailingH = _trailingKey.currentContext?.size?.height;
       var changed = false;
       if (headerH != null &&
           (_headerHeight == null || (_headerHeight! - headerH).abs() > 0.5)) {
@@ -114,6 +113,12 @@ class _BlockState extends State<Block> {
         _bodyHeight = bodyH;
         changed = true;
       }
+      if (trailingH != null &&
+          (_trailingNaturalHeight == null ||
+              (_trailingNaturalHeight! - trailingH).abs() > 0.5)) {
+        _trailingNaturalHeight = trailingH;
+        changed = true;
+      }
       if (changed) setState(() {});
     });
   }
@@ -121,10 +126,8 @@ class _BlockState extends State<Block> {
   @override
   Widget build(BuildContext context) {
     final isCollapsed = widget.canCollapse && widget.collapsed;
-    // Collapse mark: signal-colored, slightly overhanging the outline.
     final markSize = (widget.expandMarkSize ?? widget.titleSize) * 1.2;
 
-    // Frame rule: one call to borderFor decides color and stroke.
     final frame = borderFor(
       parity: widget.parity,
       active: widget.active,
@@ -134,14 +137,9 @@ class _BlockState extends State<Block> {
       fgsignal: widget.signal,
     );
 
-    // Gap between a pult and the block edge, matching inter-pult gaps.
     final edgePad = widget.pad * 0.8;
-    // Gap between title and right-corner pults in the header.
     final headerGap = widget.gap * 1.5;
 
-    // Bottom padding: the strip tightens the base inset, and the reserve
-    // is always added on top of it, so a corner pult never overlaps the
-    // strip.
     final bottomPad =
         (widget.bottomStrip != null ? edgePad : widget.pad) +
         widget.reserveBottom;
@@ -149,16 +147,11 @@ class _BlockState extends State<Block> {
     final double? trailingMaxHeight = (() {
       final h = _headerHeight;
       final b = _bodyHeight;
-      if (h == null || b == null) return null;
-      // Cap to header + body; when the body is very short, the mosaic
-      // may still need more room — the cap below only applies when the
-      // body is at least as tall as the mosaic's own natural height.
-      // Since the mosaic height is unknown here, use header + body as
-      // the cap only when it is at least a tile-sized minimum; below
-      // that, leave the column unconstrained.
+      final t = _trailingNaturalHeight;
+      if (h == null || b == null || t == null) return null;
       final sum = h + b;
-      final minCap = widget.titleSize * 2;
-      return sum < minCap ? null : sum;
+      // Cap to header + body only when it does not squeeze the mosaic.
+      return sum < t ? null : sum;
     })();
 
     return Container(
@@ -181,7 +174,6 @@ class _BlockState extends State<Block> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Title — tappable to toggle collapse.
                 Padding(
                   padding: EdgeInsetsDirectional.only(start: markSize * 0.75),
                   child: SizedBox(
@@ -223,10 +215,6 @@ class _BlockState extends State<Block> {
                     (widget.child != null ||
                         widget.bodyTrailing != null)) ...[
                   SizedBox(height: widget.pad * 0.5),
-                  // The body and its side column share a row. The
-                  // trailing column is capped at one third of the body
-                  // width and, once measured, at header + body height,
-                  // so a mosaic in the column can fold.
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final trailingMaxWidth =
@@ -242,7 +230,10 @@ class _BlockState extends State<Block> {
                           maxWidth: trailingMaxWidth,
                           maxHeight: trailingMaxHeight ?? double.infinity,
                         ),
-                        child: widget.bodyTrailing!,
+                        child: KeyedSubtree(
+                          key: _trailingKey,
+                          child: widget.bodyTrailing!,
+                        ),
                       );
                       if (widget.child == null) return trailing;
                       _scheduleMeasure();
@@ -268,7 +259,6 @@ class _BlockState extends State<Block> {
               ],
             ),
           ),
-          // Collapse mark — top left corner.
           if (widget.canCollapse)
             PositionedDirectional(
               start: -markSize * 0.25,
@@ -291,14 +281,12 @@ class _BlockState extends State<Block> {
                 ),
               ),
             ),
-          // Pulse — bottom right corner, aligned with pult-edge gaps.
           if (widget.cornerRightBottom != null)
             PositionedDirectional(
               end: edgePad,
               bottom: edgePad,
               child: widget.cornerRightBottom!,
             ),
-          // Mosaic — bottom left corner, aligned with pult-edge gaps.
           if (widget.cornerLeftBottom != null)
             PositionedDirectional(
               start: edgePad,

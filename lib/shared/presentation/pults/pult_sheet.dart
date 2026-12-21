@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
-// Track the open sheet entry so it can be replaced or closed from the
-// outside (e.g. the back/escape handler).
+// The open sheet entry and its completer, so the sheet can be closed
+// from outside (the back/escape handler) and replaced on re-open.
 OverlayEntry? _currentSheetEntry;
 Completer<void>? _currentSheetCompleter;
 
@@ -17,14 +17,24 @@ Completer<void>? _currentSheetCompleter;
 bool closePultSheet() {
   final entry = _currentSheetEntry;
   if (entry == null) return false;
-  if (entry.mounted) entry.remove();
   _currentSheetEntry = null;
   final completer = _currentSheetCompleter;
   _currentSheetCompleter = null;
+  if (entry.mounted) entry.remove();
   if (completer != null && !completer.isCompleted) completer.complete();
   return true;
 }
 
+/// Shows the action sheet for [subs].
+///
+/// The sheet is inserted into an [Overlay] rather than pushed as a
+/// route, so the screen below stays scrollable: the translucent barrier
+/// only closes on a tap; a drag is claimed by the scrollable below.
+///
+/// [overlay] is required when the calling context is not a descendant
+/// of an overlay (the root pult calls from the navigator's own context):
+/// pass `navigator.overlay` there. When omitted the nearest root overlay
+/// is used.
 Future<void> showPultSheet({
   required BuildContext context,
   required List<PultSpec> subs,
@@ -35,10 +45,12 @@ Future<void> showPultSheet({
   required double side,
   Listenable? rebuildOn,
   bool leftHanded = false,
+  OverlayState? overlay,
 }) async {
   if (subs.isEmpty) return;
   final state = PultScope.of(context);
-  final overlay = Overlay.of(context, rootOverlay: true);
+  final targetOverlay =
+      overlay ?? Overlay.of(context, rootOverlay: true);
 
   // Replace the previous sheet, if one is open.
   if (_currentSheetEntry != null) {
@@ -53,10 +65,7 @@ Future<void> showPultSheet({
   late final OverlayEntry entry;
 
   void closeNow() {
-    if (!identical(_currentSheetEntry, entry)) {
-      // Already closed or superseded.
-      return;
-    }
+    if (!identical(_currentSheetEntry, entry)) return;
     _currentSheetEntry = null;
     _currentSheetCompleter = null;
     if (entry.mounted) entry.remove();
@@ -93,8 +102,7 @@ Future<void> showPultSheet({
       return Stack(
         children: [
           // Translucent barrier: a tap outside the sheet closes it; a
-          // drag passes to the scrollable below (the drag recognizer
-          // wins the arena, the tap gets rejected).
+          // drag passes to the scrollable below.
           Positioned.fill(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -102,15 +110,16 @@ Future<void> showPultSheet({
               child: const SizedBox.expand(),
             ),
           ),
-          // The sheet itself, positioned on the handed side.
+          // The sheet itself, on the handed side. The top inset clears
+          // the root pult, which is drawn at the small side.
           Align(
             alignment: leftHanded
                 ? AlignmentDirectional.centerEnd
                 : AlignmentDirectional.centerStart,
             child: Padding(
-              // Keep the submenu clear of the fixed root pult; the root
-              // pult is drawn at its full side, not the small side.
-              padding: EdgeInsets.only(top: ControlRow.reserve(state.side)),
+              padding: EdgeInsets.only(
+                top: ControlRow.reserve(state.smallSide),
+              ),
               child: content,
             ),
           ),
@@ -120,7 +129,7 @@ Future<void> showPultSheet({
   );
 
   _currentSheetEntry = entry;
-  overlay.insert(entry);
+  targetOverlay.insert(entry);
   try {
     await completer.future;
   } finally {
@@ -186,9 +195,7 @@ class _SheetBody extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             // Flat edge against the screen side, rounded edge facing
-            // content. BorderRadiusDirectional mirrors by itself: `end`
-            // is right in LTR and left in RTL — the very side the
-            // border sits on.
+            // content; directional radius mirrors by itself.
             borderRadius: BorderRadiusDirectional.only(
               topEnd: Radius.circular(radiusR),
               bottomEnd: Radius.circular(radiusR),

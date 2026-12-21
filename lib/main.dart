@@ -58,22 +58,11 @@ class PolyRutinaApp extends ConsumerStatefulWidget {
   ConsumerState<PolyRutinaApp> createState() => _PolyRutinaAppState();
 }
 
+// Default scroll behaviour: no global scrollbars. The previous
+// always-visible scrollbar leaked into text fields (horizontal in the
+// name field, vertical in the trace text field).
 class _AlwaysScrollbarBehavior extends MaterialScrollBehavior {
   const _AlwaysScrollbarBehavior();
-
-  @override
-  Widget buildScrollbar(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) {
-    return Scrollbar(
-      controller: details.controller,
-      thumbVisibility: true,
-      interactive: true,
-      child: child,
-    );
-  }
 }
 
 class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
@@ -96,7 +85,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   // The main UI appears after successful initialization.
   bool _bootDone = false;
 
-  // Alpha label: "проба 0.1.3(9)". Version and build come from the
+  // Alpha label: "draft 0.1.3(9)". Version and build come from the
   // package at startup; empty until read.
   String _version = '';
   String _build = '';
@@ -106,10 +95,6 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   int get _tab => ref.read(selectedTabProvider);
   int? _openedRoutineId;
-  bool _sheetOpen = false;
-
-  // DEBUG: transient overlay text showing the last root-pult event.
-  String? _debugRoot;
 
   VoidCallback? _onTickerTick;
   String _bortSignature = '';
@@ -463,9 +448,8 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Save on every path that may precede a close: paused, inactive
-    // (dialog on top), detached (engine tearing down). Flush the
-    // bort activity mark so a stale pulse does not leak into the next
-    // session.
+    // (dialog on top), detached (engine tearing down). Flush the bort
+    // activity mark so a stale pulse does not leak into the next session.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.inactive) {
@@ -516,33 +500,19 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     if (mounted) setState(() => _openedRoutineId = null);
   }
 
-  void _openTabsSheet() {
-    // DEBUG: record entry and early-return reasons.
-    if (mounted) {
-      setState(() {
-        _debugRoot = 'entered, open=$_sheetOpen';
-      });
-    }
-    if (_sheetOpen) return;
-    final ctx = _navigatorKey.currentContext;
-    if (ctx == null) {
-      if (mounted) {
-        setState(() {
-          _debugRoot = 'ctx is null';
-        });
-      }
-      return;
-    }
+  // Root pult opens the tab sheet. The context here is the navigator's
+  // own context, which has no Overlay ancestor, so pass the navigator's
+  // overlay explicitly.
+  Future<void> _openTabsSheet() async {
+    final navigator = _navigatorKey.currentState;
+    final ctx = navigator?.overlay?.context;
+    if (navigator == null || ctx == null) return;
+    if (closePultSheet()) return;
     final side = _pultState.smallSide;
     final labels = _bort.labelsButtons;
-    _sheetOpen = true;
-    if (mounted) {
-      setState(() {
-        _debugRoot = 'showing, ctx ok';
-      });
-    }
-    showPultSheet(
+    await showPultSheet(
       context: ctx,
+      overlay: navigator.overlay,
       subs: [
         for (var i = 0; i < _allTabs.length; i++)
           if (_tabVisible(i))
@@ -559,9 +529,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       signal: _bort.fgsignal,
       side: side,
       leftHanded: _bort.leftHanded,
-    ).whenComplete(() {
-      _sheetOpen = false;
-    });
+    );
   }
 
   double _pultSide(BuildContext context) {
@@ -606,19 +574,15 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     }
   }
 
-  // Back and escape return to the landing screen chosen in Rubka, so
-  // the routine list and the calendar are both reachable without the
-  // root pult. A nested route still pops first. On the calendar tab,
-  // back first jumps to today's month.
+  // Back and escape: close the sheet, pop a route, or return to the
+  // landing screen. On the calendar tab, back first jumps to today.
   void _handleBack() {
-    // A pult sheet sits in an overlay, not a route: close it first.
     if (closePultSheet()) return;
     if (_openedRoutineId != null) {
       _navigatorKey.currentState?.popUntil((r) => r.isFirst);
       return;
     }
     if (_tab == 1) {
-      // On the calendar: back returns to today's month.
       final p = ref.read(calendarTodayTickProvider.notifier);
       p.state = p.state + 1;
       return;
@@ -725,7 +689,6 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     }
 
     if (_i18n == null) {
-      // Keep the startup screen visible if localization is unavailable.
       return _waitingScreen();
     }
 
@@ -741,9 +704,9 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     _pultState.baseSide = side;
     _pultState.maxSide = BortMetrics.maxSide;
 
-    // Root pult uses the standard pult size — same as every other
-    // pult — and its reserve is the pult plus screen offset and gap.
-    final rootSide = side;
+    // Root pult uses the small side — the same calibre as slot pults
+    // and Rubka blocks; the reserve follows it.
+    final rootSide = _pultState.smallSide;
     final rootReserve = ControlRow.reserve(rootSide, rootPad: _rootPad);
     final brightness = _effectiveBrightness(_bort.systemBrightness);
     final textTheme = BortMetrics.normalizeTextTheme(
@@ -751,8 +714,11 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       BortMetrics.fontSizeForSide(side, BortTextRole.base),
     ).apply(bodyColor: _bort.fg, displayColor: _bort.fg);
 
-    // Alpha label: "проба 0.1.3(9)" in caption size, mid colour.
-    final alphaSize = BortMetrics.fontSizeForSide(side, BortTextRole.caption);
+    // Alpha label: "draft 0.1.3(9)" in caption size, mid colour.
+    final alphaSize = BortMetrics.fontSizeForSide(
+      side,
+      BortTextRole.caption,
+    );
     final alphaLabel = _version.isEmpty
         ? null
         : '${_i18n!.t('app.alpha_label')} '
@@ -870,23 +836,6 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                                     ),
                                   ),
                                 ),
-                              // DEBUG: root-pult trace text.
-                              if (_debugRoot != null)
-                                PositionedDirectional(
-                                  start: 0,
-                                  end: 0,
-                                  top: 6,
-                                  child: IgnorePointer(
-                                    child: Text(
-                                      'DEBUG: $_debugRoot',
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: _bort.fgsignal,
-                                        fontSize: alphaSize,
-                                      ),
-                                    ),
-                                  ),
-                                ),
                             ],
                           ),
                         ),
@@ -956,7 +905,6 @@ class _OverdueSchedulerImpl implements OverdueScheduler {
   }
 
   Future<void> _enqueue(Future<void> Function() action) {
-    // Replace notifications in order to avoid stale alarms.
     final next = _tail.then((_) async {
       try {
         await action();
@@ -997,8 +945,6 @@ class _OverdueSchedulerImpl implements OverdueScheduler {
       return;
     }
 
-    // Notify immediately when the tick has already passed (the moment
-    // is due or a snooze expired).
     await NotificationService.showOverdue(
       routineId: r.id,
       title: _title(r),

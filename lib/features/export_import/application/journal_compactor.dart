@@ -92,9 +92,9 @@ class JournalCompactor {
 
     onProgress?.call(0.05);
 
-    // 1. Capture routine snapshots. Routine.toJson carries the notice pair
-    // (notice_before_sec, notice_set) verbatim; the compactor does not
-    // interpret it.
+    // 1. Capture routine snapshots. Routine.toJson carries the repeat
+    // fields (repeat_period_sec, repeat_until, last_answered_tick,
+    // snooze_until) verbatim; the compactor does not interpret them.
     final routineSnapshots = <Map<String, dynamic>>[];
     for (final r in routineLayer.routines) {
       routineSnapshots.add(r.toJson());
@@ -156,9 +156,10 @@ class JournalCompactor {
     await journal.transaction(() async {
       await journal.repository.clearEntries();
 
-      // Write routine snapshots. Notice pair is inside the snapshot
-      // body; no separate set_notice entries are emitted, and none
-      // are needed: the snapshot fully reconstructs the routine.
+      // Write routine snapshots. The repeat fields are inside the
+      // snapshot body; no separate set_repeat/answer_tick entries are
+      // emitted, and none are needed: the snapshot fully reconstructs
+      // the routine.
       for (final s in routineSnapshots) {
         await journal.log(
           type: JournalType.routine,

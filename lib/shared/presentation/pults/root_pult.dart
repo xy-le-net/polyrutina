@@ -39,8 +39,8 @@ class RootPult extends StatelessWidget {
   Widget _core(double s) {
     final borderW = PultGeometry.stroke(s);
 
-    // Single rim with the app icon inside — no nested rings, so the
-    // root reads as a normal pult at the same size.
+    // Single rim with the dashboard icon inside — no nested rings, so
+    // the root reads as a normal pult at the same size.
     return Container(
       width: s,
       height: s,
@@ -50,14 +50,10 @@ class RootPult extends StatelessWidget {
         border: Border.all(color: fg, width: borderW),
       ),
       child: Center(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(PultGeometry.rCore(s)),
-          child: Image.asset(
-            'assets/icon.png',
-            width: s,
-            height: s,
-            fit: BoxFit.cover,
-          ),
+        child: Icon(
+          Icons.dashboard,
+          color: bg,
+          size: PultGeometry.iconSelected(s),
         ),
       ),
     );
