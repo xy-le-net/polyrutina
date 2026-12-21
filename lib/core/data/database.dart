@@ -165,36 +165,13 @@ class AppDb extends _$AppDb {
       await _createImportConflictIndexes();
     },
     onUpgrade: (m, from, to) async {
-      if (from < 2) await _createTypeIndex();
-      if (from < 3) {
-        await m.createTable(journalOrigins);
-        await m.addColumn(journal, journal.originId);
-        await m.addColumn(journal, journal.seq);
-        await customStatement(
-          'INSERT OR IGNORE INTO journal_origins '
-          '(id, origin_key, is_local, identity_fingerprint, next_seq) '
-          'VALUES (1, NULL, 1, NULL, 1)',
-        );
-        await customStatement('UPDATE journal SET origin_id = 1, seq = id');
-        await customStatement(
-          'UPDATE journal_origins '
-          'SET next_seq = MAX(next_seq, COALESCE('
-          '(SELECT MAX(seq) + 1 FROM journal WHERE origin_id = 1), 1)) '
-          'WHERE id = 1',
-        );
-        await _createIdentityIndexes();
-      }
-      if (from < 4) {
-        await m.createTable(journalDeadLetters);
-        await _createDeadLetterIndexes();
-      }
-      if (from < 5) {
-        await m.addColumn(journal, journal.sourceId);
-        await m.createTable(journalImportConflicts);
-        await _createImportConflictIndexes();
-      }
+      // Pre-release: only the last hop (v6 -> v7) is supported. Older
+      // schemas are not migrated; a database that old must be recreated.
       if (from < 6) {
-        await m.createTable(journalMediaMappings);
+        throw StateError(
+          'Unsupported database schema v$from (need v6 or later). '
+          'Recreate the database.',
+        );
       }
       if (from < 7) {
         await _upgradeToV7();
@@ -243,6 +220,8 @@ class AppDb extends _$AppDb {
     await customStatement('DROP TABLE IF EXISTS journal_projection_health');
 
     // Import conflicts: add inline copy of the existing entry.
+    // (No pre-v5 branch exists any more — see onUpgrade; the table is
+    // v5+ by construction, so the columns are added once, here.)
     await customStatement(
       'ALTER TABLE journal_import_conflicts ADD COLUMN existing_body TEXT',
     );

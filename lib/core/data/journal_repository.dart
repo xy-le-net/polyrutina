@@ -549,43 +549,24 @@ class DriftJournalRepository implements JournalRepository {
     return conflicts;
   }
 
-  Future<JournalEntry> _existingFromConflictRow(
+  JournalEntry _existingFromConflictRow(
     QueryRow row,
     String originKey,
-  ) async {
-    final body = row.readNullable<String>('existing_body');
-    if (body != null) {
-      final existingSourceId = row.readNullable<int>('existing_source_id');
-      return JournalEntry(
-        id: row.read<int>('existing_journal_id'),
-        originKey: originKey,
-        seq: row.read<int>('seq'),
-        sourceId: (existingSourceId == null || existingSourceId == 0)
-            ? null
-            : existingSourceId,
-        time: row.readNullable<int>('existing_time') ?? 0,
-        flags: row.readNullable<int>('existing_flags') ?? 0,
-        type: row.readNullable<int>('existing_type') ?? 0,
-        body: body,
-      );
-    }
-    // Fallback for conflicts created before v7: read the journal row.
-    final journalId = row.read<int>('existing_journal_id');
-    try {
-      return await _entryById(journalId);
-    } catch (_) {
-      // The journal row is gone; synthesize a placeholder from what is left.
-      return JournalEntry(
-        id: journalId,
-        originKey: originKey,
-        seq: row.read<int>('seq'),
-        sourceId: null,
-        time: 0,
-        flags: 0,
-        type: 0,
-        body: '{}',
-      );
-    }
+  ) {
+    // Conflicts always carry the existing entry inline (schema v7+);
+    // there is no fallback to the journal row.
+    final body = row.read<String>('existing_body');
+    final existingSourceId = row.read<int>('existing_source_id');
+    return JournalEntry(
+      id: row.read<int>('existing_journal_id'),
+      originKey: originKey,
+      seq: row.read<int>('seq'),
+      sourceId: existingSourceId == 0 ? null : existingSourceId,
+      time: row.read<int>('existing_time'),
+      flags: row.read<int>('existing_flags'),
+      type: row.read<int>('existing_type'),
+      body: body,
+    );
   }
 
   @override

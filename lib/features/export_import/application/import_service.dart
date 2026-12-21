@@ -171,7 +171,10 @@ class ArchiveImportService {
       }
       months = ImportManifest.parseSeries(Map<String, dynamic>.from(decoded));
     }
-    if (list.isEmpty && months.isEmpty) {
+    // An archive that carries only the field tree (no routines, no
+    // series) is not empty: the fields are restored below. Only a truly
+    // empty archive (no routines, no series, no fields) is skipped.
+    if (list.isEmpty && months.isEmpty && fieldList == null) {
       onIndeterminate?.call(false);
       return const ImportResult(skipped: 1);
     }
