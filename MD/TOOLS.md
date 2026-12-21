@@ -1,0 +1,109 @@
+# Tools
+
+Developer-only Dart entry points under `tools/`. They are not shipped with the app.
+Everything runs from the repository root; on Windows the Flutter tools resolve to
+their `.bat` shims through the shell.
+
+## Single starter
+
+`tools/go.dart` — the one entry point for the routine tooling. Every other script in
+`tools/` remains an independent entry point and is called by the starter through
+`dart run`.
+
+```sh
+dart run tools/go.dart <command> [args]
+```
+
+| Command | What it does |
+| --- | --- |
+| `check` | Quality gate: `flutter analyze` and both documentation audits (`tools/audit/libmap.dart`, `tools/audit/links.dart`). Tests are not part of check: they run once, through `quarantine`. |
+| `prepare` | Preparation: `flutter clean`, `flutter pub get`, `flutter analyze`. |
+| `build` `[win\|apk\|all]` `[--no-bump]` | Preparation, then Windows and/or Android release builds. Bumps the build number in `pubspec.yaml` unless `--no-bump`. After a successful apk build the APK is renamed to `polyx-<version>.apk` (build number joined with a dot: `1.2.3+4` → `polyx-1.2.3.4.apk`). Delegates to `tools/build.dart`. |
+| `quarantine` | The single test run: delegates to `tools/audit/test.dart`. Runs every test file in isolation; failing or timed-out files are moved to `test/_invalid/`. Accepts `--repass` (below). Destructive. |
+| `full` | `prepare`, `check`, `quarantine`, `build` in order, with a summary at the end. A failing tool does not stop the sequence. Quarantine is destructive: failing tests are quarantined as a side effect of `full`. |
+
+Three levels (`check`, `prepare`, `build`) plus the quarantine pass inside `full`.
+
+## Quarantine
+
+A test file that fails or exceeds the per-file timeout is moved to `test/_invalid/`,
+preserving its relative path, and its name is deactivated: `foo_test.dart` becomes
+`foo_test_._dart`. The trailing `_` keeps the file out of both the test runner's
+`*_test.dart` glob and the analyzer's `*.dart` glob. On a name collision a numeric
+postfix is inserted (`foo_test_2_._dart`, then `_3`, and so on). `test/_invalid/` is
+skipped on traversal, so a second run does not touch what has already been quarantined.
+
+A quarantined test is invalid, not deferred: it is to be rewritten or deleted, not left
+to rot. The quarantine is a holding pen, not an archive.
+
+### The ledger
+
+`tools/audit/test.md` is the durable quarantine ledger, kept in sync with
+`test/_invalid/` before every run and repass. One line per quarantined file: the
+original path, the reason recorded once at the moment of the move, the date, and the
+quarantined path. Files quarantined before the ledger existed get a
+`(reason not recorded)` placeholder. The full captured output of an invalid run is
+stored next to the quarantined file as `foo_test_._dart.txt`.
+
+### `--repass`
+
+`dart run tools/go.dart quarantine --repass` re-runs every quarantined file:
+
+- a file that now passes is restored to its original location and its ledger entry is
+  removed; if the original path is occupied, the file stays quarantined;
+- a file that still fails stays quarantined, its reason, date and captured output
+  refreshed.
+
+## The reports
+
+- `tools/audit/libmap.md` — pending `LIBRARY_MAP.md` updates (modified, new, deleted).
+- `tools/audit/links.md` — broken links and missing paths.
+
+Both stay in the repository; they are informational, and corrections are distributed
+by hand.
+
+## The scripts
+
+- `tools/go.dart` — single starter (above).
+- `tools/build.dart` — bumps the build number, cleans the cache, fetches packages,
+  runs analyze, builds Windows and Android, prepending a dated block to
+  `build_win.md` and `build_apk.md`, and renames the release APK
+  (`polyx-<version>.apk`). A failed preparation skips the build but still writes the
+  log block (`(skipped: prep step failed)`).
+- `tools/audit/libmap.dart` — compares the last modified baselines in
+  `MD/LIBRARY_MAP.md` against file mtimes; merges findings with the previous result
+  into `tools/audit/libmap.md` (modified with actual mtime, new, deleted).
+  Informational: baselines are updated by hand.
+- `tools/audit/links.dart` — checks relative links and backticked repository paths in
+  `README.md`, `AGENTS.md`, `MD/*.md`; writes `tools/audit/links.md` with broken
+  links and missing paths.
+- `tools/audit/test.dart` — test runner and quarantine auditor (see Quarantine,
+  The ledger, `--repass`).
+
+## Typical sequences
+
+```sh
+# local pre-commit gate
+dart run tools/go.dart check
+
+# clean, fetch, analyze
+dart run tools/go.dart prepare
+
+# clean, fetch, analyze, quarantine tests, build both targets (bumps the build number)
+dart run tools/go.dart full
+
+# build one target without a version bump
+dart run tools/go.dart build apk --no-bump
+
+# run every test once; failures are quarantined
+dart run tools/go.dart quarantine
+
+# re-run the quarantine: restore fixed tests, refresh the ledger
+dart run tools/go.dart quarantine --repass
+
+# independent entry points, if the starter is not used
+dart run tools/audit/libmap.dart
+dart run tools/audit/links.dart
+dart run tools/audit/test.dart [--repass]
+dart run tools/build.dart win --no-bump
+```

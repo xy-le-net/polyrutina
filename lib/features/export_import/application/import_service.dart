@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
@@ -99,7 +100,16 @@ class ArchiveImportService {
       onProgress?.call(i / paths.length);
       try {
         total = total.merge(
-          await _importZip(app, path, onIndeterminate: onIndeterminate),
+          await _importZip(
+            app,
+            path,
+            onIndeterminate: onIndeterminate,
+            onProgress: (local) {
+              // Global progress: completed archives + this archive's
+              // share (1 / paths.length).
+              onProgress?.call((i + local.clamp(0.0, 1.0)) / paths.length);
+            },
+          ),
         );
       } catch (error, stackTrace) {
         developer.log(
@@ -120,6 +130,7 @@ class ArchiveImportService {
     ExportContext app,
     String path, {
     void Function(bool)? onIndeterminate,
+    void Function(double)? onProgress,
   }) async {
     // Reading and decoding an archive has no measurable proportion.
     onIndeterminate?.call(true);
@@ -131,6 +142,7 @@ class ArchiveImportService {
         archive,
         fullCopy,
         onIndeterminate: onIndeterminate,
+        onProgress: onProgress,
       );
     }
     final journalRowsBefore = await app.journal.lastEntryId();
@@ -231,29 +243,20 @@ class ArchiveImportService {
       await app.journal.transaction(() async {
         final fieldIdMap = <int, int>{};
 
-        // 3a. Restore field tree topology, if present.
-        if (fieldList != null && toImport.isNotEmpty) {
+        // 3a. Restore field tree topology, if present. Every field —
+        // including roots — is created as a regular field node, the same
+        // way a root is created by hand; the app's own root is neither
+        // reused nor renamed (multiple roots are normal, and the app root
+        // stays the "all fields" placeholder in the UI). The field tree
+        // is restored regardless of how many routines are imported (all
+        // routines may be skipped as duplicates, yet the fields are new).
+        if (fieldList != null) {
           final fields = fieldList;
-          int? defaultRootOldId;
-          for (final f in fields) {
-            if (f is! Map || f['is_root'] != true) continue;
-            final oldId = (f['id'] as num?)?.toInt();
-            if (oldId == null) continue;
-            if (f['default_root'] == true) {
-              defaultRootOldId = oldId;
-              break;
-            }
-            defaultRootOldId ??= oldId;
-          }
 
           for (final f in fields) {
             if (f is! Map) continue;
             final oldId = (f['id'] as num?)?.toInt();
             if (oldId == null) continue;
-            if (oldId == defaultRootOldId && app.fieldLayer.rootId != null) {
-              fieldIdMap[oldId] = app.fieldLayer.rootId!;
-              continue;
-            }
             final name = f['name'] as String? ?? '';
             final isRoot = f['is_root'] as bool? ?? false;
 
@@ -324,9 +327,16 @@ class ArchiveImportService {
         // 3c. Apply routines, binding them to the new field IDs.
         // Each routine's own createdAt seeds the journal timestamp, so a
         // historical archive lands with its own history, not wall clock.
-        for (final parsed in toImport) {
+        // Progress: report every 5% of the routine rows.
+        final totalRoutines = toImport.length;
+        final step = (totalRoutines / 20).ceil().clamp(1, totalRoutines);
+        for (var i = 0; i < totalRoutines; i++) {
+          final parsed = toImport[i];
           final parsedAt = parsed.createdAt > 0 ? parsed.createdAt : null;
           await _applyParsed(app, parsed, extracted, fieldIdMap, at: parsedAt);
+          if ((i + 1) % step == 0 || i == totalRoutines - 1) {
+            onProgress?.call((i + 1) / totalRoutines);
+          }
         }
       });
       imported = toImport.length;
@@ -396,6 +406,7 @@ class ArchiveImportService {
     List<ImportArchiveEntry> archive,
     ImportArchiveEntry manifestFile, {
     void Function(bool)? onIndeterminate,
+    void Function(double)? onProgress,
   }) async {
     // Decoding the journal copy and its media index is unmeasurable.
     onIndeterminate?.call(true);
@@ -473,6 +484,11 @@ class ArchiveImportService {
     // and let the user resolve conflicts per-entry. See ROADMAP: conflicts
     // are visible in Rubka next to the journal size.
 
+    // Snapshot layer counts before the transaction so the dialog can show
+    // real deltas (the journal copy does not carry the state manifest, so
+    // counts come from the projection layer before/after).
+    final before = _layerCounts(app);
+
     final written = <String>[];
     final savedMappings = <({String originKey, String sourcePath})>[];
     final localMediaPaths = <String, String>{};
@@ -523,25 +539,41 @@ class ArchiveImportService {
             sourcePath: item.sourcePath,
             localPath: localPath,
           );
-          savedMappings.add((
-            originKey: item.originKey,
-            sourcePath: item.sourcePath,
-          ));
+          savedMappings.add(
+            (originKey: item.originKey, sourcePath: item.sourcePath),
+          );
         }
-        for (final entry in needsImport) {
+        // Progress: report every 5% of the journal rows being inserted.
+        final totalRows = needsImport.length;
+        final step = (totalRows / 20).ceil().clamp(1, totalRows);
+        for (var i = 0; i < totalRows; i++) {
+          final entry = needsImport[i];
           final result = await app.journal.importEntry(entry);
           if (result.status == JournalImportStatus.conflict) {
             // A race can only surface here if the same identity was inserted
             // by another writer between the pre-scan and this transaction.
             // Record it as a conflict rather than aborting the whole import.
             conflicts++;
-            continue;
+          } else if (result.status == JournalImportStatus.inserted) {
+            imported++;
           }
-          if (result.status == JournalImportStatus.inserted) imported++;
+          if ((i + 1) % step == 0 || i == totalRows - 1) {
+            onProgress?.call((i + 1) / totalRows);
+          }
         }
       });
+      final after = _layerCounts(app);
       return ImportResult(
+        routines: max(0, after.routines - before.routines),
+        fields: max(0, after.fields - before.fields),
         media: localMediaPaths.length,
+        textTraces: max(0, after.text - before.text),
+        checklistTraces: max(0, after.checklist - before.checklist),
+        audioTraces: max(0, after.audio - before.audio),
+        photoTraces: max(0, after.photo - before.photo),
+        videoTraces: max(0, after.video - before.video),
+        fileTraces: max(0, after.file - before.file),
+        geoTraces: max(0, after.geo - before.geo),
         journalRows: imported,
         bytes: mediaBytes,
         skipped: duplicates,
@@ -654,14 +686,20 @@ Future<void> _applyParsed(
     }
   }
 
-  // Schedule first, then notice: setNotice refuses to act when
-  // there is no date, and the import must not depend on ordering
-  // tricks in the layer.
+  // Schedule first, then repeat: the repeat series is anchored to the
+  // first tick (scheduledAt), and setRepeat has no meaning without a
+  // scheduled date on the routine.
   if (p.scheduledAt != null) {
     await routineLayer.setSchedule(journal, r.id, p.scheduledAt, journalAt: at);
   }
-  if (p.noticeSet) {
-    await routineLayer.setNotice(journal, r.id, p.noticeBeforeSec, at: at);
+  if (p.repeatPeriodSec > 0) {
+    await routineLayer.setRepeat(
+      journal,
+      r.id,
+      p.repeatPeriodSec,
+      until: p.repeatUntil,
+      at: at,
+    );
   }
   if (p.completed) {
     await routineLayer.setCompleted(journal, r.id, true, at: at);
@@ -729,6 +767,11 @@ Future<void> _applyParsed(
   if (live != null) {
     if (p.lastPulseAt != null) live.lastPulseAt = p.lastPulseAt;
     if (p.completedAt != null) live.completedAt = p.completedAt;
+    // Tick/snooze state travels only in the snapshot: no journal event
+    // records a specific tick answer, and snooze is relative; carrying
+    // them in the snapshot keeps the import deterministic.
+    if (p.lastAnsweredTick != null) live.lastAnsweredTick = p.lastAnsweredTick;
+    if (p.snoozeUntil != null) live.snoozeUntil = p.snoozeUntil;
     // Copy the collapsed start/stop log from the manifest into the
     // routine body. Imported log entries are ordinary routine data:
     // they survive compaction and later replay, and they do not add
@@ -741,4 +784,57 @@ Future<void> _applyParsed(
       ]);
     await routineLayer.writeSnapshot(journal, live, at: at);
   }
+}
+
+/// Counts non-deleted routines, field nodes, traces by kind, and trace
+/// media by kind across the live layers. Used to compute the deltas
+/// reported after a journal-copy import (the archive carries no state
+/// manifest, so the counts come from the projection before/after).
+({int routines, int fields, int text, int checklist, int audio, int photo, int video, int file, int geo})
+_layerCounts(ExportContext app) {
+  var routines = 0;
+  for (final r in app.routineLayer.routines) {
+    if (!r.deleted) routines++;
+  }
+  final fields = app.fieldLayer.nodes.length;
+  var text = 0;
+  var checklist = 0;
+  var audio = 0;
+  var photo = 0;
+  var video = 0;
+  var file = 0;
+  var geo = 0;
+  for (final t in app.traceLayer.traces.values) {
+    if (t.deleted) continue;
+    if (t.kind == TraceKind.checklist) {
+      checklist++;
+    } else if (t.text.isNotEmpty) {
+      text++;
+    }
+    for (final f in t.files) {
+      switch (f.kind) {
+        case MediaKind.audio:
+          audio++;
+        case MediaKind.photo:
+          photo++;
+        case MediaKind.video:
+          video++;
+        case MediaKind.file:
+          file++;
+        case MediaKind.geo:
+          geo++;
+      }
+    }
+  }
+  return (
+    routines: routines,
+    fields: fields,
+    text: text,
+    checklist: checklist,
+    audio: audio,
+    photo: photo,
+    video: video,
+    file: file,
+    geo: geo,
+  );
 }

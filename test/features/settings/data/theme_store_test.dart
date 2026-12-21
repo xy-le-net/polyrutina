@@ -1,4 +1,3 @@
-// test/features/settings/data/theme_store_test.dart
 // Unit tests for ThemeStore: palette resolution under night / auto /
 // custom rules, custom-form inversion between day and night, system
 // brightness setter, color parsing helpers, applyThemeKey for

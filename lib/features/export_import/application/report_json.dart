@@ -87,8 +87,10 @@ class ReportJson {
       'last_pulse_at': routine.lastPulseAt,
       'completed_at': routine.completedAt,
       'scheduled_at': routine.scheduledAt,
-      'notice_before_sec': routine.noticeBeforeSec,
-      'notice_set': routine.noticeSet,
+      'repeat_period_sec': routine.repeatPeriodSec,
+      'repeat_until': routine.repeatUntil,
+      'last_answered_tick': routine.lastAnsweredTick,
+      'snooze_until': routine.snoozeUntil,
       'field_parents': routine.fieldParents,
       'blocks': [
         for (final block in routine.blocks)

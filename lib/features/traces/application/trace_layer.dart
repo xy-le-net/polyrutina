@@ -1,4 +1,3 @@
-// lib/features/traces/application/trace_layer.dart
 // Projects trace events and indexes links used by routine and field views.
 
 import 'dart:async';

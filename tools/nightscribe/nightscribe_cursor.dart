@@ -1,4 +1,3 @@
-// tools/nightscribe/nightscribe_cursor.dart
 // Historical cursor and shift/off state machine. Every cadence knob —
 // shift and off lengths, step range, the four hour-band multipliers —
 // comes from NightscribeConfig, so the schedule is tuned in one place.
@@ -7,7 +6,8 @@
 //
 // History ends at `baseTime`: deterministicBaseTime() returns the
 // midnight following the current local date, so a run begun at any hour
-// on the same day produces the same baseTime.
+// on the same day produces the same baseTime. The horizon span comes
+// from config.timeSpanDays (k years of 365 days), not k*30.
 
 import 'dart:math';
 
@@ -59,12 +59,13 @@ class NightscribeCursor {
   }
 
   /// Convenience factory for the plan: starts from
-  /// `baseTime - k * 30 days` and uses the seed from the config.
+  /// `baseTime - config.timeSpanDays` days and uses the seed from the
+  /// config.
   factory NightscribeCursor.forHorizon({
     required NightscribeConfig config,
     required int baseTime,
   }) {
-    final startTime = baseTime - config.k * 30 * 86400;
+    final startTime = baseTime - config.timeSpanDays * 86400;
     return NightscribeCursor(
       config: config,
       baseTime: baseTime,

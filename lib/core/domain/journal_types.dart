@@ -1,4 +1,3 @@
-// lib/core/domain/journal_types.dart
 // Persisted event IDs and flags shared by journal writers and readers.
 
 /// Stable event IDs stored in the journal; do not renumber existing values.

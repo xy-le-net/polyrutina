@@ -14,6 +14,7 @@ import 'package:polyrutina/features/settings/presentation/rubka_control.dart';
 import 'package:polyrutina/features/export_import/presentation/rubka_data.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_interface.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_permissions.dart';
+import 'package:polyrutina/features/settings/presentation/rubka_tech.dart';
 
 class RubkaTab extends ConsumerWidget {
   const RubkaTab({super.key});
@@ -83,6 +84,7 @@ class RubkaTab extends ConsumerWidget {
     const appearanceBlock = RubkaAppearance(parity: 0);
     const controlBlock = RubkaControl(parity: 2);
     const permissionsBlock = RubkaPermissions();
+    const techBlock = RubkaTech(parity: 5);
 
     // Reserve the top edge for the actual root pult size.
     final topPad = ControlRow.topReserveFor(PultScope.of(context).side);
@@ -95,6 +97,7 @@ class RubkaTab extends ConsumerWidget {
         controlBlock,
         data,
         permissionsBlock,
+        techBlock,
       ],
     );
   }

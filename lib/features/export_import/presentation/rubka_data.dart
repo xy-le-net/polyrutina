@@ -25,6 +25,7 @@ import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/shared/application/downloads.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
+import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
@@ -138,6 +139,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
 
   Future<void> _showMediaList() async {
     final i18n = ref.read(i18nProvider)!;
+    final bort = ref.read(operationalLayerProvider);
+    final leftHanded = bort.leftHanded;
+    final scale = bort.scale;
     final traces = ref.read(traceLayerProvider).traces.values.toList();
     final routines = ref.read(routineLayerProvider);
     final entries = <_MediaListEntry>[];
@@ -230,19 +234,14 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                     : LayoutBuilder(
                         builder: (context, constraints) {
                           final gap = metrics.unit(0.2);
-                          // Up to three columns; narrow dialogs fall
-                          // back to one or two.
-                          final minCell =
-                              metrics.textSize(BortTextRole.base) * 10;
-                          final columns = (constraints.maxWidth / minCell)
-                              .floor()
-                              .clamp(1, 3);
+                          // Three columns at scale 1.2, two at 2.0, four
+                          // at 0.8: columns follow the scale, and the
+                          // cell width divides the dialog width.
+                          final columns = (3.6 / scale).round().clamp(1, 4);
                           final rows = <Widget>[];
                           final pending = <_MediaListEntry>[];
                           DateTime? currentDay;
 
-                          // Build one square-preview cell with the owner
-                          // and slot/time below it.
                           Widget cell(_MediaListEntry entry, DateTime date) {
                             final mediaIcon = switch (entry.file.kind) {
                               MediaKind.audio => Icons.mic_none,
@@ -343,8 +342,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                             );
                           }
 
-                          // Lay the pending entries into one grid row
-                          // with the fixed column count.
                           void flush() {
                             if (pending.isEmpty) return;
                             final cells = <Widget>[];
@@ -444,7 +441,11 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               Padding(
                 padding: EdgeInsets.symmetric(vertical: metrics.unit(0.2)),
                 child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
+                  // Near the thumb: right edge for the right hand,
+                  // left edge for the left hand.
+                  alignment: leftHanded
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
                   child: LinkText(
                     text: i18n.t('common.ok'),
                     fontSize: metrics.actionFontSize,
@@ -657,12 +658,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     if (mounted) setState(() {});
   }
 
-  /// Shows the diagnostic list for one kind: disputable rows or noop
-  /// records. Each entry carries projection, source key, stage, error,
-  /// and (for noop) the unknown action. The correction mark is called
-  /// out when present.
   Future<void> _showDiagnostics({required JournalDiagnosticKind kind}) async {
     final i18n = ref.read(i18nProvider)!;
+    final bort = ref.read(operationalLayerProvider);
     final journal = ref.read(journalLayerProvider);
     final all = journal.diagnostics.where((d) => d.kind == kind).toList();
     if (all.isEmpty) {
@@ -677,6 +675,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               ? i18n.t('bort.dlo.noop')
               : i18n.t('bort.dlo.damaged'),
         ),
+        actionsAlignment: bort.leftHanded
+            ? MainAxisAlignment.start
+            : MainAxisAlignment.end,
         content: SizedBox(
           width: 560,
           child: SingleChildScrollView(
@@ -779,74 +780,83 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     return showDialog<String>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(i18n.t('import.merge')),
-          content: SizedBox(
-            width: 640,
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  for (final key in keys)
-                    Row(
-                      children: [
-                        Expanded(flex: 2, child: Text(key)),
-                        DropdownButton<bool>(
-                          value: choices[key] ?? false,
-                          items: [
-                            DropdownMenuItem(
-                              value: false,
-                              child: Text(i18n.t('import.actual')),
-                            ),
-                            DropdownMenuItem(
-                              value: true,
-                              child: Text(i18n.t('import.candidate')),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            if (value == null) return;
-                            setDialogState(() => choices[key] = value);
-                          },
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            jsonEncode(
-                              choices[key] == true
-                                  ? newValue[key]
-                                  : oldValue[key],
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
+        builder: (context, setDialogState) {
+          final metrics = BortMetrics.of(context, compact: true);
+          return AlertDialog(
+            title: Text(i18n.t('import.merge')),
+            content: SizedBox(
+              width: 640,
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    for (final key in keys)
+                      Row(
+                        children: [
+                          Expanded(flex: 2, child: Text(key)),
+                          DropdownButton<bool>(
+                            value: choices[key] ?? false,
+                            items: [
+                              DropdownMenuItem(
+                                value: false,
+                                child: Text(i18n.t('import.actual')),
+                              ),
+                              DropdownMenuItem(
+                                value: true,
+                                child: Text(i18n.t('import.candidate')),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              if (value == null) return;
+                              setDialogState(() => choices[key] = value);
+                            },
                           ),
-                        ),
-                      ],
-                    ),
-                ],
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              jsonEncode(
+                                choices[key] == true
+                                    ? newValue[key]
+                                    : oldValue[key],
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(i18n.t('common.cancel')),
-            ),
-            TextButton(
-              onPressed: () {
-                final merged = <String, dynamic>{};
-                for (final key in keys) {
-                  final useNew = choices[key] ?? false;
-                  if (useNew && newValue.containsKey(key)) {
-                    merged[key] = newValue[key];
-                  } else if (oldValue.containsKey(key)) {
-                    merged[key] = oldValue[key];
-                  }
-                }
-                Navigator.of(dialogContext).pop(jsonEncode(merged));
-              },
-              child: Text(i18n.t('import.merge')),
-            ),
-          ],
-        ),
+            actions: [
+              ActionRow(
+                near: LinkText(
+                  text: i18n.t('import.merge'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
+                  onTap: () {
+                    final merged = <String, dynamic>{};
+                    for (final key in keys) {
+                      final useNew = choices[key] ?? false;
+                      if (useNew && newValue.containsKey(key)) {
+                        merged[key] = newValue[key];
+                      } else if (oldValue.containsKey(key)) {
+                        merged[key] = oldValue[key];
+                      }
+                    }
+                    Navigator.of(dialogContext).pop(jsonEncode(merged));
+                  },
+                ),
+                far: LinkText(
+                  text: i18n.t('common.cancel'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
+                  onTap: () => Navigator.of(dialogContext).pop(),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1102,7 +1112,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           spec: PultSpec(
             id: 'reload',
             icon: Icons.refresh,
-            label: i18n.t('bort.reload'),
             confirm: true,
             onTap: _reload,
             longSubs: () => [
@@ -1177,10 +1186,11 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       ),
     );
 
-    // Diagnostic row: three tappable counters (disputable rows,
-    // unresolved import conflicts, noop records), plus the DLO export
-    // pult. A counter is shown only when non-zero; a gap before the
-    // pult appears only when a counter is present (no drift on empty).
+    // Diagnostic row: the DLO pult opens a sub-pult with four entries:
+    // projection failures (disputable), unknown actions (noop), import
+    // conflicts, and the DLO export. Each entry carries its count in
+    // brackets when non-zero; entries with zero count are muted (mid
+    // colour, disabled) and do not respond.
     final hasDiagnostics =
         disputableCount > 0 || _importConflictCount > 0 || noopCount > 0;
     final dloRow = Padding(
@@ -1194,51 +1204,58 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           style: TextStyle(color: hasDiagnostics ? fgsignal : fg),
           textAlign: TextAlign.end,
         ),
-        controls: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (disputableCount > 0)
-              _diagCounter(
-                glyph: '⚠︎',
-                count: disputableCount,
-                fgsignal: fgsignal,
-                onTap: () =>
-                    _showDiagnostics(kind: JournalDiagnosticKind.disputable),
+        controls: Pult(
+          spec: PultSpec(
+            id: 'journal-dlo',
+            icon: Icons.bug_report_outlined,
+            subsBuilder: () => [
+              PultSpec(
+                id: 'dlo-projection',
+                icon: Icons.broken_image,
+                label:
+                    '${i18n.t('bort.dlo.damaged')}'
+                    '${disputableCount > 0 ? ' ($disputableCount)' : ''}',
+                disabled: disputableCount == 0,
+                onTap: disputableCount == 0
+                    ? null
+                    : () => _showDiagnostics(
+                        kind: JournalDiagnosticKind.disputable,
+                      ),
               ),
-            if (_importConflictCount > 0)
-              _diagCounter(
-                glyph: '⇄',
-                count: _importConflictCount,
-                fgsignal: fgsignal,
-                onTap: _reviewImportConflicts,
+              PultSpec(
+                id: 'dlo-noop',
+                icon: Icons.insert_drive_file_outlined,
+                label:
+                    '${i18n.t('bort.dlo.noop')}'
+                    '${noopCount > 0 ? ' ($noopCount)' : ''}',
+                disabled: noopCount == 0,
+                onTap: noopCount == 0
+                    ? null
+                    : () => _showDiagnostics(kind: JournalDiagnosticKind.noop),
               ),
-            if (noopCount > 0)
-              _diagCounter(
-                glyph: '∅',
-                count: noopCount,
-                fgsignal: fgsignal,
-                onTap: () => _showDiagnostics(kind: JournalDiagnosticKind.noop),
+              PultSpec(
+                id: 'dlo-conflicts',
+                icon: Icons.call_split,
+                label:
+                    '${i18n.t('import.conflicts_prefix')}'
+                    ' $_importConflictCount',
+                disabled: _importConflictCount == 0,
+                onTap: _importConflictCount == 0
+                    ? null
+                    : _reviewImportConflicts,
               ),
-            if (hasDiagnostics) SizedBox(width: side * 0.15),
-            Pult(
-              spec: PultSpec(
-                id: 'journal-dlo',
-                icon: Icons.warning_amber_outlined,
-                subsBuilder: () => [
-                  PultSpec(
-                    id: 'dlo-export',
-                    icon: Icons.archive_outlined,
-                    label: i18n.t('bort.dlo.export'),
-                    onTap: _exportDlo,
-                  ),
-                ],
+              PultSpec(
+                id: 'dlo-export',
+                icon: Icons.upload,
+                label: i18n.t('bort.dlo.export'),
+                onTap: _exportDlo,
               ),
-              fg: hasDiagnostics ? fgsignal : fg,
-              bg: bg,
-              signal: fgsignal,
-              overrideSize: side,
-            ),
-          ],
+            ],
+          ),
+          fg: hasDiagnostics ? fgsignal : fg,
+          bg: bg,
+          signal: fgsignal,
+          overrideSize: side,
         ),
       ),
     );
@@ -1323,24 +1340,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [...group1, divider(), ...group2],
-    );
-  }
-
-  // Tappable diagnostic counter: glyph + count, monospace, signal colour.
-  Widget _diagCounter({
-    required String glyph,
-    required int count,
-    required Color fgsignal,
-    required VoidCallback onTap,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: LinkText(
-        text: '$glyph $count',
-        fontSize: 14,
-        fontFamily: 'monospace',
-        onTap: onTap,
-      ),
     );
   }
 

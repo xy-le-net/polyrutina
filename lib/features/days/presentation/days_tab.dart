@@ -2,7 +2,9 @@
 
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
+import 'package:polyrutina/shared/application/navigation_provider.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
+import 'package:polyrutina/features/fields/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,12 +13,18 @@ import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
+import 'package:polyrutina/features/routines/presentation/routine_flags.dart';
 import 'package:polyrutina/features/routines/presentation/routine_plate.dart';
 import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+
+/// Bumped when the user asks to return to today (back/escape on the
+/// calendar tab). The calendar listens and jumps to the current month.
+final calendarTodayTickProvider = StateProvider<int>((_) => 0);
 
 class DaysTab extends ConsumerStatefulWidget {
   const DaysTab({super.key});
@@ -98,6 +106,20 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     }
   }
 
+  // Jump to the month of today; used by the calendar's own controls and
+  // by the back/escape handler.
+  void _goToday() {
+    final now = DateTime.now();
+    final target = DateTime(now.year, now.month, 1);
+    final delta =
+        (target.year - _baseMonth.year) * 12 +
+        (target.month - _baseMonth.month);
+    final page = _centerPage + delta;
+    if (page != _currentPage) {
+      _controller.jumpToPage(page);
+    }
+  }
+
   int? _dayOf(DateTime month, Routine r) {
     if (r.completed && r.completedAt != null) {
       return _sameMonthOf(month, r.completedAt!);
@@ -126,6 +148,45 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       return _Mark.unfinished;
     }
     return _Mark.none;
+  }
+
+  // Repeating routines: the set of day numbers in `month` that carry a
+  // future tick (from the first pending tick through repeatUntil, or the
+  // end of the month when no end date is set).
+  Set<int> _repeatDaysInMonth(DateTime month, Routine r) {
+    final out = <int>{};
+    if (!r.hasRepeat || r.deleted) return out;
+    final start = r.nextPendingTick;
+    if (start == null) return out;
+    final first = r.scheduledAt;
+    if (first == null || r.repeatPeriodSec <= 0) return out;
+    final monthStart = DateTime(month.year, month.month, 1)
+            .millisecondsSinceEpoch ~/
+        1000;
+    final monthEnd = DateTime(month.year, month.month + 1, 1)
+            .millisecondsSinceEpoch ~/
+        1000 -
+        1;
+    var from = start > monthStart ? start : monthStart;
+    final cap = (r.repeatUntil != null && r.repeatUntil! < monthEnd)
+        ? r.repeatUntil!
+        : monthEnd;
+    if (from > cap) return out;
+    if (r.repeatUntil != null && r.repeatUntil! < start) return out;
+    // Snap `from` up to the grid.
+    if (from > first) {
+      final k = ((from - first) + r.repeatPeriodSec - 1) ~/ r.repeatPeriodSec;
+      from = first + k * r.repeatPeriodSec;
+    }
+    for (var t = from; t <= cap; t += r.repeatPeriodSec) {
+      final d = DateTime.fromMillisecondsSinceEpoch(t * 1000);
+      if (d.year == month.year && d.month == month.month) {
+        out.add(d.day);
+      }
+      // Guard against a zero/negative step.
+      if (r.repeatPeriodSec <= 0) break;
+    }
+    return out;
   }
 
   ({
@@ -203,6 +264,15 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
+  // Flag-filtered routines: same sheet, only routines carrying the flag.
+  void _showFlaggedSheet(int flagBit, List<Routine> routines) {
+    final filtered = [
+      for (final r in routines)
+        if ((r.flags & flagBit) != 0) r,
+    ];
+    _showLegendSheet(filtered);
+  }
+
   // Widest month name in the current language at the caption size,
   // with parentheses. Measured with the same style the Text widget
   // will use, plus a small margin so a slight theme difference does
@@ -234,13 +304,14 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
     ref.watch(routineLayerProvider);
+    // Back/escape on the calendar tab bumps this tick; jump to today.
+    ref.listen<int>(calendarTodayTickProvider, (_, __) => _goToday());
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
     final pultState = PultScope.of(context);
     final side = pultState.smallSide;
     final rootSide = pultState.side;
 
-    // Measure once per build (cheap relative to the text layout cost).
     _monthLabelWidth = _measureMonthLabelWidth(context, i18n);
 
     final vm = _visibleMonth;
@@ -251,7 +322,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
     return Column(
       children: [
-        // Fixed control row: prev · month title · next.
         Padding(
           padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
           child: ControlRow(
@@ -275,43 +345,44 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                   overrideSize: side,
                 ),
                 Flexible(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: side * 0.15),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Year and month number stay at the header size;
-                        // `height: 1` tightens the leading so the two
-                        // lines sit flush without a vertical gap.
-                        Text(
-                          '${vm.year}.'
-                          '${vm.month.toString().padLeft(2, '0')}',
-                          style: TextStyle(
-                            color: bort.fg,
-                            fontSize: BortMetrics.of(
-                              context,
-                            ).textSize(BortTextRole.header),
-                            height: 1.0,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                        ),
-                        SizedBox(
-                          width: _monthLabelWidth,
-                          child: Text(
-                            '($monthName)',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _goToday,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: side * 0.15),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${vm.year}.'
+                            '${vm.month.toString().padLeft(2, '0')}',
                             style: TextStyle(
-                              color: bort.mid,
-                              fontSize: monthLabelSize,
+                              color: bort.fg,
+                              fontSize: BortMetrics.of(
+                                context,
+                              ).textSize(BortTextRole.header),
                               height: 1.0,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                           ),
-                        ),
-                      ],
+                          SizedBox(
+                            width: _monthLabelWidth,
+                            child: Text(
+                              '($monthName)',
+                              style: TextStyle(
+                                color: bort.mid,
+                                fontSize: monthLabelSize,
+                                height: 1.0,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -332,7 +403,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
             ),
           ),
         ),
-        // Paged body: grid + legend per month.
         Expanded(
           child: PageView.builder(
             controller: _controller,
@@ -361,9 +431,8 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     final scheduledRoutines = <Routine>[];
     final unfinishedRoutines = <Routine>[];
     final completedRoutines = <Routine>[];
-    // Today's routines are computed from today's own month, so the
-    // "today" section can be shown on any month page.
     final todayRoutines = <Routine>[];
+    final repeatDays = <int>{};
 
     for (final r in ref.read(routineLayerProvider).routines) {
       final day = _dayOf(month, r);
@@ -383,6 +452,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
             break;
         }
       }
+      repeatDays.addAll(_repeatDaysInMonth(month, r));
       final todayDayNum = _dayOf(todayMonth, r);
       if (todayDayNum == now.day) todayRoutines.add(r);
     }
@@ -404,7 +474,15 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       }
       final list = cells[dayNum] ?? const <Routine>[];
       grid.add(
-        _cell(month, dayNum, list, side, bort, isToday: dayNum == todayDay),
+        _cell(
+          month,
+          dayNum,
+          list,
+          side,
+          bort,
+          isToday: dayNum == todayDay,
+          repeatTick: repeatDays.contains(dayNum),
+        ),
       );
     }
 
@@ -416,14 +494,20 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       children: grid,
     );
 
+    // The number row replaces the old labeled legend: category marks
+    // (scheduled / unfinished / completed) followed by flag marks, all
+    // in one centered horizontal mosaic, without labels.
     final legendWidget = _legend(
       side,
       bort,
       i18n,
+      allRoutines: cells.values.expand((l) => l).toList(),
       scheduled: scheduledRoutines,
       unfinished: unfinishedRoutines,
       completed: completedRoutines,
     );
+
+    final todaySection = _todaySection(bort, i18n, side, todayRoutines);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -434,30 +518,35 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
         return SingleChildScrollView(
           padding: EdgeInsets.all(pagePadding),
-          child: Center(
-            child: SizedBox(
-              width: calendarWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  gridWidget,
-                  SizedBox(height: side * 0.8),
-                  Center(child: legendWidget),
-                  // Always show today's routines, regardless of which
-                  // month page is visible.
-                  _todaySection(bort, i18n, side, todayRoutines),
-                ],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: SizedBox(
+                  width: calendarWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      gridWidget,
+                      SizedBox(height: side * 0.6),
+                      Center(child: legendWidget),
+                    ],
+                  ),
+                ),
               ),
-            ),
+              SizedBox(height: side * 0.4),
+              // Today's plates span the full width like the routine list.
+              todaySection,
+            ],
           ),
         );
       },
     );
   }
 
-  // Today's routines under the month grid; the same plates as the
-  // routine list. The section shows always, with just the heading when
-  // there are none.
+  // Today's routines: the same plates as the routine list, with the
+  // field path above each plate. The section shows always, with just
+  // the heading when there are none.
   Widget _todaySection(
     OperationalLayer bort,
     I18n i18n,
@@ -467,7 +556,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     final metrics = BortMetrics.of(context);
     final caption = metrics.textSize(BortTextRole.caption);
 
-    // Sort: running and pending first, then by last action descending.
     final sorted = List<Routine>.from(routines);
     sorted.sort((a, b) {
       final aDone = a.completed;
@@ -491,7 +579,8 @@ class _DaysTabState extends ConsumerState<DaysTab> {
             style: TextStyle(color: bort.mid, fontSize: caption),
           ),
         ),
-        for (final r in sorted)
+        for (final r in sorted) ...[
+          _fieldPathRow(r, i18n, bort, caption),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: RoutinePlate(
@@ -501,66 +590,120 @@ class _DaysTabState extends ConsumerState<DaysTab> {
               onChanged: () {
                 if (mounted) setState(() {});
               },
+              onEditSchedule: () => openRoutine(r.id),
             ),
           ),
+        ],
       ],
     );
   }
 
+  // Field path above a plate: linkText(root)/linkText(branch)/... The
+  // tap switches the active field and lands on the routine tab.
+  Widget _fieldPathRow(
+    Routine r,
+    I18n i18n,
+    OperationalLayer bort,
+    double fontSize,
+  ) {
+    if (r.fieldParents.isEmpty) return const SizedBox.shrink();
+    final nodes = ref.read(fieldLayerProvider).nodes;
+    final chain = <({int id, String name})>[];
+    final visited = <int>{};
+    int? current = r.fieldParents.first;
+    while (current != null && visited.add(current)) {
+      final node = nodes[current];
+      if (node == null) break;
+      chain.add((id: node.id, name: node.name.isEmpty ? '—' : node.name));
+      current = node.parents.isEmpty ? null : node.parents.first;
+    }
+    if (chain.isEmpty) return const SizedBox.shrink();
+    final ordered = chain.reversed.toList();
+
+    void openField(int id) {
+      ref.read(fieldLayerProvider).setActiveField(id);
+      ref.read(selectedTabProvider.notifier).select(0);
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 2),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (var i = 0; i < ordered.length; i++) ...[
+            if (i > 0)
+              Text(
+                '/',
+                style: TextStyle(color: bort.mid, fontSize: fontSize),
+              ),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => openField(ordered[i].id),
+              child: Text(
+                ordered[i].name,
+                style: TextStyle(color: bort.fgsignal, fontSize: fontSize),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // The number row: a centered horizontal mosaic of category marks
+  // followed by flag marks with counts. No labels; a mark or a flag
+  // without routines is not shown. Tapping a mark opens the routine
+  // list of its category; tapping a flag opens the flagged routines.
   Widget _legend(
     double side,
     OperationalLayer bort,
     I18n i18n, {
+    required List<Routine> allRoutines,
     required List<Routine> scheduled,
     required List<Routine> unfinished,
     required List<Routine> completed,
   }) {
     final color = bort.mid;
-    final itemSize = side * 0.9;
     final markStroke = side * 0.04;
     final fontSize = BortMetrics.of(context).textSize(BortTextRole.base);
-    final gap = side * 0.3;
+    final tile = side * 0.7;
 
-    Widget item(Widget mark, int count, String label, List<Routine> routines) {
+    Widget counter({
+      required Widget glyph,
+      required int count,
+      required VoidCallback onTap,
+      required Color tint,
+    }) {
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => _showLegendSheet(routines),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: itemSize,
-              height: itemSize,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  mark,
-                  Text(
-                    '$count',
-                    style: TextStyle(
-                      color: color,
-                      fontSize: fontSize,
-                      height: 1.0,
-                    ),
-                  ),
-                ],
+        onTap: onTap,
+        child: SizedBox(
+          width: tile,
+          height: tile,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              glyph,
+              Text(
+                '$count',
+                style: TextStyle(
+                  color: tint,
+                  fontSize: fontSize,
+                  height: 1.0,
+                ),
               ),
-            ),
-            SizedBox(width: side * 0.1),
-            Text(
-              label,
-              style: TextStyle(color: color, fontSize: fontSize),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
 
-    final items = <Widget>[];
+    final marks = <Widget>[];
     if (scheduled.isNotEmpty) {
-      items.add(
-        item(
-          Positioned.fill(
+      marks.add(
+        counter(
+          glyph: Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 border: Border.all(color: color, width: markStroke),
@@ -568,16 +711,16 @@ class _DaysTabState extends ConsumerState<DaysTab> {
               ),
             ),
           ),
-          scheduled.length,
-          i18n.t('days.legend.scheduled'),
-          scheduled,
+          count: scheduled.length,
+          tint: color,
+          onTap: () => _showLegendSheet(scheduled),
         ),
       );
     }
     if (unfinished.isNotEmpty) {
-      items.add(
-        item(
-          Positioned.fill(
+      marks.add(
+        counter(
+          glyph: Positioned.fill(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
@@ -585,42 +728,58 @@ class _DaysTabState extends ConsumerState<DaysTab> {
               ),
             ),
           ),
-          unfinished.length,
-          i18n.t('days.legend.unfinished'),
-          unfinished,
+          count: unfinished.length,
+          tint: color,
+          onTap: () => _showLegendSheet(unfinished),
         ),
       );
     }
     if (completed.isNotEmpty) {
-      items.add(
-        item(
-          Align(
+      marks.add(
+        counter(
+          glyph: Align(
             alignment: Alignment.bottomCenter,
             child: Container(
-              margin: EdgeInsets.only(bottom: itemSize * 0.1),
+              margin: EdgeInsets.only(bottom: tile * 0.12),
               height: markStroke,
-              width: itemSize * 0.6,
+              width: tile * 0.6,
               color: color,
             ),
           ),
-          completed.length,
-          i18n.t('days.legend.completed'),
-          completed,
+          count: completed.length,
+          tint: color,
+          onTap: () => _showLegendSheet(completed),
         ),
       );
     }
 
-    if (items.isEmpty) return const SizedBox.shrink();
+    // Flags: one counter per flag bit present on any routine in the
+    // month, ordered as in kFlagBits.
+    final flags = <Widget>[];
+    for (var i = 0; i < kFlagBits.length; i++) {
+      final bit = kFlagBits[i];
+      final flagged = [
+        for (final r in allRoutines)
+          if ((r.flags & bit) != 0) r,
+      ];
+      if (flagged.isEmpty) continue;
+      flags.add(
+        counter(
+          glyph: Icon(kFlagIcons[i], color: bort.fgsignal, size: tile * 0.5),
+          count: flagged.length,
+          tint: bort.fgsignal,
+          onTap: () => _showFlaggedSheet(bit, allRoutines),
+        ),
+      );
+    }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final item in items)
-          Padding(
-            padding: EdgeInsets.only(bottom: gap),
-            child: item,
-          ),
-      ],
+    if (marks.isEmpty && flags.isEmpty) return const SizedBox.shrink();
+
+    return PultMosaic(
+      tileSize: tile,
+      spacing: side * 0.25,
+      axis: PultMosaicAxis.row,
+      children: [...marks, ...flags],
     );
   }
 
@@ -631,6 +790,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     double side,
     OperationalLayer bort, {
     required bool isToday,
+    required bool repeatTick,
   }) {
     final m = _marksOf(month, day, routines);
 
@@ -677,6 +837,22 @@ class _DaysTabState extends ConsumerState<DaysTab> {
         ),
       );
     }
+    if (repeatTick) {
+      // Four corner brackets ("cover") around the scheduled square:
+      // a contour hugging the square, with thickened corners. One
+      // CustomPaint draws all four.
+      layers.add(
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _RepeatCornersPainter(
+              color: bort.fgsignal,
+              stroke: markStroke * 2,
+              arm: boxSide * 0.24,
+            ),
+          ),
+        ),
+      );
+    }
     if (m.unfinished) {
       layers.add(
         Center(
@@ -707,6 +883,8 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       ),
     );
   }
+
+  // (the corner brackets are painted by _RepeatCornersPainter below)
 
   void _openDay(List<Routine> routines) {
     final bort = ref.read(operationalLayerProvider);
@@ -763,3 +941,68 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 }
 
 enum _Mark { none, scheduled, unfinished, completed }
+
+/// Paints the four corner brackets ("cover") of a repeating routine's
+/// scheduled day: an L-shaped stroke at each corner of the square,
+/// hugging it without a gap.
+class _RepeatCornersPainter extends CustomPainter {
+  final Color color;
+  final double stroke;
+  final double arm;
+
+  const _RepeatCornersPainter({
+    required this.color,
+    required this.stroke,
+    required this.arm,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.square
+      ..style = PaintingStyle.stroke;
+
+    final w = size.width;
+    final h = size.height;
+    final a = arm;
+
+    // Top-left.
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, a)
+        ..lineTo(0, 0)
+        ..lineTo(a, 0),
+      paint,
+    );
+    // Top-right.
+    canvas.drawPath(
+      Path()
+        ..moveTo(w - a, 0)
+        ..lineTo(w, 0)
+        ..lineTo(w, a),
+      paint,
+    );
+    // Bottom-left.
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, h - a)
+        ..lineTo(0, h)
+        ..lineTo(a, h),
+      paint,
+    );
+    // Bottom-right.
+    canvas.drawPath(
+      Path()
+        ..moveTo(w - a, h)
+        ..lineTo(w, h)
+        ..lineTo(w, h - a),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RepeatCornersPainter old) =>
+      old.color != color || old.stroke != stroke || old.arm != arm;
+}

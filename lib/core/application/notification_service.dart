@@ -28,6 +28,13 @@ class NotificationService {
 
   static final ValueNotifier<String?> payloadNotifier = ValueNotifier(null);
 
+  // Action ids for the overdue notice: answer the current tick, or
+  // snooze it by 15 or 60 minutes. Background delivery writes them into
+  // pending_action.json; main.dart applies them.
+  static const String actionAck = 'ack_tick';
+  static const String actionSnooze15 = 'snooze_15';
+  static const String actionSnooze60 = 'snooze_60';
+
   // Ongoing-work notifications are silent. Version the ID when Android's
   // stored channel policy must be reset for existing installations.
   static const String _ongoingChannelId = 'polyrutina_ongoing_v4';
@@ -159,6 +166,33 @@ class NotificationService {
     }
     _tzInitialized = true;
   }
+
+  // The overdue notice actions: answer the tick, or snooze 15 / 60 min.
+  // Labels come from the caller (i18n); on Windows no actions exist.
+  static List<AndroidNotificationAction> _overdueActions({
+    required String ackLabel,
+    required String snooze15Label,
+    required String snooze60Label,
+  }) => [
+    AndroidNotificationAction(
+      actionAck,
+      ackLabel,
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      actionSnooze15,
+      snooze15Label,
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+    AndroidNotificationAction(
+      actionSnooze60,
+      snooze60Label,
+      showsUserInterface: false,
+      cancelNotification: true,
+    ),
+  ];
 
   static Future<void> showRoutine({
     required int routineId,
@@ -314,6 +348,9 @@ class NotificationService {
     required int routineId,
     required String title,
     required String body,
+    required String ackLabel,
+    required String snooze15Label,
+    required String snooze60Label,
   }) async {
     if (!_initialized) await init();
     if (!_initialized) {
@@ -332,7 +369,7 @@ class NotificationService {
     }
     await _ensurePermission();
 
-    const androidDetails = AndroidNotificationDetails(
+    final androidDetails = AndroidNotificationDetails(
       _overdueChannelId,
       _overdueChannelName,
       channelDescription: _overdueChannelDesc,
@@ -344,6 +381,11 @@ class NotificationService {
       onlyAlertOnce: false,
       playSound: true,
       enableVibration: true,
+      actions: _overdueActions(
+        ackLabel: ackLabel,
+        snooze15Label: snooze15Label,
+        snooze60Label: snooze60Label,
+      ),
     );
 
     const iosDetails = DarwinNotificationDetails(
@@ -352,7 +394,7 @@ class NotificationService {
       presentSound: true,
     );
 
-    const details = NotificationDetails(
+    final details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -373,12 +415,16 @@ class NotificationService {
   }
 
   // Schedules a one-shot notice at `at`. Repeated calls replace the pending
-  // notice for this routine by reusing its notification ID.
+  // notice for this routine by reusing its notification ID. The overdue
+  // actions are attached so the user can answer the tick or snooze.
   static Future<void> scheduleOverdueNotice({
     required int routineId,
     required DateTime at,
     required String title,
     required String body,
+    required String ackLabel,
+    required String snooze15Label,
+    required String snooze60Label,
   }) async {
     if (!_initialized) await init();
     if (!_initialized) {
@@ -398,11 +444,11 @@ class NotificationService {
     if (!at.isAfter(DateTime.now())) {
       // The moment has already passed; do not schedule a retroactive
       // notification. The caller is responsible for the immediate
-      // push in that case (see main.dart at startup).
+      // push in that case.
       return;
     }
 
-    const androidDetails = AndroidNotificationDetails(
+    final androidDetails = AndroidNotificationDetails(
       _overdueChannelId,
       _overdueChannelName,
       channelDescription: _overdueChannelDesc,
@@ -414,6 +460,11 @@ class NotificationService {
       onlyAlertOnce: false,
       playSound: true,
       enableVibration: true,
+      actions: _overdueActions(
+        ackLabel: ackLabel,
+        snooze15Label: snooze15Label,
+        snooze60Label: snooze60Label,
+      ),
     );
 
     const iosDetails = DarwinNotificationDetails(
@@ -422,7 +473,7 @@ class NotificationService {
       presentSound: true,
     );
 
-    const details = NotificationDetails(
+    final details = NotificationDetails(
       android: androidDetails,
       iOS: iosDetails,
     );
@@ -435,9 +486,6 @@ class NotificationService {
         tz.TZDateTime.from(at, tz.local),
         details,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
-        // Required by flutter_local_notifications 18. The moment
-        // supplied is an absolute wall-clock instant, so
-        // `absoluteTime` is the correct interpretation.
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
         payload: 'routine_$routineId',
@@ -594,7 +642,16 @@ class NotificationService {
     final remaining = at.difference(DateTime.now());
     if (remaining <= Duration.zero) {
       _windowsScheduledNotices.remove(routineId);
-      unawaited(showOverdue(routineId: routineId, title: title, body: body));
+      unawaited(
+        showOverdue(
+          routineId: routineId,
+          title: title,
+          body: body,
+          ackLabel: 'ok',
+          snooze15Label: '15',
+          snooze60Label: '60',
+        ),
+      );
       return;
     }
 
@@ -608,6 +665,7 @@ class NotificationService {
 
   static void _onNotificationResponse(NotificationResponse response) {
     // If the body is tapped (no actionId), notify the app to route.
+    // Action taps arrive with an actionId and are handled below.
     if (response.actionId == null && response.payload != null) {
       payloadNotifier.value = response.payload;
     }

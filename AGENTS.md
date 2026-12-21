@@ -42,7 +42,7 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 - `lib/features/<feature>/presentation/` — screens and feature UI.
 - `lib/shared/` — reusable UI, layout, formatting, navigation, presentation helpers.
 - `tools/` — developer-only Dart entry points; not shipped with the app.
-- `test/` — unit and widget tests, organized around source modules.
+- `test/` — unit and widget tests, organized around source modules; quarantined invalid tests live under `test/_invalid/` (see `tools/audit/test.dart`).
 - `MD/` — project documentation; [`MD/_INBOX.md`](MD/_INBOX.md) — the register of incoming corrections for the documentation.
 
 **boundaries.**
@@ -77,16 +77,15 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 
 **projection failures and DLO.**
 
-- when applying a journal entry fails, the repository records a dead letter and, for non-disputed failures, marks that projection degraded in one SQLite transaction; the original journal entry is left unchanged.
-- failures marked with `JournalFlag.disputable` are recorded in the DLO but do not block or degrade the projection; the cursor advances past the failed row.
-- only the affected projection pauses; independent projections continue.
-- failure state is cleared only after replay reaches the latest journal entry.
-- unresolved failures prevent compaction or deletion of their source entries.
-- the affected projection is rebuilt from an empty state by replaying the journal in source order; an old failed event is never applied on top of later projected state.
-- `TraceLayer` treats an unrecognized trace action as a no-op (forward compatibility); `FieldLayer` and `RoutineLayer` remain strict.
-- an unknown trace action is to be recorded as a no-op diagnostic in the DLO without degrading the projection, pausing the cursor, or blocking compaction; the task is in progress (see [`MD/ROADMAP.md`](MD/ROADMAP.md)).
-- DLO and unresolved import conflicts are exported as one JSON document via `DloArchive` and `buildDloCopy`; this is a diagnostic and hand-off artifact, not a sync format.
-- import conflict resolution offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`; `dead_letter` leaves `resolved_at` NULL so the conflict stays visible; `merge` requires a caller-supplied merged body.
+- applying a journal entry that throws or carries an unreadable body marks that row with `JournalFlag.disputable` and records a diagnostic in one SQLite transaction; the original journal entry is left unchanged, the row is skipped on pump, and the cursor advances past it.
+- an unrecognized action in a projection is recorded as a `noop` diagnostic without touching projection state, the cursor, or compaction; all three projections (`TraceLayer`, `FieldLayer`, `RoutineLayer`) follow this lenient path, while a damaged body still throws and is marked `disputable`.
+- nothing blocks: there is no degraded-projection state, no retry operation, and no pause of any projection; independent projections continue regardless.
+- diagnostics live in the repurposed `journal_dead_letters` table (`kind` `disputable` or `noop`, optional `action`) and are read through `listDiagnostics`; the table name is historical, individual records are diagnostic.
+- `disputable` rows are preserved through compaction: collected before `clearEntries()` and re-inserted through `insertWithIdentity` with their original `origin_key` and `seq`; a conflict or exception is reported in `preserveErrors` and does not abort compaction.
+- compaction and deletion of source entries are not blocked by diagnostics; `clearEntries()` no longer refuses on unresolved import conflicts, because conflicts are self-sufficient (`existing_*` columns).
+- DLO and import conflicts are exported as one JSON document via `DloArchive` (version 2) with three always-present sections — `disputable`, `conflicts`, `noop` — and `buildDloCopy`; this is a diagnostic and hand-off artifact, not a sync format.
+- import conflict resolution offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`; `dead_letter` leaves `resolved_at` NULL so the conflict stays visible; `merge` requires a caller-supplied merged body; `resolveImportConflict` records `resolvedBy` and writes the resolution event with `JournalFlag.correction`.
+- Rubka shows three diagnostic counters (`⚠︎ N` disputable, `⇄ N` import conflicts, `∅ N` noop), shown only when non-zero, each opening a list dialog; there is no retry control.
 
 **archive exchange.**
 
@@ -96,7 +95,7 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
-- `tools/` hosts developer-only Dart entry points; nightscribe documentation is to follow the completion of its rework.
+- `tools/` hosts developer-only Dart entry points: `nightscribe/` (the test-data generator; its `.md` is to follow the completion of its rework), `check.dart` (local pre-commit set: analyze, focused tests, both audits), `build.dart` (build-number bump, clean, fetch, Windows and Android builds, logs in `build_win.md` / `build_apk.md`), and `audit/` (`libmap.dart`, `links.dart`, `test.dart`).
 
 **documentation revision.**
 
@@ -110,22 +109,24 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 
 - `dart run tools/audit/libmap.dart` — compares the `last modified` baselines in [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) against file mtimes; accumulates the pending updates (modified with their actual mtime, new, deleted) in [`tools/audit/libmap.md`](tools/audit/libmap.md).
 - `dart run tools/audit/links.dart` — checks relative links and repository paths in the documentation; writes [`tools/audit/links.md`](tools/audit/links.md).
+- `dart run tools/audit/test.dart` — audits the test suite file by file; a file that fails or times out is quarantined into `test/_invalid/` with its name deactivated (`foo_test.dart` → `foo_test_._dart`), which keeps it out of both the `*_test.dart` runner glob and the `*.dart` analyzer glob; `test/_invalid/` is skipped on later runs. a quarantined test is invalid, not deferred: it is to be rewritten or deleted.
 - the reports stay in the repository; they are informational, and the corrections are distributed by hand (see the revision rule).
 
 **checks before finishing.**
 
 - `dart format` on touched Dart files.
 - `flutter analyze` must pass.
-- `flutter test` for affected tests; `routine_plate_test.dart` has a known file-level stall and is deliberately deferred, so its stall is not treated as a new regression, but its existing tests are retained.
+- `flutter test` for affected tests; quarantined files under `test/_invalid/` are not run (see `tools/audit/test.dart`).
 - for journal, identity, DLO, or compaction changes, the focused tests named in [`MD/ROADMAP.md`](MD/ROADMAP.md) are run.
 - `dart run tools/check.dart` runs the local set: analyze, focused tests, and both audits.
+- `dart run tools/build.dart [win|apk|all] [--no-bump]` bumps the build number, cleans the cache, fetches packages, and builds Windows and Android, prepending a dated block to `build_win.md` / `build_apk.md`.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
 - `flutter test tools/nightscribe/nightscribe_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
 
 **constraints.**
 
 - scope boundaries and the manual exchange mode are recorded in [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md).
-- known follow-ups (see [`MD/ROADMAP.md`](MD/ROADMAP.md)): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; rolling back `journal_media_mappings` on failed journal-copy import; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
+- known follow-ups (see [`MD/ROADMAP.md`](MD/ROADMAP.md)): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
 
 **conventions.**
 

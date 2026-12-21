@@ -436,17 +436,19 @@ class ReportBuilder {
       '   ${i18n.t('routine.block.note')}: ${fmtDateFull(r.createdAt, i18n.t)}',
     );
 
-    // Schedule first; notice printed only when a date exists — the
-    // same invariant the card enforces.
+    // Schedule first; the repeat period is printed only when a date
+    // exists — the same invariant the card enforces. The retired
+    // notice fields are gone; repeatPeriodSec/repeatUntil replace them.
     if (r.scheduledAt != null) {
       buf.writeln(
         '   ${i18n.t('routine.planned_title')}: '
         '${fmtDateFull(r.scheduledAt!, i18n.t)}',
       );
-      if (r.noticeSet) {
+      if (r.repeatPeriodSec > 0) {
         buf.writeln(
-          '   ${i18n.t('routine.notice_title')}: '
-          '${fmtNoticeTime(r.noticeBeforeSec)}',
+          '   ${i18n.t('routine.repeat_title')}: '
+          '${fmtTime(r.repeatPeriodSec, i18n.t)}'
+          '${r.repeatUntil == null ? '' : ' — ${fmtDateFull(r.repeatUntil!, i18n.t)}'}',
         );
       }
     }

@@ -70,12 +70,17 @@ class ActionRow extends ConsumerWidget {
         ? <Widget>[nearWidget, ...middleWidgets, farWidget]
         : <Widget>[farWidget, ...middleWidgets, nearWidget];
 
-    return Wrap(
-      alignment: leftHanded ? WrapAlignment.start : WrapAlignment.end,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: spacing,
-      runSpacing: spacing * 0.5,
-      children: ordered,
+    // Wrap shrinks to its content; without a full-width box it hugs the
+    // dialog's start edge and the alignment has nothing to work on.
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: leftHanded ? WrapAlignment.start : WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: spacing,
+        runSpacing: spacing * 0.5,
+        children: ordered,
+      ),
     );
   }
 }

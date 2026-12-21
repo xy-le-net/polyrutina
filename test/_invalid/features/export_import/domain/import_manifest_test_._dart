@@ -1,4 +1,3 @@
-// test/features/export_import/domain/import_manifest_test.dart
 // Unit tests for ImportManifest: routine parsing (schema gate, source
 // id requirement, notice pair with the current and legacy fields, blocks,
 // field parents, traces with items and files) and series parsing (well-

@@ -1,4 +1,3 @@
-// lib/core/data/journal_layer.dart
 // Persists journal entries and dispatches them to registered projections.
 
 import 'dart:async';

@@ -1,4 +1,3 @@
-// tools/nightscribe/nightscribe_export.dart
 // Writes the state ZIP and the journal-copy ZIP directly through the
 // application-layer encoders (ReportJson, JournalArchiveFormat), with no
 // UI-layer involvement. Journal copy goes through

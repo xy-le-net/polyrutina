@@ -1,0 +1,106 @@
+00:00 +0: loading D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart                                                                                                  00:01 +0: loading D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart                                                                                                  00:02 +0: loading D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart                                                                                                  00:03 +0: loading D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart                                                                                                  00:04 +0: loading D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart                                                                                                  00:04 +0 -1: loading D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart [E]                                                                                           
+  Failed to load "D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart":
+  Compilation failed for testPath=D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart: test/_invalid/features/export_import/domain/import_manifest_test.dart:96:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+        expect(p.noticeBeforeSec, 600);
+                 ^^^^^^^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:97:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+        expect(p.noticeSet, isTrue);
+                 ^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:104:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+        expect(p.noticeBeforeSec, 0);
+                 ^^^^^^^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:105:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+        expect(p.noticeSet, isTrue);
+                 ^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:112:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+        expect(p.noticeBeforeSec, 0);
+                 ^^^^^^^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:113:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+        expect(p.noticeSet, isFalse);
+                 ^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:118:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+        expect(p.noticeBeforeSec, 900);
+                 ^^^^^^^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:119:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+        expect(p.noticeSet, isTrue);
+                 ^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:124:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+        expect(p.noticeBeforeSec, 0);
+                 ^^^^^^^^^^^^^^^
+  test/_invalid/features/export_import/domain/import_manifest_test.dart:125:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+   - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+        expect(p.noticeSet, isFalse);
+                 ^^^^^^^^^
+  .
+
+To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart -p vm --plain-name "loading D:/polyrutina/test/_invalid/features/export_import/domain/import_manifest_test.dart"
+00:04 +0 -1: Some tests failed.                                                                                                                                                                        
+test/_invalid/features/export_import/domain/import_manifest_test.dart:96:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+      expect(p.noticeBeforeSec, 600);
+               ^^^^^^^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:97:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+      expect(p.noticeSet, isTrue);
+               ^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:104:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+      expect(p.noticeBeforeSec, 0);
+               ^^^^^^^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:105:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+      expect(p.noticeSet, isTrue);
+               ^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:112:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+      expect(p.noticeBeforeSec, 0);
+               ^^^^^^^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:113:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+      expect(p.noticeSet, isFalse);
+               ^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:118:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+      expect(p.noticeBeforeSec, 900);
+               ^^^^^^^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:119:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+      expect(p.noticeSet, isTrue);
+               ^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:124:16: Error: The getter 'noticeBeforeSec' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeBeforeSec'.
+      expect(p.noticeBeforeSec, 0);
+               ^^^^^^^^^^^^^^^
+test/_invalid/features/export_import/domain/import_manifest_test.dart:125:16: Error: The getter 'noticeSet' isn't defined for the type 'ParsedRoutine'.
+ - 'ParsedRoutine' is from 'package:polyrutina/features/export_import/domain/import_manifest.dart' ('lib/features/export_import/domain/import_manifest.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'noticeSet'.
+      expect(p.noticeSet, isFalse);
+               ^^^^^^^^^

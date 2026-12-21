@@ -1,4 +1,3 @@
-// tools/nightscribe/nightscribe_injections.dart
 // Failure, diagnostic, and import-conflict injections.
 //
 // Two kinds of injected failure:
@@ -118,6 +117,7 @@ class NightscribeInjectionConfig {
   }
 }
 
+
 /// Writes one injected failure row of [type] and [kind] in [mode],
 /// stamped at [at]. The row is stamped with [at] via `log(time: at)`,
 /// which marks it `nightscribe`.
@@ -171,18 +171,30 @@ Future<InjectedConflict?> injectOneConflict(
   Random rng,
   int at,
 ) async {
-  final all = await layers.journal.repository.all();
-  if (all.isEmpty) return null;
-  final pool = List<JournalEntry>.from(all)
-    ..removeWhere((e) => e.sourceId != null);
-  if (pool.isEmpty) return null;
-  final existing = pool[rng.nextInt(pool.length)];
+  // Pick a random local-origin entry with no source id (imported rows
+  // carry one) in a single SQL query, instead of loading the whole
+  // journal and shuffling in memory. The row is picked with a random
+  // offset on the id-ordered list, which is deterministic given the
+  // same rng seed and the same journal.
+  final repo = layers.journal.repository;
+  final total = await repo.countEntries();
+  if (total == 0) return null;
+  final startOffset = rng.nextInt(total);
+  JournalEntry? picked;
+  for (var i = 0; i < total && picked == null; i++) {
+    final offset = (startOffset + i) % total;
+    final rows = await repo.localEntryAtOffset(offset);
+    if (rows == null) continue;
+    picked = rows;
+  }
+  if (picked == null) return null;
+  final existing = picked;
   final divergent = JournalEntry(
     id: existing.id,
     originKey: existing.originKey,
     seq: existing.seq,
     sourceId: 900000 + rng.nextInt(100000),
-    time: existing.time + 1,
+    time: at,
     flags: existing.flags,
     type: existing.type,
     body: jsonEncode({

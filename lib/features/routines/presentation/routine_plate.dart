@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/traces/application/providers.dart';
 import 'package:polyrutina/features/traces/domain/trace.dart';
+import 'package:polyrutina/features/traces/presentation/screens/checklist_screen.dart';
 import 'package:polyrutina/features/traces/presentation/screens/media_viewer.dart';
 import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/features/routines/application/providers.dart';
@@ -27,12 +28,18 @@ import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 /// Sign shown next to an edited time (see RoutineBlockView).
 const String _correctionSign = '¶';
 
+/// Monochrome repeat mark; U+FE0E keeps the text form.
+const String _repeatSign = '↻\uFE0E';
+
 class RoutinePlate extends ConsumerWidget {
   final Routine routine;
   final int parity;
   final VoidCallback onTap;
   final VoidCallback onLongPress;
   final VoidCallback onChanged;
+  // Tap on the repeat mark: open the schedule editor (the routine card
+  // with the date field focused). Null falls back to the plate tap.
+  final VoidCallback? onEditSchedule;
 
   const RoutinePlate({
     super.key,
@@ -40,6 +47,7 @@ class RoutinePlate extends ConsumerWidget {
     required this.onTap,
     required this.onLongPress,
     required this.onChanged,
+    this.onEditSchedule,
     this.parity = 0,
   });
 
@@ -253,20 +261,11 @@ class RoutinePlate extends ConsumerWidget {
                   if ((routine.flags & kFlagBits[i]) != 0)
                     Padding(
                       padding: EdgeInsets.symmetric(vertical: side * 0.03),
-                      child: kFlagSigns[i] != null
-                          ? Text(
-                              kFlagSigns[i]!,
-                              style: TextStyle(
-                                color: plateBg,
-                                fontSize: nameSize * 1.125,
-                                height: 1.0,
-                              ),
-                            )
-                          : Icon(
-                              kFlagIcons[i],
-                              color: plateBg,
-                              size: nameSize * 1.125,
-                            ),
+                      child: Icon(
+                        kFlagIcons[i],
+                        color: plateBg,
+                        size: nameSize * 1.125,
+                      ),
                     ),
               ],
             ),
@@ -342,14 +341,15 @@ class RoutinePlate extends ConsumerWidget {
 
     // One chip per present trace kind and per present media kind,
     // laid out in a single row. Text and checklist chips open the
-    // card; a media chip opens the viewer at the last file of its
-    // kind. Only a checklist with open items is signal-coloured.
+    // card; a checklist chip opens the last open checklist instead. A
+    // media chip opens the viewer at the last file of its kind. Only a
+    // checklist with open items is signal-coloured.
     IconData mediaIcon(String kind) => switch (kind) {
-      MediaKind.audio => Icons.mic,
-      MediaKind.photo => Icons.photo_camera,
-      MediaKind.video => Icons.videocam,
-      MediaKind.geo => Icons.place,
-      _ => Icons.insert_drive_file,
+      MediaKind.audio => Icons.mic_none,
+      MediaKind.photo => Icons.photo_camera_outlined,
+      MediaKind.video => Icons.videocam_outlined,
+      MediaKind.geo => Icons.place_outlined,
+      _ => Icons.attach_file,
     };
 
     final chips = <Widget>[];
@@ -371,7 +371,9 @@ class RoutinePlate extends ConsumerWidget {
           iconColor: plateBg,
           chipBg: openChecklist > 0 ? accent : textMain,
           dateSize: dateSize,
-          onTap: onTap,
+          onTap: openChecklist > 0
+              ? () => _openChecklist(context, traceLayer)
+              : onTap,
         ),
       );
     }
@@ -409,6 +411,49 @@ class RoutinePlate extends ConsumerWidget {
       ],
     );
 
+    // Date line with an optional repeat mark before the date. The mark
+    // opens the schedule editor (the routine card with the date field
+    // focused), and is signal-coloured like a link.
+    Widget scheduleLabel() {
+      final label = routine.scheduledAt != null
+          ? Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: dateSize * 0.3,
+                vertical: dateSize * 0.1,
+              ),
+              decoration: BoxDecoration(
+                border: Border.all(color: scheduleColor, width: strokeW * 2),
+                borderRadius: BorderRadius.circular(radiusW * 0.3),
+              ),
+              child: Text(
+                fmtDate(routine.scheduledAt!, i18n.t),
+                style: TextStyle(color: scheduleColor, fontSize: dateSize),
+              ),
+            )
+          : Text(
+              fmtDate(routine.createdAt, i18n.t),
+              style: TextStyle(color: textSoft, fontSize: dateSize),
+            );
+      if (!routine.hasRepeat) return label;
+      final repeatTap = onEditSchedule ?? onTap;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: repeatTap,
+            child: Text(
+              _repeatSign,
+              style: TextStyle(color: accent, fontSize: dateSize * 1.1),
+            ),
+          ),
+          SizedBox(width: dateSize * 0.25),
+          label,
+        ],
+      );
+    }
+
     final body = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -433,32 +478,7 @@ class RoutinePlate extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 10),
-                  if (routine.scheduledAt != null)
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: dateSize * 0.3,
-                        vertical: dateSize * 0.1,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border.all(
-                          color: scheduleColor,
-                          width: strokeW * 2,
-                        ),
-                        borderRadius: BorderRadius.circular(radiusW * 0.3),
-                      ),
-                      child: Text(
-                        fmtDate(routine.scheduledAt!, i18n.t),
-                        style: TextStyle(
-                          color: scheduleColor,
-                          fontSize: dateSize,
-                        ),
-                      ),
-                    )
-                  else
-                    Text(
-                      fmtDate(routine.createdAt, i18n.t),
-                      style: TextStyle(color: textSoft, fontSize: dateSize),
-                    ),
+                  scheduleLabel(),
                   if (overdueLabel != null) overdueLabel,
                 ],
               ),
@@ -509,6 +529,46 @@ class RoutinePlate extends ConsumerWidget {
           borderRadius: BorderRadius.circular(dateSize * 0.35),
         ),
         child: Icon(icon, size: dateSize, color: iconColor),
+      ),
+    );
+  }
+
+  // Opens the last open checklist (the one with unanswered items) in
+  // the slot where it lives, or falls back to the routine card when
+  // every checklist is closed.
+  void _openChecklist(BuildContext context, dynamic traceLayer) {
+    final i18n = ProviderScope.containerOf(
+      context,
+      listen: false,
+    ).read(i18nProvider)!;
+    final routineTitle = routine.name.isEmpty
+        ? i18n.t('routine.no_name')
+        : routine.name;
+    final all = traceLayer.attachedTo(routine.id) as List<Trace>;
+    Trace? target;
+    for (final t in all) {
+      if (t.kind != TraceKind.checklist) continue;
+      final hasOpen = t.items.any(
+        (it) => it.text.trim().isNotEmpty && !it.done,
+      );
+      if (hasOpen) target = t; // later checklists win — the last open one
+    }
+    if (target == null) {
+      onTap();
+      return;
+    }
+    final slot = target.slot;
+    final blockTitle = slot == 'note'
+        ? i18n.t('routine.block.note')
+        : i18n.t('routine.block.$slot');
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChecklistScreen(
+          objectId: routine.id,
+          slot: slot,
+          blockTitle: blockTitle,
+          routineTitle: routineTitle,
+        ),
       ),
     );
   }

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/haptics.dart';
 import 'package:polyrutina/shared/application/provider_read.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
@@ -10,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 
 /// Shared ring geometry for a pult core. Both the feature pult and the
 /// root pult draw the same nested rings; keeping the ratios in one place
@@ -45,9 +47,19 @@ class PultSpec {
   final Color? labelBg;
   final String? centerText;
   final bool selected;
+  // Disabled pults are drawn muted (mid colour) and ignore taps.
+  final bool disabled;
   final List<PultSpec> Function()? subsBuilder;
   final List<PultSpec> Function()? longSubs;
   final bool confirm;
+  // Context of the confirmation dialog shown on the second tap of a
+  // confirm pult. All optional; the dialog defaults to a generic
+  // "confirm" title, an "ok" confirm label, a "cancel" label, and no
+  // subtitle.
+  final String? confirmTitle;
+  final String? confirmSubtitle;
+  final String? confirmLabel;
+  final String? cancelLabel;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final bool stayOpen;
@@ -65,9 +77,14 @@ class PultSpec {
     this.labelBg,
     this.centerText,
     this.selected = false,
+    this.disabled = false,
     this.subsBuilder,
     this.longSubs,
     this.confirm = false,
+    this.confirmTitle,
+    this.confirmSubtitle,
+    this.confirmLabel,
+    this.cancelLabel,
     this.onTap,
     this.onLongPress,
     this.stayOpen = false,
@@ -146,7 +163,8 @@ class Pult extends ConsumerWidget {
     } catch (_) {}
   }
 
-  void _execute(BuildContext context, PultState state) {
+  // Runs the pult action and closes the sheet unless it is stayOpen.
+  void _run(BuildContext context, PultState state) {
     state.setConfirming(null);
     spec.onTap?.call();
     final scope = PultSheetScope.maybeOf(context);
@@ -155,7 +173,39 @@ class Pult extends ConsumerWidget {
     }
   }
 
+  // Second tap on a confirm pult: show the confirmation dialog and run
+  // the action only after "ok". "Cancel" (or a dismissed dialog) leaves
+  // the sheet open and just drops the confirming mark.
+  Future<void> _confirm(BuildContext context, PultState state) async {
+    // i18nProvider may be null before localization loads; guard with a
+    // fallback so the confirmation dialog still opens.
+    final i18n = readProvider(context, i18nProvider);
+    final ok = await showConfirm(
+      context,
+      title: spec.confirmTitle ?? (i18n?.t('common.confirm') ?? ''),
+      subtitle: spec.confirmSubtitle,
+      confirmLabel: spec.confirmLabel ?? (i18n?.t('common.ok') ?? ''),
+      cancelLabel: spec.cancelLabel ?? (i18n?.t('common.cancel') ?? ''),
+    );
+    if (!context.mounted) return;
+    if (ok) {
+      _run(context, state);
+    } else {
+      state.setConfirming(null);
+    }
+  }
+
+  void _execute(BuildContext context, PultState state) {
+    if (spec.confirm && spec.onTap != null) {
+      unawaited(_confirm(context, state));
+      return;
+    }
+    _run(context, state);
+  }
+
   void _handleTap(BuildContext context, PultState state) {
+    // Disabled pults ignore taps entirely.
+    if (spec.disabled) return;
     _pulseBort(context);
 
     if (state.confirmingId == spec.id) {
@@ -205,10 +255,11 @@ class Pult extends ConsumerWidget {
       return;
     }
 
-    _execute(context, state);
+    _run(context, state);
   }
 
   void _handleLongPress(BuildContext context, PultState state) {
+    if (spec.disabled) return;
     FocusManager.instance.primaryFocus?.unfocus();
     _pulseBort(context);
     if (state.confirmingId != null) {
@@ -244,7 +295,10 @@ class Pult extends ConsumerWidget {
     final leftHanded = bort.leftHanded;
 
     final selected = spec.selected;
-    final coreColor = (selected || confirming) ? signal : fg;
+    // Disabled pults are drawn in the muted colour regardless of state.
+    final coreColor = spec.disabled
+        ? bort.mid
+        : ((selected || confirming) ? signal : fg);
     final iconColor = bg;
 
     final borderW = PultGeometry.stroke(side);
@@ -350,6 +404,29 @@ class Pult extends ConsumerWidget {
             ),
           ),
         ],
+      );
+    }
+
+    // Signal border: a pult in signal state (selected or confirming)
+    // takes a thin outline in the opposite signal colour (bgsignal on
+    // fgsignal and vice versa) so the signal state stands out.
+    Color? signalBorder;
+    if (selected || confirming) {
+      if (signal == bort.fgsignal) {
+        signalBorder = bort.bgsignal;
+      } else if (signal == bort.bgsignal) {
+        signalBorder = bort.fgsignal;
+      }
+    }
+    if (signalBorder != null) {
+      final sbw = borderW * 0.5;
+      core = Container(
+        padding: EdgeInsets.all(sbw),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(PultGeometry.rOuter(side) + sbw),
+          border: Border.all(color: signalBorder, width: sbw),
+        ),
+        child: core,
       );
     }
 

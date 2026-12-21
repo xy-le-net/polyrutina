@@ -69,24 +69,31 @@ Future<void> showSeriesLog(BuildContext context, {required String kind}) async {
   );
 }
 
-// Build the routine rows from the collapsed log: each closed interval
-// is "start→end" with the slot name and the duration; an open one
-// shows "start→…" so a running slot is visible while the card is open.
+// Build the routine rows from the collapsed log: one row per slot
+// "session" (a run of consecutive log entries of the same slot).
+// The slot name is shown once, at the first row of the session; the
+// following entries of the same slot drop the name. Each entry carries
+// its interval and duration.
 List<TimeLogRow> _routineRows(Routine routine, I18n i18n) {
   final rows = <TimeLogRow>[];
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
   final sorted = List<RoutineLogEntry>.from(routine.log)
     ..sort((a, b) => a.start.compareTo(b.start));
+  String? prevKind;
   for (final e in sorted) {
     final startStr = _fmtClock(e.start);
     final endStr = e.end == null ? '…' : _fmtClock(e.end!);
     final durStr = _fmtDuration(
       e.end == null ? (now > e.start ? now - e.start : 0) : (e.end! - e.start),
     );
+    final showName = e.kind != prevKind;
+    prevKind = e.kind;
     rows.add(
       TimeLogRow(
         time: '$startStr → $endStr',
-        title: '${i18n.t('routine.block.${e.kind}')} · $durStr',
+        title: showName
+            ? '${i18n.t('routine.block.${e.kind}')} · $durStr'
+            : '· $durStr',
       ),
     );
   }
@@ -142,7 +149,8 @@ class _SeriesLogDialog extends StatelessWidget {
 
 // The per-day rows for shift/bort: "dd.MM (weekday)" on the right,
 // the series name with the total on the left. Days with zero total
-// are skipped so the list stays readable.
+// are skipped so the list stays readable. The month name is spelled
+// out (same source as the calendar), not a number.
 List<TimeLogRow> _seriesRows(
   OperationalLayer bort,
   I18n i18n,
@@ -227,7 +235,10 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
     });
   }
 
-  String get _monthTitle => '$_year.${_month.toString().padLeft(2, '0')}';
+  // Month title: year and the spelled-out month name (localized), same
+  // as the calendar.
+  String _monthTitle(I18n i18n) =>
+      '$_year ${i18n.t('month.$_month').toLowerCase()}';
 
   List<TimeLogRow> get _rows {
     if (!_hasMonth) return widget.rows;
@@ -239,7 +250,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
   String _report(I18n i18n) {
     final buf = StringBuffer();
     buf.writeln(widget.title);
-    if (_hasMonth) buf.writeln(_monthTitle);
+    if (_hasMonth) buf.writeln(_monthTitle(i18n));
     buf.writeln();
     for (final row in _rows) {
       buf.writeln('${row.time} : ${row.title}');
@@ -255,7 +266,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
 
   Future<void> _save(I18n i18n) async {
     try {
-      final name = '${widget.reportName}_$_monthTitle.txt';
+      final name = '${widget.reportName}_$_monthTitle(i18n).txt';
       await saveTextToDownloads(name, _report(i18n));
       if (mounted) {
         await showNotice(context, title: i18n.t('media.saved'));
@@ -329,7 +340,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                   ),
                   SizedBox(width: side * 0.3),
                   Text(
-                    _monthTitle,
+                    _monthTitle(i18n),
                     style: TextStyle(
                       color: bort.fg,
                       fontSize: metrics.textSize(BortTextRole.header),

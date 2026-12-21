@@ -17,15 +17,14 @@ detail of the current state is in `ARCHITECTURE.md` and `LIBRARY_MAP.md`.
 - nightscribe, the current test-data generator (ten files under `tools/nightscribe/`): replaced pisar, which replaced argen; inline injections, weighted routine selection, thread archetypes, compaction-preserved disputable rows.
 - Recent UI work: left-handed layout, routine expansion controls, running-routine filter, Rubka and media presentation, haptic and input refinements.
 - Media ghosts deferred: replacing the date stub with a «no date» group, finding the owner among fields, marking a missing file.
+- No-block diagnostics (disputable/noop/busted): blocking model replaced; `disputable` rows marked and skipped; unknown actions in all three projections are `noop` diagnostics; flags reordered (`busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8; `fromServer` and `serviceMask` dropped); schema v7; DLO version 2 (three sections); Rubka three counters; `insertWithIdentity`; self-sufficient import conflicts. Tests for the old blocking model were removed and are to be rewritten.
 
 ## In progress
 
-- No-op diagnostics: an unknown trace action is to be recorded as a diagnostic entry (projection, source row id, `origin_key.seq`, action, times, stage `noop`) without degrading the projection, without pausing the cursor, and without blocking compaction; deduplication by projection + source row + action; a separate DLO section and a Rubka counter; retention and cleanup at compaction; old clients unaffected. Open questions: retention and cleanup, a health counter, an always-on vs non-empty DLO section, extending the lenient path to `FieldLayer`/`RoutineLayer`. Oriented files: `trace_layer.dart`, `journal_layer.dart`, `journal_repository.dart`, `database.dart` (and the generated companion), `dlo_archive.dart`, `rubka_data.dart`, related docs.
 - nightscribe: checks passed; tuning and elaboration continue.
 - Export of individual fields and branches: planned alongside the existing export of individual routines and the full state; the ZIP archive is the manual exchange and merge mode.
 - Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Incoming paths are consumed by the app-root handler regardless of whether Rubka's data section is expanded. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully. The current APK still needs to be installed and checked for both cold and warm start on a device.
 - Serializing `reclaimSpace` against an active `JournalLayer` pump and a concurrent transaction. `DriftJournalRepository.reclaimSpace` runs `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; `JournalLayer.reclaimSpace` delegates without a maintenance lock. A `_maintenance` flag or an operation queue in `JournalLayer` is intended.
-- `JournalCompactor.compact` should surface a clear error instead of returning to `_compress` with `result == null` when `clearEntries` refuses due to unresolved DLO. `_compress` now surfaces the error through `showNotice`, but the guard inside `compact` remains open.
 - Reverse chronology in other `.md` files where chronology exists.
 
 ## Planned UI and routine work
@@ -111,16 +110,12 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - `⚠︎` signs on the body and ancestors by `affectedByDisputable`.
 - `⚒` propagation to field and trace ancestors.
 - «Needs attention» filters in the routines list.
-- Diagnostic counters and the three-section DLO in Rubka.
-- `retryProjection` cleanup.
-- The `insertImported` → `insertWithIdentity` rename.
-- The diagnostics shim.
 - Returning `routine_flags.dart` to `JournalFlag.complex`.
 - Mirroring the root pult in `main.dart` after the left-hand check.
 
 ## Next: verify before changing
 
-- `deleteSynced` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
+- `deleteAnchored` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
 - `_reloadI18n` recreates `NotificationManager` and `_scheduler` without cancelling queued tasks; check the race under active notifications.
 - Exercise the real `JournalCompactor.compact` with live layers in the test harness (the current CLI path uses only `reclaimSpace`).
 - `_wasFirstLaunch` in `OperationalLayer`: the transient flag selects the initial tab (Rubka on the first launch, the calendar afterwards); decide whether the rule is final, whether a cache reset should also re-select the tab, and whether the transient getter stays or the choice derives from `firstRunDone`.
@@ -132,7 +127,6 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
   - ensure checkpoint and VACUUM never run inside a write transaction and that compaction cannot lose or skip an entry arriving during rebuild.
   - surface maintenance failures instead of silently declaring success.
   - verify compaction does not reuse sequence values and preserves DLO state.
-- Roll back `journal_media_mappings` on failed journal-copy import: the current rollback deletes saved media files but leaves mapping rows. Add `deleteMediaPathMapping` (or `clearMappingsForOrigin`) and use it in `_rollback` from `ArchiveImportService._importJournalCopy`.
 - Duplicate `position` values in a `journal.ndjson` archive are not rejected by `JournalArchiveFormat.decode`; add a `positions` set check.
 - Basename collisions in `_importZip` (`data.json` path) allow two media files with the same basename in different archive subdirectories to collide; move `needed` and `extracted` to archive-relative paths.
 - `OperationalLayer.applySeriesMonth` is called inside the `ArchiveImportService._importZip` transaction but saves the series outside it; on rollback the series remain changed. Defer `saveNow` until the journal transaction completes or roll back the series on failure.

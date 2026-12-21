@@ -729,6 +729,9 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
         );
       }
 
+      final metrics = BortMetrics.of(context, compact: true);
+      final chipSize = metrics.textSize(BortTextRole.caption);
+
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -746,52 +749,21 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  GestureDetector(
+                  // Coordinates chip as a LinkText (rounded plate, like
+                  // the app's links); tap copies the pair.
+                  LinkText(
+                    text: '$lat, $lon (±$acc ${i18n.t('time.m')})',
+                    fontSize: chipSize,
+                    fontFamily: 'monospace',
                     onTap: () => _copyCoords(lat, lon),
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: side * 0.2,
-                        vertical: side * 0.1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: bort.fgsignal,
-                        border: Border.all(color: bort.mid),
-                        borderRadius: BorderRadius.circular(
-                          side * bort.kRadius,
-                        ),
-                      ),
-                      child: Text(
-                        '$lat, $lon (±$acc ${i18n.t('time.m')})',
-                        style: TextStyle(
-                          color: bort.bgsignal,
-                          fontSize: BortMetrics.of(
-                            context,
-                            compact: true,
-                          ).textSize(BortTextRole.caption),
-                          fontFamily: 'monospace',
-                        ),
-                      ),
-                    ),
                   ),
                   if (_copied)
                     Padding(
                       padding: EdgeInsets.only(top: side * 0.15),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: side * 0.2,
-                          vertical: side * 0.1,
-                        ),
-                        color: bort.bgsignal,
-                        child: Text(
-                          i18n.t('media.copied'),
-                          style: TextStyle(
-                            color: bort.fgsignal,
-                            fontSize: BortMetrics.of(
-                              context,
-                              compact: true,
-                            ).textSize(BortTextRole.caption),
-                          ),
-                        ),
+                      child: LinkText(
+                        text: i18n.t('media.copied'),
+                        fontSize: chipSize,
+                        onTap: null,
                       ),
                     ),
                 ],

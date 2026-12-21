@@ -1,6 +1,6 @@
 // Parses the versioned interchange data consumed by ArchiveImportService.
 
-/// Parses the versioned archive payload and compatible legacy notice fields.
+/// Parses the versioned archive payload.
 class ImportManifest {
   const ImportManifest._();
 
@@ -103,20 +103,6 @@ class ImportManifest {
       }
     }
 
-    final hasNewNotice =
-        json.containsKey('notice_before_sec') || json.containsKey('notice_set');
-    final int noticeBeforeSec;
-    final bool noticeSet;
-    if (hasNewNotice) {
-      noticeBeforeSec = (json['notice_before_sec'] as num?)?.toInt() ?? 0;
-      noticeSet = json['notice_set'] as bool? ?? false;
-    } else {
-      // Older archives used planned_seconds and could not represent zero.
-      final old = (json['planned_seconds'] as num?)?.toInt() ?? 0;
-      noticeBeforeSec = old;
-      noticeSet = old > 0;
-    }
-
     return ParsedRoutine(
       sourceDevice: device,
       sourceFirstRun: firstRun,
@@ -129,8 +115,10 @@ class ImportManifest {
       lastPulseAt: (json['last_pulse_at'] as num?)?.toInt(),
       completedAt: (json['completed_at'] as num?)?.toInt(),
       scheduledAt: (json['scheduled_at'] as num?)?.toInt(),
-      noticeBeforeSec: noticeBeforeSec,
-      noticeSet: noticeSet,
+      repeatPeriodSec: (json['repeat_period_sec'] as num?)?.toInt() ?? 0,
+      repeatUntil: (json['repeat_until'] as num?)?.toInt(),
+      lastAnsweredTick: (json['last_answered_tick'] as num?)?.toInt(),
+      snoozeUntil: (json['snooze_until'] as num?)?.toInt(),
       fieldParents: fieldParents,
       blocks: blocks,
       traces: traces,
@@ -208,8 +196,10 @@ class ParsedRoutine {
     this.lastPulseAt,
     this.completedAt,
     this.scheduledAt,
-    this.noticeBeforeSec = 0,
-    this.noticeSet = false,
+    this.repeatPeriodSec = 0,
+    this.repeatUntil,
+    this.lastAnsweredTick,
+    this.snoozeUntil,
     this.fieldParents = const [],
   });
 
@@ -224,8 +214,10 @@ class ParsedRoutine {
   final int? lastPulseAt;
   final int? completedAt;
   final int? scheduledAt;
-  final int noticeBeforeSec;
-  final bool noticeSet;
+  final int repeatPeriodSec;
+  final int? repeatUntil;
+  final int? lastAnsweredTick;
+  final int? snoozeUntil;
   final List<int> fieldParents;
   final List<ParsedBlock> blocks;
   final List<ParsedTrace> traces;

@@ -12,10 +12,16 @@
 // regardless of disputable rows, noop records, or unresolved import
 // conflicts (conflicts are self-sufficient and survive the wipe).
 //
+// The optional [at] is the historical cursor time supplied by a replay
+// harness: it is forwarded to every journal.log() call so the rebuilt
+// entries land at that moment instead of wall clock. Production callers
+// leave it null and get DateTime.now().
+//
 // The transaction cannot partially fail: if any preservation re-import
 // returns a conflict, the fact is recorded in CompactResult.preserveErrors
 // rather than aborting, because the alternative — leaving the compaction
-// half-applied — would be worse.
+// half-applied — would be worse. importEntry inside journal.transaction
+// nests a Drift transaction (savepoint) — supported and used here.
 
 import 'dart:convert';
 import 'dart:io';
@@ -77,6 +83,7 @@ class JournalCompactor {
     required FieldAccess fieldLayer,
     required OperationalAccess bort,
     ValueChanged<double>? onProgress,
+    int? at,
   }) async {
     onProgress?.call(0.02);
 
@@ -85,9 +92,9 @@ class JournalCompactor {
 
     onProgress?.call(0.05);
 
-    // 1. Capture routine snapshots. Routine.toJson carries the
-    // notice pair (notice_before_sec, notice_set) verbatim; the
-    // compactor does not interpret it.
+    // 1. Capture routine snapshots. Routine.toJson carries the notice pair
+    // (notice_before_sec, notice_set) verbatim; the compactor does not
+    // interpret it.
     final routineSnapshots = <Map<String, dynamic>>[];
     for (final r in routineLayer.routines) {
       routineSnapshots.add(r.toJson());
@@ -156,6 +163,7 @@ class JournalCompactor {
         await journal.log(
           type: JournalType.routine,
           body: jsonEncode({'action': 'snapshot', 'routine': s}),
+          time: at,
         );
       }
 
@@ -167,6 +175,7 @@ class JournalCompactor {
         await journal.log(
           type: JournalType.fieldNode,
           body: jsonEncode({'action': 'create', ...body}),
+          time: at,
         );
       }
 
@@ -186,18 +195,24 @@ class JournalCompactor {
               'id': childId,
               'parent': parentId,
             }),
+            time: at,
           );
         }
       }
 
-      // Write trace entries and build id map.
+      // Write trace entries and build id map. `children` is not written
+      // in the first pass (it refers to the old ids); the second pass
+      // sets the mapped parents/children with a correction entry.
       final idMap = <int, int>{};
       for (final t in traceSnapshots) {
         final oldId = (t['id'] as num).toInt();
-        final body = Map<String, dynamic>.from(t)..remove('id');
+        final body = Map<String, dynamic>.from(t)
+          ..remove('id')
+          ..remove('children');
         final newId = await journal.log(
           type: JournalType.trace,
           body: jsonEncode(body),
+          time: at,
         );
         idMap[oldId] = newId;
       }
@@ -215,7 +230,9 @@ class JournalCompactor {
         final newParents = oldParents.map((p) => idMap[p] ?? p).toList();
         final newChildren = oldChildren.map((c) => idMap[c] ?? c).toList();
         if (_sameList(oldParents, newParents) &&
-            _sameList(oldChildren, newChildren)) {
+            _sameList(oldChildren, newChildren) &&
+            oldChildren.isEmpty) {
+          // Nothing to correct (no children, parents unchanged).
           continue;
         }
         final body = Map<String, dynamic>.from(t)
@@ -227,6 +244,7 @@ class JournalCompactor {
           type: JournalType.trace,
           body: jsonEncode(body),
           flags: JournalFlag.correction,
+          time: at,
         );
       }
 
@@ -246,13 +264,16 @@ class JournalCompactor {
             'month': s.month,
             'days': out,
           }),
+          time: at,
         );
       }
 
       // 5.5. Re-import the preserved entries. importEntry carries their
       // origin_key and seq; a clean insert is expected because
       // clearEntries removed them. A conflict means the mechanism did
-      // not preserve — record and continue, do not abort.
+      // not preserve — record and continue, do not abort. importEntry
+      // nests a Drift transaction (savepoint) inside journal.transaction
+      // — supported.
       for (final e in disputable) {
         try {
           final result = await journal.importEntry(e);

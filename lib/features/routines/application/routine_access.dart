@@ -44,8 +44,32 @@ abstract interface class RoutineAccess implements Listenable {
     int? at, {
     int? journalAt,
   });
-  Future<void> setNotice(JournalLayer journal, int id, int seconds, {int? at});
-  Future<void> clearNotice(JournalLayer journal, int id, {int? at});
+
+  // Repeat series: `seconds` > 0 sets the period; `until` (unix seconds)
+  // limits the series, null = no end. Setting zero seconds clears the
+  // period the same way clearRepeat does (the end date is kept).
+  Future<void> setRepeat(
+    JournalLayer journal,
+    int id,
+    int seconds, {
+    int? until,
+    int? at,
+  });
+  // Stops the series; the period becomes zero, the end date is kept for
+  // restoring the period later.
+  Future<void> clearRepeat(JournalLayer journal, int id, {int? at});
+
+  // Tick acknowledgement: `answerTick` marks the last tick at or before
+  // now as answered (clears the overdue state); `snoozeTick` re-schedules
+  // the reminder for the same unanswered tick after `seconds`.
+  Future<void> answerTick(JournalLayer journal, int id, {int? at});
+  Future<void> snoozeTick(
+    JournalLayer journal,
+    int id,
+    int seconds, {
+    int? at,
+  });
+
   Future<void> attachToField(
     JournalLayer journal,
     int routineId,

@@ -13,7 +13,7 @@ import 'package:polyrutina/features/routines/application/routine_dependencies.da
 import 'package:polyrutina/features/routines/application/routine_repository.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
 
-/// Refreshes or cancels a routine's deferred notice.
+/// Refreshes or cancels a routine's tick/overdue notification.
 abstract class OverdueScheduler {
   void refresh(Routine routine);
   void cancel(int routineId);
@@ -356,6 +356,11 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
             r.completeAt(at);
           } else {
             r.reopenAt();
+            // Reopen: the last answered tick is set from the journal time
+            // on the tick grid, so the routine does not immediately look
+            // overdue for a tick that passed while it was completed.
+            final tick = r.lastTickAt(at);
+            if (tick != null) r.lastAnsweredTick = tick;
           }
           if (v) _runningRoutineIds.remove(id);
         }
@@ -367,25 +372,57 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
           final at = (data['at'] as num?)?.toInt();
           r.scheduledAt = at;
           if (at == null) {
-            r.noticeBeforeSec = 0;
-            r.noticeSet = false;
+            // Clearing the date drops the answer state; the repeat period
+            // (and its end date) is kept.
+            r.lastAnsweredTick = null;
+            r.snoozeUntil = null;
+          } else if (at < e.time) {
+            // Scheduling in the past answers the last tick at the journal
+            // time, so the routine does not start overdue.
+            final tick = r.lastTickAt(e.time);
+            if (tick != null) r.lastAnsweredTick = tick;
           }
         }
         break;
-      case 'set_notice':
+      case 'set_repeat':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
         if (r != null && !r.deleted) {
-          r.noticeBeforeSec = (data['seconds'] as num?)?.toInt() ?? 0;
-          r.noticeSet = true;
+          r.repeatPeriodSec = (data['seconds'] as num?)?.toInt() ?? 0;
+          r.repeatUntil = (data['until'] as num?)?.toInt();
+          final sched = r.scheduledAt;
+          if (sched != null &&
+              sched < e.time &&
+              r.repeatPeriodSec > 0) {
+            final tick = r.lastTickAt(e.time);
+            if (tick != null) r.lastAnsweredTick = tick;
+          }
         }
         break;
-      case 'clear_notice':
+      case 'clear_repeat':
         final id = (data['routine'] as num).toInt();
         final r = findRoutine(id);
         if (r != null && !r.deleted) {
-          r.noticeBeforeSec = 0;
-          r.noticeSet = false;
+          r.repeatPeriodSec = 0;
+        }
+        break;
+      case 'answer_tick':
+        final id = (data['routine'] as num).toInt();
+        final tick = (data['tick'] as num?)?.toInt();
+        final r = findRoutine(id);
+        if (r != null && !r.deleted && tick != null) {
+          if (r.lastAnsweredTick == null || tick > r.lastAnsweredTick!) {
+            r.lastAnsweredTick = tick;
+          }
+          r.snoozeUntil = null;
+        }
+        break;
+      case 'snooze_tick':
+        final id = (data['routine'] as num).toInt();
+        final secs = (data['seconds'] as num?)?.toInt();
+        final r = findRoutine(id);
+        if (r != null && !r.deleted && secs != null && secs > 0) {
+          r.snoozeUntil = e.time + secs;
         }
         break;
       case 'attach_field':
@@ -454,6 +491,7 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         // Unknown routine actions are recorded as a noop diagnostic and
         // skipped, matching the unified lenient policy of all projections.
         // A damaged body still throws; the pump marks the row disputable.
+        // The retired set_notice/clear_notice events land here too.
         _journal?.reportNoop(e, 'routine', action ?? '');
         return;
     }
@@ -493,6 +531,9 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       // The optional createdAt overrides the wall-clock timestamp. Replay
       // harnesses pass their own cursor here; production callers omit it
       // and get now(), which is the moment the copy was actually made.
+      // A duplicate does not copy the schedule, the repeat period, or
+      // the answer state: it is a fresh routine with the source's flags
+      // and field links only.
       final created =
           createdAt ?? at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final snapshot = Routine(
@@ -501,9 +542,6 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
         createdAt: created,
         blocks: RoutineBlock.kinds.map((k) => RoutineBlock(kind: k)).toList(),
         flags: src.flags,
-        scheduledAt: src.scheduledAt,
-        noticeBeforeSec: src.noticeBeforeSec,
-        noticeSet: src.noticeSet,
         fieldParents: src.fieldParents,
       );
 
@@ -650,7 +688,8 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       body: '{"action":"restore","routine":$id}',
       time: at,
     );
-    // The routine may still have a scheduled date; reconcile the notice.
+    // The routine may still have a scheduled date; reconcile the tick
+    // notification.
     if (r.scheduledAt != null) _refreshSchedule(r);
     _scheduleSave();
     notifyListeners();
@@ -688,23 +727,27 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       _refreshSchedule(r);
       return;
     }
+    final timestamp =
+        journalAt ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
     await journal.transaction(() async {
       r.scheduledAt = at;
+      if (at == null) {
+        // Clearing the date drops the answer state; the repeat period
+        // (and its end date) is kept.
+        r.lastAnsweredTick = null;
+        r.snoozeUntil = null;
+      } else if (at < timestamp) {
+        // Scheduling in the past answers the last tick at the journal
+        // time, so the routine does not start overdue.
+        final tick = r.lastTickAt(timestamp);
+        if (tick != null) r.lastAnsweredTick = tick;
+      }
       await journal.log(
         type: JournalType.routine,
         body: '{"action":"set_schedule","routine":$id,"at":${at ?? 'null'}}',
         time: journalAt,
       );
-      if (at == null) {
-        r.noticeBeforeSec = 0;
-        r.noticeSet = false;
-        await journal.log(
-          type: JournalType.routine,
-          body: '{"action":"clear_notice","routine":$id}',
-          time: journalAt,
-        );
-      }
     });
     _refreshSchedule(r);
     _scheduleSave();
@@ -712,29 +755,43 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   @override
-  Future<void> setNotice(
+  Future<void> setRepeat(
     JournalLayer journal,
     int id,
     int seconds, {
+    int? until,
     int? at,
   }) async {
     final r = findRoutine(id);
     if (r == null || r.deleted) return;
-    if (r.scheduledAt == null) return;
-    // Clear zero-valued notices so the journal and pult stay in sync.
     if (seconds <= 0) {
-      await clearNotice(journal, id, at: at);
+      await clearRepeat(journal, id, at: at);
       return;
     }
-    if (r.noticeSet && r.noticeBeforeSec == seconds) {
+    if (r.repeatPeriodSec == seconds &&
+        r.repeatUntil == until &&
+        r.scheduledAt != null) {
       _refreshSchedule(r);
       return;
     }
-    r.noticeBeforeSec = seconds;
-    r.noticeSet = true;
+    final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    r.repeatPeriodSec = seconds;
+    r.repeatUntil = until;
+    final sched = r.scheduledAt;
+    if (sched != null && sched < timestamp) {
+      // Setting a period on a past schedule answers the last tick at
+      // the journal time, so the routine does not start overdue.
+      final tick = r.lastTickAt(timestamp);
+      if (tick != null) r.lastAnsweredTick = tick;
+    }
     await journal.log(
       type: JournalType.routine,
-      body: '{"action":"set_notice","routine":$id,"seconds":$seconds}',
+      body: jsonEncode({
+        'action': 'set_repeat',
+        'routine': id,
+        'seconds': seconds,
+        'until': until,
+      }),
       time: at,
     );
     _refreshSchedule(r);
@@ -743,15 +800,67 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
   }
 
   @override
-  Future<void> clearNotice(JournalLayer journal, int id, {int? at}) async {
+  Future<void> clearRepeat(JournalLayer journal, int id, {int? at}) async {
     final r = findRoutine(id);
     if (r == null || r.deleted) return;
-    if (!r.noticeSet) return;
-    r.noticeBeforeSec = 0;
-    r.noticeSet = false;
+    if (r.repeatPeriodSec == 0) return;
+    r.repeatPeriodSec = 0;
     await journal.log(
       type: JournalType.routine,
-      body: '{"action":"clear_notice","routine":$id}',
+      body: '{"action":"clear_repeat","routine":$id}',
+      time: at,
+    );
+    _refreshSchedule(r);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  @override
+  Future<void> answerTick(JournalLayer journal, int id, {int? at}) async {
+    final r = findRoutine(id);
+    if (r == null || r.deleted) return;
+    final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final tick = r.lastTickAt(timestamp);
+    if (tick == null) return;
+    if (r.lastAnsweredTick != null && r.lastAnsweredTick! >= tick) {
+      _refreshSchedule(r);
+      return;
+    }
+    r.lastAnsweredTick = tick;
+    r.snoozeUntil = null;
+    await journal.log(
+      type: JournalType.routine,
+      body: jsonEncode({
+        'action': 'answer_tick',
+        'routine': id,
+        'tick': tick,
+      }),
+      time: at,
+    );
+    _refreshSchedule(r);
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  @override
+  Future<void> snoozeTick(
+    JournalLayer journal,
+    int id,
+    int seconds, {
+    int? at,
+  }) async {
+    final r = findRoutine(id);
+    if (r == null || r.deleted) return;
+    if (seconds <= 0) return;
+    final timestamp = at ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    r.snoozeUntil = timestamp + seconds;
+    await journal.log(
+      type: JournalType.routine,
+      body: jsonEncode({
+        'action': 'snooze_tick',
+        'routine': id,
+        'seconds': seconds,
+      }),
       time: at,
     );
     _refreshSchedule(r);
@@ -843,6 +952,10 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       });
     } else {
       r.reopenAt();
+      // Reopen: answer the last tick at the journal time on the tick
+      // grid, so the routine does not immediately look overdue.
+      final tick = r.lastTickAt(timestamp);
+      if (tick != null) r.lastAnsweredTick = tick;
       await journal.log(
         type: JournalType.routine,
         body: '{"action":"complete","routine":$id,"value":false}',

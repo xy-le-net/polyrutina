@@ -1,4 +1,3 @@
-// lib/features/settings/application/operational_layer.dart
 // Coordinates persisted preferences, shift state, and time-series history.
 
 import 'dart:async';

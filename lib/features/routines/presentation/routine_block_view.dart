@@ -39,8 +39,7 @@ const String kCorrectionSign = '¶';
 /// Pults are arranged in two mosaics: the routine summary pults
 /// (move, export, delete, or restore) run as a horizontal row in the
 /// block's bottom strip; every other pult except the ticker sits in a
-/// vertical mosaic to the right of the trace field. The show-all
-/// toggle lives in the block's bottom-left corner.
+/// vertical mosaic to the right of the trace field.
 class RoutineBlockView extends ConsumerWidget {
   final Routine routine;
   final String kind;
@@ -56,8 +55,10 @@ class RoutineBlockView extends ConsumerWidget {
   final TraceFieldActionsController? traceActionsController;
   final VoidCallback? onPickDate;
   final VoidCallback? onClearDate;
-  final VoidCallback? onPickNotice;
-  final VoidCallback? onClearNotice;
+  // Repeat pult: tap opens the period wheel (the card then asks for the
+  // end date), long-press clears the repeat. Null hides the pult.
+  final VoidCallback? onPickRepeat;
+  final VoidCallback? onClearRepeat;
 
   final VoidCallback onToggleCollapsed;
   final VoidCallback? onStartEdit;
@@ -68,7 +69,9 @@ class RoutineBlockView extends ConsumerWidget {
   // Restore clears the tombstone; the card passes it only for deleted
   // routines, in which case the other summary pults are absent.
   final VoidCallback? onRestore;
-  final VoidCallback onToggleShowAll;
+  // Optional: the card hosts the show-all toggle as a screen-corner
+  // overlay, so the block no longer draws its own.
+  final VoidCallback? onToggleShowAll;
 
   const RoutineBlockView({
     super.key,
@@ -88,14 +91,14 @@ class RoutineBlockView extends ConsumerWidget {
     this.onMove,
     this.onDelete,
     this.onRestore,
-    required this.onToggleShowAll,
+    this.onToggleShowAll,
     this.parity = 0,
     this.scheduledActive = false,
     this.traceActionsController,
     this.onPickDate,
     this.onClearDate,
-    this.onPickNotice,
-    this.onClearNotice,
+    this.onPickRepeat,
+    this.onClearRepeat,
   });
 
   static IconData _blockIcon(String kind) {
@@ -163,7 +166,7 @@ class RoutineBlockView extends ConsumerWidget {
     // The merged slot also carries the summary pults and the
     // completion tick, so treat `note` as "summary-bearing".
     final bool showSummaryPults = kind == 'note' || kind == 'summary';
-    // A tombstone carries no date, notice, flags or slot toggles.
+    // A tombstone carries no date, repeat, flags or slot toggles.
     final bool showFlags = kind == 'note' && !routine.deleted;
     final bool showTotals = kind == 'note' || kind == 'summary';
 
@@ -260,25 +263,43 @@ class RoutineBlockView extends ConsumerWidget {
       );
     }
 
-    // Per-block totals ride along inside the merged slot, above the
-    // note field, so the reader sees the timings and the text at once.
+    // Per-block totals inside the merged slot, above the note field:
+    // "slot: 0:12:30." with the slot name in mid, the number in fg, and
+    // the units and final period in mid. An edited block carries the
+    // correction sign after the number.
     Widget? totalsBody;
     if (showTotals) {
       final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
       final rows = <Widget>[];
+      final totalStyle = TextStyle(
+        fontSize: metrics.textSize(BortTextRole.caption),
+      );
       for (final b in routine.blocks) {
         final sec = b.secondsNowAt(now);
         if (sec > 0) {
+          final t = fmtTime(sec, i18n.t);
           rows.add(
             Padding(
               padding: EdgeInsets.only(top: side * 0.1),
-              child: Text(
-                '${i18n.t('routine.block.${b.kind}')}: '
-                '${fmtTime(sec, i18n.t)}'
-                '${b.timeEdited ? ' $kCorrectionSign' : ''}.',
-                style: TextStyle(
-                  color: dim,
-                  fontSize: metrics.textSize(BortTextRole.caption),
+              child: RichText(
+                text: TextSpan(
+                  style: totalStyle,
+                  children: [
+                    TextSpan(
+                      text: '${i18n.t('routine.block.${b.kind}')}: ',
+                      style: TextStyle(color: dim),
+                    ),
+                    TextSpan(
+                      text: t,
+                      style: TextStyle(color: fg),
+                    ),
+                    if (b.timeEdited)
+                      TextSpan(
+                        text: ' $kCorrectionSign',
+                        style: TextStyle(color: signal),
+                      ),
+                    TextSpan(text: '.', style: TextStyle(color: dim)),
+                  ],
                 ),
               ),
             ),
@@ -295,9 +316,8 @@ class RoutineBlockView extends ConsumerWidget {
 
     // Collect pults for the two mosaics. The vertical mosaic sits to
     // the right of the trace field, except the ticker which stays in
-    // the header and the show-all toggle which goes to the corner.
-    // The horizontal mosaic carries the routine summary pults and is
-    // laid out in the block's bottom strip.
+    // the header. The horizontal mosaic carries the routine summary
+    // pults and is laid out in the block's bottom strip.
     final bodyPults = <Widget>[];
     final horizontalPults = <Widget>[];
 
@@ -330,27 +350,27 @@ class RoutineBlockView extends ConsumerWidget {
               signal: signal,
               overrideSize: pultSide,
             );
-      final noticePult = onPickNotice == null
+      final repeatPult = onPickRepeat == null
           ? null
           : Pult(
               spec: PultSpec(
-                id: 'notice_${routine.id}',
-                icon: Icons.notifications_active_outlined,
-                selected: routine.noticeSet,
-                onTap: onPickNotice,
-                longSubs: (routine.noticeSet && onClearNotice != null)
+                id: 'repeat_${routine.id}',
+                icon: Icons.repeat,
+                selected: routine.hasRepeat,
+                onTap: onPickRepeat,
+                longSubs: (routine.hasRepeat && onClearRepeat != null)
                     ? () => [
                         PultSpec(
-                          id: 'clear_notice_${routine.id}',
-                          icon: Icons.notifications_off_outlined,
-                          label: i18n.t('routine.clear_notice'),
+                          id: 'clear_repeat_${routine.id}',
+                          icon: Icons.sync_disabled,
+                          label: i18n.t('routine.clear_repeat'),
                           confirm: true,
-                          onTap: onClearNotice,
+                          onTap: onClearRepeat,
                         ),
                       ]
                     : null,
               ),
-              fg: routine.noticeSet ? signal : fg,
+              fg: routine.hasRepeat ? signal : fg,
               bg: bg,
               signal: signal,
               overrideSize: pultSide,
@@ -379,21 +399,25 @@ class RoutineBlockView extends ConsumerWidget {
         overrideSize: pultSide,
       );
       if (datePult != null) bodyPults.add(datePult);
-      if (noticePult != null) bodyPults.add(noticePult);
+      if (repeatPult != null) bodyPults.add(repeatPult);
       bodyPults.add(flagsPult);
-      // The show-all toggle lives alone in the bottom-left corner.
-      cornerLeftPult = Pult(
-        spec: PultSpec(
-          id: 'show_all_${routine.id}',
-          icon: showAllSlots ? Icons.visibility : Icons.visibility_off,
-          selected: showAllSlots,
-          onTap: onToggleShowAll,
-        ),
-        fg: fg,
-        bg: bg,
-        signal: signal,
-        overrideSize: pultSide,
-      );
+      // The show-all toggle used to live in this corner; the card now
+      // hosts it as a screen-corner overlay, so the block draws it only
+      // when a callback is supplied (tests, other callers).
+      if (onToggleShowAll != null) {
+        cornerLeftPult = Pult(
+          spec: PultSpec(
+            id: 'show_all_${routine.id}',
+            icon: showAllSlots ? Icons.visibility : Icons.visibility_off,
+            selected: showAllSlots,
+            onTap: onToggleShowAll,
+          ),
+          fg: fg,
+          bg: bg,
+          signal: signal,
+          overrideSize: pultSide,
+        );
+      }
     }
 
     // Trace actions are split into individual tiles: the checklist

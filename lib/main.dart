@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:polyrutina/shared/application/navigation_provider.dart';
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
@@ -95,12 +96,20 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   // The main UI appears after successful initialization.
   bool _bootDone = false;
 
+  // Alpha label: "проба 0.1.3(9)". Version and build come from the
+  // package at startup; empty until read.
+  String _version = '';
+  String _build = '';
+
   // Keep the waiting screen in the loaded palette.
   Color get _splashBg => _bort.bg;
 
   int get _tab => ref.read(selectedTabProvider);
   int? _openedRoutineId;
   bool _sheetOpen = false;
+
+  // DEBUG: transient overlay text showing the last root-pult event.
+  String? _debugRoot;
 
   VoidCallback? _onTickerTick;
   String _bortSignature = '';
@@ -113,7 +122,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   static const List<RootTabItem> _allTabs = [
     RootTabItem(icon: Icons.checklist, labelKey: 'tab.routines'),
     RootTabItem(icon: Icons.calendar_month, labelKey: 'tab.days'),
-    RootTabItem(icon: Icons.dashboard, labelKey: 'tab.rubka'),
+    RootTabItem(icon: Icons.settings, labelKey: 'tab.rubka'),
   ];
 
   bool _tabVisible(int i) => true;
@@ -202,6 +211,13 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       const Duration(milliseconds: 800),
     );
     try {
+      // Alpha label version and build.
+      try {
+        final info = await PackageInfo.fromPlatform();
+        _version = info.version;
+        _build = info.buildNumber;
+      } catch (_) {}
+
       // Load the default-language slogan before initializing app layers.
       try {
         final raw = await rootBundle.loadString('assets/defaults.json');
@@ -408,6 +424,25 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       await NotificationService.cancelRoutine();
       return;
     }
+
+    // Overdue notice actions: answer the current tick or snooze it.
+    if (payload.startsWith('routine_')) {
+      final rId = int.tryParse(payload.split('_').last);
+      if (rId == null) return;
+      if (action == NotificationService.actionAck) {
+        await _routineLayer.answerTick(_journal, rId);
+        await NotificationService.cancelOverdueNotice(rId);
+        return;
+      }
+      if (action == NotificationService.actionSnooze15) {
+        await _routineLayer.snoozeTick(_journal, rId, 15 * 60);
+        return;
+      }
+      if (action == NotificationService.actionSnooze60) {
+        await _routineLayer.snoozeTick(_journal, rId, 60 * 60);
+        return;
+      }
+    }
   }
 
   @override
@@ -482,12 +517,30 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   }
 
   void _openTabsSheet() {
+    // DEBUG: record entry and early-return reasons.
+    if (mounted) {
+      setState(() {
+        _debugRoot = 'entered, open=$_sheetOpen';
+      });
+    }
     if (_sheetOpen) return;
     final ctx = _navigatorKey.currentContext;
-    if (ctx == null) return;
+    if (ctx == null) {
+      if (mounted) {
+        setState(() {
+          _debugRoot = 'ctx is null';
+        });
+      }
+      return;
+    }
     final side = _pultState.smallSide;
     final labels = _bort.labelsButtons;
     _sheetOpen = true;
+    if (mounted) {
+      setState(() {
+        _debugRoot = 'showing, ctx ok';
+      });
+    }
     showPultSheet(
       context: ctx,
       subs: [
@@ -555,10 +608,19 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   // Back and escape return to the landing screen chosen in Rubka, so
   // the routine list and the calendar are both reachable without the
-  // root pult. A nested route still pops first.
+  // root pult. A nested route still pops first. On the calendar tab,
+  // back first jumps to today's month.
   void _handleBack() {
+    // A pult sheet sits in an overlay, not a route: close it first.
+    if (closePultSheet()) return;
     if (_openedRoutineId != null) {
       _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+      return;
+    }
+    if (_tab == 1) {
+      // On the calendar: back returns to today's month.
+      final p = ref.read(calendarTodayTickProvider.notifier);
+      p.state = p.state + 1;
       return;
     }
     final target = _mainScreenTab;
@@ -689,6 +751,13 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       BortMetrics.fontSizeForSide(side, BortTextRole.base),
     ).apply(bodyColor: _bort.fg, displayColor: _bort.fg);
 
+    // Alpha label: "проба 0.1.3(9)" in caption size, mid colour.
+    final alphaSize = BortMetrics.fontSizeForSide(side, BortTextRole.caption);
+    final alphaLabel = _version.isEmpty
+        ? null
+        : '${_i18n!.t('app.alpha_label')} '
+              '$_version${_build.isEmpty ? '' : '($_build)'}';
+
     return MaterialApp(
       navigatorKey: _navigatorKey,
       title: _i18n!.t('app.title'),
@@ -785,6 +854,39 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                                   onOpen: _openTabsSheet,
                                 ),
                               ),
+                              if (alphaLabel != null)
+                                PositionedDirectional(
+                                  start: 0,
+                                  end: 0,
+                                  bottom: 6,
+                                  child: IgnorePointer(
+                                    child: Text(
+                                      alphaLabel,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: _bort.mid,
+                                        fontSize: alphaSize,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              // DEBUG: root-pult trace text.
+                              if (_debugRoot != null)
+                                PositionedDirectional(
+                                  start: 0,
+                                  end: 0,
+                                  top: 6,
+                                  child: IgnorePointer(
+                                    child: Text(
+                                      'DEBUG: $_debugRoot',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: _bort.fgsignal,
+                                        fontSize: alphaSize,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -824,6 +926,10 @@ class _OverdueSchedulerImpl implements OverdueScheduler {
   Future<void> _tail = Future<void>.value();
 
   _OverdueSchedulerImpl(this.i18n);
+
+  String get _ackLabel => i18n.t('common.ok');
+  String get _snooze15Label => i18n.t('notif.snooze_15');
+  String get _snooze60Label => i18n.t('notif.snooze_60');
 
   @override
   void refresh(Routine routine) {
@@ -868,7 +974,7 @@ class _OverdueSchedulerImpl implements OverdueScheduler {
   }
 
   Future<void> _updateNotice(Routine r) async {
-    if (r.completed) return;
+    if (r.completed || r.deleted) return;
     final due = r.scheduledAt;
     if (due == null || due <= 0) return;
 
@@ -876,22 +982,30 @@ class _OverdueSchedulerImpl implements OverdueScheduler {
     if (moment == null) return;
 
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final missed = r.missedCountAt(now);
 
     if (moment > now) {
       await NotificationService.scheduleOverdueNotice(
         routineId: r.id,
         at: DateTime.fromMillisecondsSinceEpoch(moment * 1000),
         title: _title(r),
-        body: _body(r, overdue: false),
+        body: _body(r, overdue: false, missed: 0),
+        ackLabel: _ackLabel,
+        snooze15Label: _snooze15Label,
+        snooze60Label: _snooze60Label,
       );
       return;
     }
 
-    // Notify immediately when the requested lead time has already passed.
+    // Notify immediately when the tick has already passed (the moment
+    // is due or a snooze expired).
     await NotificationService.showOverdue(
       routineId: r.id,
       title: _title(r),
-      body: _body(r, overdue: due <= now),
+      body: _body(r, overdue: due <= now, missed: missed),
+      ackLabel: _ackLabel,
+      snooze15Label: _snooze15Label,
+      snooze60Label: _snooze60Label,
     );
   }
 
@@ -900,12 +1014,14 @@ class _OverdueSchedulerImpl implements OverdueScheduler {
     return r.name;
   }
 
-  String _body(Routine r, {required bool overdue}) {
+  String _body(Routine r, {required bool overdue, required int missed}) {
     final due = r.scheduledAt;
     final dueStr = due != null ? fmtDateFull(due, i18n.t) : '—';
     final prefix = overdue
         ? i18n.t('routine.overdue')
-        : i18n.t('routine.notice_title');
-    return '$prefix: $dueStr';
+        : i18n.t('routine.repeat_title');
+    final base = '$prefix: $dueStr.';
+    if (missed <= 1) return base;
+    return '$base ${i18n.t('notif.missed')}: $missed.';
   }
 }

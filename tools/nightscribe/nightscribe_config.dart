@@ -12,12 +12,15 @@
 // `completion_near_days`). A missing key falls back to the default
 // recorded here. The `weights` map is merged: any individual key
 // present in the JSON replaces that kind's base, missing keys keep the
-// default. There is no environment-variable channel and no reset flag —
-// to reset the shared state file, delete
-// tools/nightscribe/nightscribe_state.json.
+// default; an unknown weight key (not in ActionKind.all) produces a
+// stderr warning so typos do not silently pass. There is no
+// environment-variable channel and no reset flag — to reset the shared
+// state file, delete tools/nightscribe/nightscribe_state.json.
 
 import 'dart:convert';
 import 'dart:io';
+
+const kDays = 33; //days for one k
 
 class NightscribeConfig {
   // ================================================================
@@ -27,18 +30,18 @@ class NightscribeConfig {
   /// Deterministic RNG seed. The whole run derives from this value.
   final int seed;
 
-  /// Horizon in months: walks past `k*30` days, schedules up to
-  /// `k*30` days ahead. Default 3.
+  /// Horizon in years: walks past `k*kDays` days, schedules up to
+  /// `k*kDays` days ahead. Default 1.
   final int k;
 
   /// Density: target journal rows per day is `d*10`. Drives every
-  /// derived quota below. Default 3.
+  /// derived quota below. Default 1.
   final int d;
 
   /// How many mid-run compactions the pipeline performs per horizon
-  /// month. Actual count is `compactions * k` (see effectiveCompactions);
-  /// the plan runs them at distributed progress milestones and one more
-  /// at the end. Default 1.
+  /// unit (year). Actual count is `compactions * k` (see
+  /// effectiveCompactions); the plan runs them at distributed progress
+  /// milestones and one more at the end. Default 1.
   final int compactions;
 
   /// Output directory for ZIPs, DLO, tree dumps, and reports.
@@ -94,20 +97,22 @@ class NightscribeConfig {
     'renameFieldNode': 5,
     'attachNode': 20,
     'detachNode': 1,
-    'deleteNode': 2,
+    'deleteNode': 4,
     // -- Routine --
     'createRoutine': 30,
     'renameRoutine': 8,
     'deleteRoutine': 3,
-    'duplicateRoutine': 3,
-    'completeRoutine': 20,
-    'reopenRoutine': 10,
+    'duplicateRoutine': 0.5,
+    'completeRoutine': 25,
+    'reopenRoutine': 5,
     // -- Schedule and flags --
     'scheduleRoutine': 200,
     'scheduleNightCall': 8,
     'clearSchedule': 3,
-    'setNotice': 6,
-    'clearNotice': 2,
+    'setRepeat': 6,
+    'clearRepeat': 2,
+    'answerTick': 15,
+    'snoozeTick': 6,
     'flagUrgent': 0.25,
     'flagImportant': 0.3,
     'flagEmergency': 0.1,
@@ -149,10 +154,14 @@ class NightscribeConfig {
   // Adaptive multipliers
   // ================================================================
 
-  /// `grow(current, target)` floor (default 0.0).
+  /// `grow(current, target)` floor (default 0.02). With a tiny
+  /// positive floor a target acts as an attractor: growth slows near
+  /// the target but does not die, giving a live oscillation around it.
+  /// A zero floor would cut growth off entirely once the target is
+  /// exceeded.
   final double growFloor;
 
-  /// Tighter floor for field and branch kinds (default 0.0).
+  /// Tighter floor for field and branch kinds (default 0.001).
   final double growFloorTight;
 
   /// `shrink(current, target)` floor (default 0.1).
@@ -210,7 +219,7 @@ class NightscribeConfig {
   /// Routine picker: slope of the editing weight (0.5).
   final double pickerEditingScale;
 
-  /// Completion weight for unscheduled routines (1.0).
+  /// Completion weight for unscheduled routines (default 0.03).
   final double completionUnscheduled;
 
   /// Completion weight for overdue-scheduled routines (0.3).
@@ -228,13 +237,6 @@ class NightscribeConfig {
   /// near/far weights (0.05/0.05) it does not currently distinguish;
   /// kept so a future differentiation can be a single-number change.
   final int completionNearDays;
-
-  /// Scheduling: skip the first N days after "now" (default 6).
-  final int scheduleSkipDays;
-
-  /// Notices: minutes-before range [min, max].
-  final int noticeMinMinutes;
-  final int noticeMaxMinutes;
 
   /// Hour of day at which a scheduled night call is due (22).
   final int nightCallHour;
@@ -260,15 +262,19 @@ class NightscribeConfig {
   final double checklistGroupProbability;
 
   // ================================================================
-  // Derived quotas (from d, computed once)
+  // Derived quotas (from d and k, computed once)
   // ================================================================
 
-  /// Fields: the plan seeds three fields (root plus two branches); the
-  /// target is `3 + d` so the tree can grow beyond the seed.
+  /// Fields are the roots: `(3 + d) * k` roots. The plan seeds three
+  /// roots (or fewer if the target is smaller) and grows more up to
+  /// the target.
   final int targetFields;
+
+  /// Branches (non-root field nodes): `(3 + d) * k * (7 + d) * k`,
+  /// i.e. `(7 + d) * k` branches per root on average.
   final int targetBranches;
 
-  /// Maximum depth of the field tree: never below 3.
+  /// Maximum depth of the field tree: `3 + d + k`.
   final int targetDepth;
 
   /// Routines: 5*d*k.
@@ -334,9 +340,6 @@ class NightscribeConfig {
     required this.completionNearScheduled,
     required this.completionFarScheduled,
     required this.completionNearDays,
-    required this.scheduleSkipDays,
-    required this.noticeMinMinutes,
-    required this.noticeMaxMinutes,
     required this.nightCallHour,
     required this.nightCallNoticeSec,
     required this.textTraceLongShare,
@@ -361,11 +364,11 @@ class NightscribeConfig {
   // Derived getters
   // ================================================================
 
-  int get timeSpanDays => k * 30;
-  int get schedulingDepthSec => k * 30 * 24 * 3600;
+  /// Horizon span in days: `k` years of kDays days.
+  int get timeSpanDays => k * kDays;
+  int get schedulingDepthSec => k * kDays * 24 * 3600;
   int get rowsPerDay => d * 10;
-  int get scheduleWindowDepthDays => k * 30;
-  int get scheduleSkipSec => scheduleSkipDays * 86400;
+  int get scheduleWindowDepthDays => k * kDays;
   int get completionNearSec => completionNearDays * 86400;
 
   /// Actual number of mid-run compactions: `compactions * k`. The plan
@@ -423,9 +426,6 @@ class NightscribeConfig {
     double? completionNearScheduled,
     double? completionFarScheduled,
     int? completionNearDays,
-    int? scheduleSkipDays,
-    int? noticeMinMinutes,
-    int? noticeMaxMinutes,
     int? nightCallHour,
     int? nightCallNoticeSec,
     double? textTraceLongShare,
@@ -491,9 +491,6 @@ class NightscribeConfig {
       completionFarScheduled:
           completionFarScheduled ?? this.completionFarScheduled,
       completionNearDays: completionNearDays ?? this.completionNearDays,
-      scheduleSkipDays: scheduleSkipDays ?? this.scheduleSkipDays,
-      noticeMinMinutes: noticeMinMinutes ?? this.noticeMinMinutes,
-      noticeMaxMinutes: noticeMaxMinutes ?? this.noticeMaxMinutes,
       nightCallHour: nightCallHour ?? this.nightCallHour,
       nightCallNoticeSec: nightCallNoticeSec ?? this.nightCallNoticeSec,
       textTraceLongShare: textTraceLongShare ?? this.textTraceLongShare,
@@ -522,8 +519,8 @@ class NightscribeConfig {
   // ================================================================
 
   factory NightscribeConfig.fromJson(Map<String, dynamic> json) {
-    final k = _int(json, 'k', 3);
-    final d = _int(json, 'd', 3);
+    final k = _int(json, 'k', 1);
+    final d = _int(json, 'd', 1);
     return NightscribeConfig(
       seed: _int(json, 'seed', 2024),
       k: k,
@@ -546,8 +543,8 @@ class NightscribeConfig {
 
       weights: _mergeWeights(json['weights']),
 
-      growFloor: _dbl(json, 'grow_floor', 0.1),
-      growFloorTight: _dbl(json, 'grow_floor_tight', 0.05),
+      growFloor: _dbl(json, 'grow_floor', 0.02),
+      growFloorTight: _dbl(json, 'grow_floor_tight', 0.001),
       shrinkFloor: _dbl(json, 'shrink_floor', 0.1),
       shrinkCeil: _dbl(json, 'shrink_ceil', 1.0),
       threadMult: _dbl(json, 'thread_mult', 2.0),
@@ -569,14 +566,11 @@ class NightscribeConfig {
       pickerAdvancingBase: _dbl(json, 'picker_advancing_base', 0.1),
       pickerEditingBase: _dbl(json, 'picker_editing_base', 0.5),
       pickerEditingScale: _dbl(json, 'picker_editing_scale', 0.5),
-      completionUnscheduled: _dbl(json, 'completion_unscheduled', 1.0),
+      completionUnscheduled: _dbl(json, 'completion_unscheduled', 0.03),
       completionOverdue: _dbl(json, 'completion_overdue', 0.3),
       completionNearScheduled: _dbl(json, 'completion_near_scheduled', 0.05),
       completionFarScheduled: _dbl(json, 'completion_far_scheduled', 0.05),
       completionNearDays: _int(json, 'completion_near_days', 5),
-      scheduleSkipDays: _int(json, 'schedule_skip_days', 6),
-      noticeMinMinutes: _int(json, 'notice_min_minutes', 5),
-      noticeMaxMinutes: _int(json, 'notice_max_minutes', 60),
       nightCallHour: _int(json, 'night_call_hour', 22),
       nightCallNoticeSec: _int(json, 'night_call_notice_sec', 1800),
       textTraceLongShare: _dbl(json, 'text_trace_long_share', 0.3),
@@ -588,9 +582,9 @@ class NightscribeConfig {
       ),
       checklistGroupProbability: _dbl(json, 'checklist_group_probability', 0.7),
 
-      targetFields: 3 + d,
-      targetBranches: 2 + (d ~/ 5),
-      targetDepth: 3,
+      targetFields: (3 + d) * k,
+      targetBranches: (3 + d) * k * (7 + d) * k,
+      targetDepth: 3 + d + k,
       targetRoutines: 5 * d * k,
       targetTraces: 6 * d,
       targetPhoto: 4 * d,
@@ -629,13 +623,23 @@ class NightscribeConfig {
   static bool _bool(Map<String, dynamic> j, String k, bool def) =>
       (j[k] as bool?) ?? def;
 
-  /// Merge a caller-supplied weights map over `defaultWeights`.
+  /// Merge a caller-supplied weights map over `defaultWeights`. Unknown
+  /// keys (not present in the defaults) are still added — a caller may
+  /// introduce a new kind — but a stderr warning flags them so typos do
+  /// not pass silently.
   static Map<String, double> _mergeWeights(Object? raw) {
     final out = Map<String, double>.from(defaultWeights);
     if (raw is Map) {
       for (final key in raw.keys) {
+        final name = key.toString();
         final v = (raw[key] as num?)?.toDouble();
-        if (v != null && v >= 0) out[key.toString()] = v;
+        if (v == null || v < 0) continue;
+        if (!defaultWeights.containsKey(name)) {
+          stderr.writeln(
+            'nightscribe: unknown weight key "$name" (not in defaults)',
+          );
+        }
+        out[name] = v;
       }
     }
     return out;

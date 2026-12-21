@@ -1,12 +1,29 @@
 // Pult action sheet used by app and feature screens.
 
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
-// Track the sheet route so it can be removed without popping later routes.
-Route<void>? _currentSheetRoute;
+// Track the open sheet entry so it can be replaced or closed from the
+// outside (e.g. the back/escape handler).
+OverlayEntry? _currentSheetEntry;
+Completer<void>? _currentSheetCompleter;
+
+/// Closes the currently open pult sheet, if any. Returns true when a
+/// sheet was closed.
+bool closePultSheet() {
+  final entry = _currentSheetEntry;
+  if (entry == null) return false;
+  if (entry.mounted) entry.remove();
+  _currentSheetEntry = null;
+  final completer = _currentSheetCompleter;
+  _currentSheetCompleter = null;
+  if (completer != null && !completer.isCompleted) completer.complete();
+  return true;
+}
 
 Future<void> showPultSheet({
   required BuildContext context,
@@ -21,35 +38,33 @@ Future<void> showPultSheet({
 }) async {
   if (subs.isEmpty) return;
   final state = PultScope.of(context);
-  final navigator = Navigator.of(context);
+  final overlay = Overlay.of(context, rootOverlay: true);
 
-  // Remove only the previous sheet, preserving routes beneath it.
-  final stale = _currentSheetRoute;
-  if (stale != null) {
-    if (stale.isActive) {
-      navigator.removeRoute(stale);
-    }
-    _currentSheetRoute = null;
+  // Replace the previous sheet, if one is open.
+  if (_currentSheetEntry != null) {
+    closePultSheet();
     await Future<void>.delayed(Duration.zero);
     if (!context.mounted) return;
   }
 
-  // The sheet body and scope share this route-specific closer.
-  late final RawDialogRoute<void> route;
+  final completer = Completer<void>();
+  _currentSheetCompleter = completer;
+
+  late final OverlayEntry entry;
 
   void closeNow() {
-    if (!route.isActive) return;
-    navigator.removeRoute(route);
+    if (!identical(_currentSheetEntry, entry)) {
+      // Already closed or superseded.
+      return;
+    }
+    _currentSheetEntry = null;
+    _currentSheetCompleter = null;
+    if (entry.mounted) entry.remove();
+    if (!completer.isCompleted) completer.complete();
   }
 
-  route = RawDialogRoute<void>(
-    pageBuilder: (_, __, ___) => const SizedBox.shrink(),
-    barrierDismissible: true,
-    barrierLabel: '',
-    barrierColor: Colors.transparent,
-    // Display the sheet without an entrance transition.
-    transitionDuration: Duration.zero,
-    transitionBuilder: (ctx, anim, _, __) {
+  entry = OverlayEntry(
+    builder: (ctx) {
       final body = _SheetBody(
         subs: subs,
         fg: fg,
@@ -60,43 +75,58 @@ Future<void> showPultSheet({
         closeSheet: closeNow,
         leftHanded: leftHanded,
       );
-      // Directional alignment: `centerEnd` reads as the left edge under
-      // RTL, so in left-handed mode the sheet sits on the same side as
-      // the pults and the root pult's submenu stays next to the pult.
-      return Align(
-        alignment: leftHanded
-            ? AlignmentDirectional.centerEnd
-            : AlignmentDirectional.centerStart,
-        child: Padding(
-          // Keep the submenu clear of the fixed root pult; the root
-          // pult is drawn at its full side, not the small side.
-          padding: EdgeInsets.only(top: ControlRow.reserve(state.side)),
-          child: rebuildOn == null || subsBuilder == null
-              ? body
-              : ListenableBuilder(
-                  listenable: rebuildOn,
-                  builder: (_, __) => _SheetBody(
-                    subs: subsBuilder(),
-                    fg: fg,
-                    bg: bg,
-                    signal: signal,
-                    side: side,
-                    state: state,
-                    closeSheet: closeNow,
-                    leftHanded: leftHanded,
-                  ),
-                ),
-        ),
+      final content = rebuildOn == null || subsBuilder == null
+          ? body
+          : ListenableBuilder(
+              listenable: rebuildOn,
+              builder: (_, __) => _SheetBody(
+                subs: subsBuilder(),
+                fg: fg,
+                bg: bg,
+                signal: signal,
+                side: side,
+                state: state,
+                closeSheet: closeNow,
+                leftHanded: leftHanded,
+              ),
+            );
+      return Stack(
+        children: [
+          // Translucent barrier: a tap outside the sheet closes it; a
+          // drag passes to the scrollable below (the drag recognizer
+          // wins the arena, the tap gets rejected).
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: closeNow,
+              child: const SizedBox.expand(),
+            ),
+          ),
+          // The sheet itself, positioned on the handed side.
+          Align(
+            alignment: leftHanded
+                ? AlignmentDirectional.centerEnd
+                : AlignmentDirectional.centerStart,
+            child: Padding(
+              // Keep the submenu clear of the fixed root pult; the root
+              // pult is drawn at its full side, not the small side.
+              padding: EdgeInsets.only(top: ControlRow.reserve(state.side)),
+              child: content,
+            ),
+          ),
+        ],
       );
     },
   );
 
-  _currentSheetRoute = route;
+  _currentSheetEntry = entry;
+  overlay.insert(entry);
   try {
-    await navigator.push(route);
+    await completer.future;
   } finally {
-    if (identical(_currentSheetRoute, route)) {
-      _currentSheetRoute = null;
+    if (identical(_currentSheetEntry, entry)) {
+      _currentSheetEntry = null;
+      _currentSheetCompleter = null;
     }
     state.setConfirming(null);
   }
@@ -158,10 +188,7 @@ class _SheetBody extends StatelessWidget {
             // Flat edge against the screen side, rounded edge facing
             // content. BorderRadiusDirectional mirrors by itself: `end`
             // is right in LTR and left in RTL — the very side the
-            // border sits on. A single form now matches the border in
-            // both hands; the previous left-handed branch used `start`,
-            // which put the rounded corners on the opposite side from
-            // the border and made the rim look shifted.
+            // border sits on.
             borderRadius: BorderRadiusDirectional.only(
               topEnd: Radius.circular(radiusR),
               bottomEnd: Radius.circular(radiusR),

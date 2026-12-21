@@ -12,11 +12,15 @@
 // config, so editing, supplementing, and planning always remain
 // possible.
 //
+// Repeat series replace the former notice fields: `setRepeat` sets the
+// period (and optionally the end date), `clearRepeat` zeroes it;
+// `answerTick` acknowledges the last tick (clears overdue), `snoozeTick`
+// re-schedules the reminder for the same unanswered tick.
+//
 // Checklists are item-level: createChecklist seeds a list (1–3 items
 // with a group roll), addChecklistItem adds one or a small group to an
 // existing list, markChecklistItem ticks one or a small group, and
-// updateChecklistItems remains as a rare batch fallback. The group and
-// next-step probabilities live in the config.
+// updateChecklistItems remains as a rare batch fallback.
 //
 // `pulseBort` is not in the table: it is a silent activity marker the
 // executor calls alongside any other action that touched the app.
@@ -32,9 +36,6 @@ import 'nightscribe_vocab.dart';
 // Action kinds and plan-state projections
 // ================================================================
 
-/// Action kind identifiers; kept as strings so reports and golden files
-/// stay readable and so the weights map in NightscribeConfig can be
-/// keyed by the same names.
 class ActionKind {
   static const String createFieldNode = 'createFieldNode';
   static const String renameFieldNode = 'renameFieldNode';
@@ -52,8 +53,10 @@ class ActionKind {
   static const String scheduleRoutine = 'scheduleRoutine';
   static const String scheduleNightCall = 'scheduleNightCall';
   static const String clearSchedule = 'clearSchedule';
-  static const String setNotice = 'setNotice';
-  static const String clearNotice = 'clearNotice';
+  static const String setRepeat = 'setRepeat';
+  static const String clearRepeat = 'clearRepeat';
+  static const String answerTick = 'answerTick';
+  static const String snoozeTick = 'snoozeTick';
   static const String flagUrgent = 'flagUrgent';
   static const String flagImportant = 'flagImportant';
   static const String flagEmergency = 'flagEmergency';
@@ -105,8 +108,10 @@ class ActionKind {
     scheduleRoutine,
     scheduleNightCall,
     clearSchedule,
-    setNotice,
-    clearNotice,
+    setRepeat,
+    clearRepeat,
+    answerTick,
+    snoozeTick,
     flagUrgent,
     flagImportant,
     flagEmergency,
@@ -149,13 +154,12 @@ class PlanRoutine {
   bool running;
   bool hasTraces;
   bool hasScheduled;
-  bool hasNotice;
+  bool hasRepeat;
+  bool overdue;
   bool completed;
   int flags;
 
-  /// Scheduled time in unix seconds, or null when not scheduled. The
-  /// completion picker uses it to weight routines by how near or far
-  /// their deadline sits.
+  /// Scheduled time in unix seconds, or null when not scheduled.
   int? scheduledAt;
 
   PlanRoutine({
@@ -165,7 +169,8 @@ class PlanRoutine {
     this.running = false,
     this.hasTraces = false,
     this.hasScheduled = false,
-    this.hasNotice = false,
+    this.hasRepeat = false,
+    this.overdue = false,
     this.completed = false,
     this.flags = 0,
     this.scheduledAt,
@@ -224,7 +229,8 @@ class NightscribePlanState {
   final int targetOthers;
   final int targetThreads;
 
-  int fields = 0;
+  /// Reachable roots (fields) and branches (non-root reachable nodes).
+  int roots = 0;
   int branches = 0;
 
   /// Live routines indexed by id for O(1) lookup.
@@ -268,15 +274,14 @@ class NightscribePlanState {
   int get openCount => routines.values.where((r) => !r.completed).length;
   int get completedCount => routines.values.where((r) => r.completed).length;
   int get scheduledCount => routines.values.where((r) => r.hasScheduled).length;
-  int get noticeCount => routines.values.where((r) => r.hasNotice).length;
+  int get repeatCount => routines.values.where((r) => r.hasRepeat).length;
+  int get overdueCount => routines.values.where((r) => r.overdue).length;
   int get traceCount => traces.length;
   int get openChecklistItems =>
       traces.values.fold(0, (s, t) => s + t.openItems);
 
-  /// True if any checklist trace exists (open or fully marked).
   bool get hasChecklist => traces.values.any((t) => t.kind == 'checklist');
 
-  /// True if any routine is currently in the work block.
   bool get anyInWork => routines.values.any(
     (r) => r.running && r.lastBlockKind == RoutineBlock.work,
   );
@@ -286,7 +291,6 @@ class NightscribePlanState {
 // Action table
 // ================================================================
 
-/// One row of the action table.
 class NightscribeActionSpec {
   final String kind;
   final double base;
@@ -302,38 +306,29 @@ class NightscribeActionSpec {
       base * adaptive(s) * hourMult;
 }
 
-/// Action table and picker. Built once per plan from a NightscribeConfig.
 class NightscribeActionTable {
   final List<NightscribeActionSpec> specs;
   final NightscribeConfig config;
 
   NightscribeActionTable._(this.specs, this.config);
 
-  /// The default table. Base weights come from `config.weights`; the
-  /// adaptive coefficients come from the config's grow/shrink/thread/
-  /// observation/portal/cap fields.
   factory NightscribeActionTable.standard(NightscribeConfig config) {
     final w = config.weights;
     double base(String kind) => w[kind] ?? 0.0;
 
-    // grow(current, target) with a floor; returns 1.0 when the target
-    // is non-positive (nothing to shrink against).
     double grow(int current, int target, {double? floor}) {
       if (target <= 0) return 1.0;
       return max(floor ?? config.growFloor, (target - current) / target);
     }
 
-    // Tighter floor for field and branch kinds.
     double growTight(int current, int target) =>
         grow(current, target, floor: config.growFloorTight);
 
-    // shrink(current, target) floored below and capped above.
     double shrink(int current, int target) {
       if (target <= 0) return 1.0;
       return min(config.shrinkCeil, max(config.shrinkFloor, current / target));
     }
 
-    // Doubling when an active thread's next beat matches the kind.
     double threadMult(NightscribePlanState s, String kind) {
       for (final t in s.threads) {
         if (t.nextBeatKind == kind) return config.threadMult;
@@ -341,8 +336,6 @@ class NightscribeActionTable {
       return 1.0;
     }
 
-    // writeObservation: boosted on a thread beat, decayed outside work
-    // and outside a thread, otherwise neutral.
     double writeObsMult(NightscribePlanState s) {
       for (final t in s.threads) {
         if (t.nextBeatKind == ActionKind.writeObservation) {
@@ -354,16 +347,19 @@ class NightscribeActionTable {
     }
 
     return NightscribeActionTable._(<NightscribeActionSpec>[
-      // Block 1 — structural.
+      // Block 1 — structural. Roots (fields) use `roots` vs targetFields;
+      // branches use `branches` vs targetBranches.
       NightscribeActionSpec(
         kind: ActionKind.createFieldNode,
         base: base(ActionKind.createFieldNode),
-        adaptive: (s) => growTight(s.fields, s.targetFields),
+        adaptive: (s) => s.roots < s.targetFields
+            ? growTight(s.roots, s.targetFields)
+            : growTight(s.branches, s.targetBranches),
       ),
       NightscribeActionSpec(
         kind: ActionKind.renameFieldNode,
         base: base(ActionKind.renameFieldNode),
-        adaptive: (s) => shrink(s.fields, s.targetFields),
+        adaptive: (s) => shrink(s.branches, s.targetBranches),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachNode,
@@ -378,7 +374,7 @@ class NightscribeActionTable {
       NightscribeActionSpec(
         kind: ActionKind.deleteNode,
         base: base(ActionKind.deleteNode),
-        adaptive: (s) => shrink(s.fields, s.targetFields) * 0.5,
+        adaptive: (s) => shrink(s.branches, s.targetBranches) * 0.5,
       ),
 
       // Block 2 — routine.
@@ -413,7 +409,7 @@ class NightscribeActionTable {
         adaptive: (s) => shrink(s.completedCount, s.targetRoutines),
       ),
 
-      // Block 3 — schedule and flags.
+      // Block 3 — schedule, repeat, and flags.
       NightscribeActionSpec(
         kind: ActionKind.scheduleRoutine,
         base: base(ActionKind.scheduleRoutine),
@@ -430,14 +426,24 @@ class NightscribeActionTable {
         adaptive: (s) => shrink(s.scheduledCount, s.routines.length),
       ),
       NightscribeActionSpec(
-        kind: ActionKind.setNotice,
-        base: base(ActionKind.setNotice),
-        adaptive: (s) => grow(s.noticeCount, s.scheduledCount),
+        kind: ActionKind.setRepeat,
+        base: base(ActionKind.setRepeat),
+        adaptive: (s) => grow(s.repeatCount, s.scheduledCount),
       ),
       NightscribeActionSpec(
-        kind: ActionKind.clearNotice,
-        base: base(ActionKind.clearNotice),
-        adaptive: (s) => shrink(s.noticeCount, s.routines.length),
+        kind: ActionKind.clearRepeat,
+        base: base(ActionKind.clearRepeat),
+        adaptive: (s) => shrink(s.repeatCount, s.routines.length),
+      ),
+      NightscribeActionSpec(
+        kind: ActionKind.answerTick,
+        base: base(ActionKind.answerTick),
+        adaptive: (s) => s.overdueCount == 0 ? 0.0 : 1.0,
+      ),
+      NightscribeActionSpec(
+        kind: ActionKind.snoozeTick,
+        base: base(ActionKind.snoozeTick),
+        adaptive: (s) => s.overdueCount == 0 ? 0.0 : 1.0,
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagUrgent,
@@ -623,7 +629,6 @@ class NightscribeActionTable {
     ], config);
   }
 
-  /// Applicable weights for [state] at the given hour multiplier.
   List<({String kind, double weight})> applicable(
     NightscribePlanState state,
     double hourMult,
@@ -636,7 +641,6 @@ class NightscribeActionTable {
     return out;
   }
 
-  /// Picks one kind with probability proportional to its weight.
   String? pick(Random rng, NightscribePlanState state, double hourMult) {
     final pool = applicable(state, hourMult);
     if (pool.isEmpty) return null;

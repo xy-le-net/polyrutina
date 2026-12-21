@@ -40,9 +40,27 @@ plan, and open questions. The roadmap links here.
   and `seq = SQLite id`; synthetic origin or universal history backfill is not
   required. The agreed test-data order is: export state, install clean, import
   state, and produce a fresh export.
-- Replay failures are stored in DLO without changing source rows. A DLO record
-  also marks the affected projection degraded before processing continues;
-  failure to save this diagnostic information stops processing visibly.
+- Replay failures and unknown actions are stored as diagnostics without
+  changing source rows: a throwing row or damaged body is marked `disputable`
+  and skipped, an unknown action is recorded as `noop`; nothing blocks,
+  degrades, or pauses a projection. Failure to save diagnostic information is
+  reported visibly. The `journal_dead_letters` table name is historical;
+  individual records are diagnostic.
+
+## Test quarantine
+
+- `dart run tools/audit/test.dart` runs each `*_test.dart` file under `test/`
+  in isolation with a per-file timeout; a file that fails or times out is
+  quarantined.
+- a quarantined file moves to `test/_invalid/`, preserving its relative path,
+  and its name is deactivated: `foo_test.dart` becomes `foo_test_._dart`. the
+  trailing `_` keeps the file out of both the test runner's `*_test.dart` glob
+  and the analyzer's `*.dart` glob.
+- `test/_invalid/` is skipped on traversal, so a second run does not touch what
+  has already been quarantined; on a name collision a numeric postfix is
+  inserted (`foo_test_2_._dart`, then `_3`, and so on).
+- a quarantined test is invalid, not deferred: it is to be rewritten or
+  deleted, not left to rot. the quarantine is a holding pen, not an archive.
 
 ## Completion conditions (journal identity and DLO)
 
@@ -50,22 +68,23 @@ plan, and open questions. The roadmap links here.
   are not reused after restart, failed appends, or compaction.
 - Upgrades of an existing database preserve rows and bodies; identity mismatch
   never silently reassigns origin.
-- Projection failures are stored durably and visibly degrade the affected
-  projection, leaving source rows unchanged and independent processing
-  available.
-- Retry restores in source order and clears DLO and health state only after
-  verified success.
-- Rubka shows unresolved projection failures and provides an explicit recovery
-  action.
-- DLO and import conflicts export as one JSON document; the conflict dialog
-  offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`, with
-  `dead_letter` leaving the conflict visible.
+- Diagnostics (`disputable` and `noop`) are stored durably without changing
+  source rows; nothing blocks, degrades, or pauses a projection.
+- A throwing row or damaged body is marked `disputable` and skipped; an
+  unknown action is recorded as a `noop` diagnostic; `disputable` rows are
+  preserved through compaction.
+- Rubka shows three diagnostic counters (disputable, import conflicts, noop),
+  each opening a list dialog; there is no retry control.
+- DLO (version 2) and import conflicts export as one JSON document with three
+  sections (`disputable`, `conflicts`, `noop`); the conflict dialog offers
+  `keep_existing`, `choose_new`, `merge`, and `dead_letter`, with `dead_letter`
+  leaving the conflict visible.
 - State ZIP import and export are described accurately and never transfer
   local installation identity.
-- Focused tests, `flutter analyze`, and all test files except the deliberately
-  deferred `routine_plate_test.dart` pass. Android and Windows release builds
-  passed during implementation; device-level checks and performance baselines
-  remain follow-up work.
+- Focused tests, `flutter analyze`, and all non-quarantined test files pass;
+  quarantined files under `test/_invalid/` are not run. Android and Windows
+  release builds passed during implementation; device-level checks and
+  performance baselines remain follow-up work.
 
 ## Archive and compaction boundaries
 

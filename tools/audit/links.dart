@@ -1,4 +1,3 @@
-// tools/audit/links.dart
 // Checks relative links and backticked repository paths in the docs.
 // Scans README.md, AGENTS.md, and MD/*.md; writes tools/audit/links.md.
 // Run from the repository root with no arguments.

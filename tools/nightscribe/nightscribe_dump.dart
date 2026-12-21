@@ -1,4 +1,3 @@
-// tools/nightscribe/nightscribe_dump.dart
 // Writes a JSON dump of the field tree, routines, series, and counters
 // after a pass. Diagnostic: lets a reader see the whole generated world
 // — roots, branches, orphans, routine distribution, series, facts —
@@ -84,7 +83,10 @@ Future<String> writeTreeDump({
       'running': r.runningBlock != null,
       'last_block': r.lastBlockKind,
       'flags': r.flags,
-      'notice_set': r.noticeSet,
+      'repeat_period_sec': r.repeatPeriodSec,
+      'repeat_until': r.repeatUntil,
+      'last_answered_tick': r.lastAnsweredTick,
+      'snooze_until': r.snoozeUntil,
     };
     // `fieldParents` is the symmetric accessor of the create call's
     // `fieldParents:` argument. An empty list means the routine
@@ -186,7 +188,7 @@ Future<String> writeTreeDump({
     },
   };
 
-  final startTime = baseTime - config.k * 30 * 86400;
+  final startTime = baseTime - config.timeSpanDays * 86400;
   final payload = <String, dynamic>{
     'meta': {
       'pass': passName,

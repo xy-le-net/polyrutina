@@ -1,6 +1,6 @@
-// tools/build.dart
-// Bumps the build number in pubspec.yaml, cleans the cache, gets packages,
-// and builds Windows and Android, writing logs to build_win.md and build_apk.md.
+// Bumps the build number in pubspec.yaml, cleans the cache, fetches packages,
+// runs analyze, and builds Windows and Android, writing logs to tools/build_win.md
+// and tools/build_apk.md.
 // Usage: dart run tools/build.dart [win|apk|all] [--no-bump]
 
 import 'dart:io';
@@ -48,23 +48,19 @@ void main(List<String> args) {
     version = current;
   }
 
-  // Prep: clean the cache and fetch packages once for every target.
+  // Prep: clean the cache, fetch packages, and run analyze once for every
+  // target. A failed prep skips the build but still writes the log entry.
   final prepBuf = StringBuffer();
   final (cleanCode, cleanOut) = _run(_exe('flutter'), ['clean']);
-  prepBuf.writeln('### flutter clean');
-  prepBuf.writeln('```');
-  prepBuf.writeln(cleanOut.trimRight());
-  prepBuf.writeln('```');
-  prepBuf.writeln();
+  _appendStep(prepBuf, 'flutter clean', cleanOut);
 
   final (getCode, getOut) = _run(_exe('flutter'), ['pub', 'get']);
-  prepBuf.writeln('### flutter pub get');
-  prepBuf.writeln('```');
-  prepBuf.writeln(getOut.trimRight());
-  prepBuf.writeln('```');
-  prepBuf.writeln();
+  _appendStep(prepBuf, 'flutter pub get', getOut);
 
-  final prepFailed = cleanCode != 0 || getCode != 0;
+  final (analyzeCode, analyzeOut) = _run(_exe('flutter'), ['analyze']);
+  _appendStep(prepBuf, 'flutter analyze', analyzeOut);
+
+  final prepFailed = cleanCode != 0 || getCode != 0 || analyzeCode != 0;
   final prepText = prepBuf.toString();
 
   // Build each requested target; prep failure is recorded but does not
@@ -74,7 +70,7 @@ void main(List<String> args) {
   if (target == 'all' || target == 'win') {
     ok =
         _buildTarget(
-          logPath: 'build_win.md',
+          logPath: 'tools/build_win.md',
           platform: 'windows',
           version: version,
           prepText: prepText,
@@ -84,18 +80,27 @@ void main(List<String> args) {
   }
 
   if (target == 'all' || target == 'apk') {
-    ok =
-        _buildTarget(
-          logPath: 'build_apk.md',
-          platform: 'apk',
-          version: version,
-          prepText: prepText,
-          prepFailed: prepFailed,
-        ) &&
-        ok;
+    final apkOk = _buildTarget(
+      logPath: 'tools/build_apk.md',
+      platform: 'apk',
+      version: version,
+      prepText: prepText,
+      prepFailed: prepFailed,
+    );
+    if (apkOk) _renameApk(version);
+    ok = apkOk && ok;
   }
 
   exitCode = ok ? 0 : 1;
+}
+
+/// Appends one prep step's heading and captured output to the shared buffer.
+void _appendStep(StringBuffer buf, String heading, String output) {
+  buf.writeln('### $heading');
+  buf.writeln('```');
+  buf.writeln(output.trimRight());
+  buf.writeln('```');
+  buf.writeln();
 }
 
 /// Normalizes the target argument.
@@ -235,4 +240,20 @@ String _exe(String name) => Platform.isWindows ? '$name.bat' : name;
   final out = '${r.stdout}${r.stderr}';
   if (out.isNotEmpty) stdout.write(out);
   return (r.exitCode, out);
+}
+
+/// Renames the built release APK to polyx-<version>.apk, where the
+/// build number is joined with a dot: 1.2.3+4 -> polyx-1.2.3.4.apk.
+/// Called only after a successful apk build.
+void _renameApk(String version) {
+  const dir = 'build/app/outputs/flutter-apk';
+  final src = File('$dir/app-release.apk');
+  if (!src.existsSync()) {
+    stderr.writeln(' • apk rename: ${src.path} not found');
+    return;
+  }
+  final dst = File('$dir/polyx-${version.replaceAll('+', '.')}.apk');
+  if (dst.existsSync()) dst.deleteSync();
+  src.renameSync(dst.path);
+  stdout.writeln(' • apk renamed: ${dst.path}');
 }

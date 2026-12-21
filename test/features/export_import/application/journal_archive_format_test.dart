@@ -1,4 +1,3 @@
-// test/features/export_import/application/journal_archive_format_test.dart
 // Unit tests for JournalArchiveFormat: manifest encoding, event and
 // media-index decoding, and the strict structural checks the decoder
 // enforces (bad manifest, bad version, bad paths, duplicate identity,

@@ -4,7 +4,8 @@ This document describes user journeys supported by the current interface. It
 is a navigation guide, not a pixel-level specification; exact labels and
 layouts are localized and may change. The ZIP archive is the manual exchange
 and merge mode; server synchronization and real-time collaboration are not
-implemented.
+implemented. Agreed boundaries are in [`CONVENTIONS.md`](CONVENTIONS.md); the
+data flow behind these screens is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## App entry and navigation
 
@@ -64,7 +65,7 @@ Relevant code: [`../lib/features/routines/presentation/routines_tab.dart`](../li
    in separate files.
 5. A tick-list — a new trace kind planned for the routine card — will be
    attached to slots, including the description, and will allow several
-   named and commentable time-point lists (see `ROADMAP.md`).
+   named and commentable time-point lists (see [`ROADMAP.md`](ROADMAP.md)).
 
 Relevant code: [`../lib/features/traces/presentation/trace_field.dart`](../lib/features/traces/presentation/trace_field.dart),
 [`../lib/features/traces/presentation/services/media_picker.dart`](../lib/features/traces/presentation/services/media_picker.dart),
@@ -117,13 +118,22 @@ successfully. Cold-start opening was confirmed on an earlier build; install the
 current APK and verify both cold-start and already-running app paths before
 considering the full flow verified for release.
 
-### Export DLO
+### Diagnostics and DLO export
 
-1. Open **Rubka** → data.
-2. Next to the journal size, open the DLO control and choose `export`.
-3. The app writes a `polyrutina_dlo_<stamp>.json` document into `exports/`
-   and hands it to the system share sheet. The document contains unresolved
-   projection failures and unresolved import conflicts, keyed by source event.
+1. Open **Rubka** → data. The diagnostics row shows three counters, each only
+   when non-zero:
+   - `⚠︎ N` — rows marked `disputable` (a throwing projection or an unreadable
+     body was isolated and skipped);
+   - `⇄ N` — unresolved import conflicts;
+   - `∅ N` — records of unrecognized actions (`noop` diagnostics).
+   Tapping a counter opens the list dialog for that kind.
+2. Choose export DLO. The app writes a `polyrutina_dlo_<stamp>.json` document
+   into `exports/` and hands it to the system share sheet. The document
+   (version 2) has three sections — `disputable`, `conflicts`, `noop` —
+   always present and empty when there is nothing to report.
+3. Diagnostics never block the interface, the projections, or compaction:
+   there is no retry control, and the source journal rows are preserved as they
+   are.
 
 Relevant code:
 [`../lib/features/export_import/application/dlo_archive.dart`](../lib/features/export_import/application/dlo_archive.dart),

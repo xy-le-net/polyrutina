@@ -1,0 +1,26 @@
+00:00 +0: loading D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart                                                                                                               00:01 +0: loading D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart                                                                                                               00:02 +0: loading D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart                                                                                                               00:03 +0: loading D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart                                                                                                               00:04 +0: loading D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart                                                                                                               00:04 +0 -1: loading D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart [E]                                                                                                        
+  Failed to load "D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart":
+  Compilation failed for testPath=D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart: test/_invalid/features/routines/routine_notice_test.dart:14:9: Error: The setter 'noticeSet' isn't defined for the type 'Routine'.
+   - 'Routine' is from 'package:polyrutina/features/routines/domain/routine.dart' ('lib/features/routines/domain/routine.dart').
+  Try correcting the name to the name of an existing setter, or defining a setter or field named 'noticeSet'.
+        ..noticeSet = true
+          ^^^^^^^^^
+  test/_invalid/features/routines/routine_notice_test.dart:15:9: Error: The setter 'noticeBeforeSec' isn't defined for the type 'Routine'.
+   - 'Routine' is from 'package:polyrutina/features/routines/domain/routine.dart' ('lib/features/routines/domain/routine.dart').
+  Try correcting the name to the name of an existing setter, or defining a setter or field named 'noticeBeforeSec'.
+        ..noticeBeforeSec = 3600;
+          ^^^^^^^^^^^^^^^
+  .
+
+To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart -p vm --plain-name "loading D:/polyrutina/test/_invalid/features/routines/routine_notice_test.dart"
+00:04 +0 -1: Some tests failed.                                                                                                                                                                        
+test/_invalid/features/routines/routine_notice_test.dart:14:9: Error: The setter 'noticeSet' isn't defined for the type 'Routine'.
+ - 'Routine' is from 'package:polyrutina/features/routines/domain/routine.dart' ('lib/features/routines/domain/routine.dart').
+Try correcting the name to the name of an existing setter, or defining a setter or field named 'noticeSet'.
+      ..noticeSet = true
+        ^^^^^^^^^
+test/_invalid/features/routines/routine_notice_test.dart:15:9: Error: The setter 'noticeBeforeSec' isn't defined for the type 'Routine'.
+ - 'Routine' is from 'package:polyrutina/features/routines/domain/routine.dart' ('lib/features/routines/domain/routine.dart').
+Try correcting the name to the name of an existing setter, or defining a setter or field named 'noticeBeforeSec'.
+      ..noticeBeforeSec = 3600;
+        ^^^^^^^^^^^^^^^

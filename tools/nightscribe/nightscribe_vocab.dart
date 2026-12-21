@@ -1,4 +1,3 @@
-// tools/nightscribe/nightscribe_vocab.dart
 // Night Watch-themed vocabulary for the nightscribe test-data generator:
 // root and branch field names, routine names by archetype, note texts in
 // three length tiers by slot, checklist item sets by archetype, Other

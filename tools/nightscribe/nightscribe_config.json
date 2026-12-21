@@ -1,9 +1,9 @@
 {
-  "_section_identity": "Identity and scale. k — horizon months; d — density (rows/day = d*10, drives every derived quota); compactions — per horizon month (effective = compactions * k).",
+  "_section_identity": "Identity and scale. k — horizon years; d — density (rows/day = d*10, drives every derived quota); compactions — per horizon year (effective = compactions * k).",
   "seed": 2024,
-  "k": 2,
-  "d": 3,
-  "compactions": 3,
+  "k": 1,
+  "d": 1,
+  "compactions": 1,
 
   "_section_output": "Output and locale. base_time null means the midnight following today.",
   "out": "tools/nightscribe/out",

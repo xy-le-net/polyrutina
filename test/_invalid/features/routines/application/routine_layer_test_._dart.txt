@@ -1,0 +1,68 @@
+00:00 +0: loading D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart                                                                                                    00:01 +0: loading D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart                                                                                                    00:02 +0: loading D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart                                                                                                    00:03 +0: loading D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart                                                                                                    00:04 +0: loading D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart                                                                                                    00:04 +0 -1: loading D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart [E]                                                                                             
+  Failed to load "D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart":
+  Compilation failed for testPath=D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart: test/_invalid/features/routines/application/routine_layer_test.dart:9:8: Error: Error when reading 'test/_invalid/support/memory_journal_repository.dart': The system cannot find the path specified
+  import '../../../support/memory_journal_repository.dart';
+         ^
+  test/_invalid/features/routines/application/routine_layer_test.dart:16:31: Error: Method not found: 'MemoryJournalRepository'.
+      final journalRepository = MemoryJournalRepository();
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+  test/_invalid/features/routines/application/routine_layer_test.dart:51:33: Error: Method not found: 'MemoryJournalRepository'.
+        final journalRepository = MemoryJournalRepository();
+                                  ^^^^^^^^^^^^^^^^^^^^^^^
+  test/_invalid/features/routines/application/routine_layer_test.dart:106:31: Error: Method not found: 'MemoryJournalRepository'.
+      final journalRepository = MemoryJournalRepository();
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+  test/_invalid/features/routines/application/routine_layer_test.dart:146:34: Error: Method not found: 'MemoryJournalRepository'.
+      final journal = JournalLayer(MemoryJournalRepository());
+                                   ^^^^^^^^^^^^^^^^^^^^^^^
+  test/_invalid/features/routines/application/routine_layer_test.dart:169:36: Error: Method not found: 'MemoryJournalRepository'.
+        final journal = JournalLayer(MemoryJournalRepository());
+                                     ^^^^^^^^^^^^^^^^^^^^^^^
+  test/_invalid/features/routines/application/routine_layer_test.dart:201:31: Error: Method not found: 'MemoryJournalRepository'.
+      final journalRepository = MemoryJournalRepository();
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+  test/_invalid/features/routines/application/routine_layer_test.dart:37:20: Error: The getter 'projectionFailures' isn't defined for the type 'JournalLayer'.
+   - 'JournalLayer' is from 'package:polyrutina/core/data/journal_layer.dart' ('lib/core/data/journal_layer.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'projectionFailures'.
+      expect(journal.projectionFailures.single.sourceJournalId, failedId);
+                     ^^^^^^^^^^^^^^^^^^
+  test/_invalid/features/routines/application/routine_layer_test.dart:38:20: Error: The getter 'projectionFailures' isn't defined for the type 'JournalLayer'.
+   - 'JournalLayer' is from 'package:polyrutina/core/data/journal_layer.dart' ('lib/core/data/journal_layer.dart').
+  Try correcting the name to the name of an existing getter, or defining a getter or field named 'projectionFailures'.
+      expect(journal.projectionFailures.single.error, contains(expectedError));
+                     ^^^^^^^^^^^^^^^^^^
+  .
+
+To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart -p vm --plain-name "loading D:/polyrutina/test/_invalid/features/routines/application/routine_layer_test.dart"
+00:04 +0 -1: Some tests failed.                                                                                                                                                                        
+test/_invalid/features/routines/application/routine_layer_test.dart:9:8: Error: Error when reading 'test/_invalid/support/memory_journal_repository.dart': The system cannot find the path specified
+import '../../../support/memory_journal_repository.dart';
+       ^
+test/_invalid/features/routines/application/routine_layer_test.dart:16:31: Error: Method not found: 'MemoryJournalRepository'.
+    final journalRepository = MemoryJournalRepository();
+                              ^^^^^^^^^^^^^^^^^^^^^^^
+test/_invalid/features/routines/application/routine_layer_test.dart:51:33: Error: Method not found: 'MemoryJournalRepository'.
+      final journalRepository = MemoryJournalRepository();
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+test/_invalid/features/routines/application/routine_layer_test.dart:106:31: Error: Method not found: 'MemoryJournalRepository'.
+    final journalRepository = MemoryJournalRepository();
+                              ^^^^^^^^^^^^^^^^^^^^^^^
+test/_invalid/features/routines/application/routine_layer_test.dart:146:34: Error: Method not found: 'MemoryJournalRepository'.
+    final journal = JournalLayer(MemoryJournalRepository());
+                                 ^^^^^^^^^^^^^^^^^^^^^^^
+test/_invalid/features/routines/application/routine_layer_test.dart:169:36: Error: Method not found: 'MemoryJournalRepository'.
+      final journal = JournalLayer(MemoryJournalRepository());
+                                   ^^^^^^^^^^^^^^^^^^^^^^^
+test/_invalid/features/routines/application/routine_layer_test.dart:201:31: Error: Method not found: 'MemoryJournalRepository'.
+    final journalRepository = MemoryJournalRepository();
+                              ^^^^^^^^^^^^^^^^^^^^^^^
+test/_invalid/features/routines/application/routine_layer_test.dart:37:20: Error: The getter 'projectionFailures' isn't defined for the type 'JournalLayer'.
+ - 'JournalLayer' is from 'package:polyrutina/core/data/journal_layer.dart' ('lib/core/data/journal_layer.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'projectionFailures'.
+    expect(journal.projectionFailures.single.sourceJournalId, failedId);
+                   ^^^^^^^^^^^^^^^^^^
+test/_invalid/features/routines/application/routine_layer_test.dart:38:20: Error: The getter 'projectionFailures' isn't defined for the type 'JournalLayer'.
+ - 'JournalLayer' is from 'package:polyrutina/core/data/journal_layer.dart' ('lib/core/data/journal_layer.dart').
+Try correcting the name to the name of an existing getter, or defining a getter or field named 'projectionFailures'.
+    expect(journal.projectionFailures.single.error, contains(expectedError));
+                   ^^^^^^^^^^^^^^^^^^

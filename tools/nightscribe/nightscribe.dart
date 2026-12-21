@@ -8,44 +8,51 @@
 // optionally verifies a clean import of the journal copy into another
 // fresh database.
 //
+// Compaction callbacks receive the historical cursor time (at) from the
+// plan, so the dead-letter injection, the compactor's snapshot
+// timestamps and the conflict satellite are deterministic and do not
+// depend on wall clock.
+//
+// In the dirty pass an additional "conflict satellite" ZIP is written:
+// the same journal copy with `k` entries' bodies mutated (the mutations
+// are injected bypassing log(), directly into the archive). Importing
+// the dirty copy and then the satellite into the app yields `k` import
+// conflicts, ready for manual resolution in Rubka.
+//
+// Verification with conflicts: after the clean import, eight fresh
+// conflicts are created by re-importing mutated copies of eight random
+// entries (bypassing log()); they are resolved cyclically so every
+// resolution method (keep_existing, choose_new, merge, dead_letter) is
+// exercised twice; the check confirms six resolved, two dead_letter
+// remain unresolved, and the importResolution events for each method
+// appear exactly twice.
+//
 // The horizon end (base time) is resolved once at pass start and pinned
 // into a config copy, so the plan, the tree dump, and any other
 // consumer agree on the same value even if the run crosses local
 // midnight.
 //
-// State semantics: NightscribeState.seq is the last consumed sequence
-// value before the pass. The pass seeds the database so its first
-// insert lands at state.seq + 1. After the pass the caller saves a new
-// state with seq = endSeq (the actual high-water mark). No reservation
-// is needed: the DB is in-memory and destroyed after each pass, so
-// passes cannot overlap in storage; the state file only orders passes.
-//
 // Compaction happens inside the plan: `effectiveCompactions = compactions
 // * k` milestones at i/(N+1) plus one at the end. The callback here
-// snapshots unresolved conflicts (before any resolution) so the DLO
-// sees what was pending at compaction time, then resolves them
+// snapshots unresolved conflicts before resolution, resolves them
 // cyclically through JournalLayer.resolveImportConflict (methods
 // keep_existing, choose_new, merge — merge builds a body with the new
-// content and the old one marked ⏮), calls
-// JournalCompactor.compact, and (for injecting passes) injects a fresh
-// conflict and resolves it as dead_letter, so dead_letter stays visible
+// content and the old one marked ⏮), calls JournalCompactor.compact
+// with the same `at`, and (for injecting passes) injects a fresh
+// conflict and resolves it as dead_letter so dead_letter stays visible
 // and is exercised after each compaction.
 //
 // Injections are inline and of two kinds: an unknown action (noop,
 // reported by the projection) or a damaged body (pump marks the row
 // disputable). Both are handled by the projection / pump; the pass does
 // not write dead letters itself.
-//
-// The path provider is overridden per pass so that snapshots and media
-// land under the pass's own root. The shared origin key is provided by
-// a stub identity store; the SQLite database never touches the platform
-// keystore or Credential Manager.
 
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/widgets.dart' show Brightness;
@@ -57,6 +64,7 @@ import 'package:polyrutina/core/data/database.dart' hide JournalImportConflict;
 import 'package:polyrutina/core/data/installation_identity_store.dart';
 import 'package:polyrutina/core/data/journal_layer.dart';
 import 'package:polyrutina/core/data/journal_repository.dart';
+import 'package:polyrutina/core/domain/journal_entry.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/application/import_service.dart';
@@ -83,6 +91,11 @@ import 'nightscribe_state.dart';
 
 /// Previous-version mark placed before old content in a merged body.
 const String _previousVersionMark = '\u23EE';
+
+/// Marker key added to a journal body to produce a conflicting incoming
+/// copy. The action field is preserved so projections can still apply
+/// the body when the conflict is resolved as choose_new or merge.
+const String _conflictMarkerKey = '__dirty_conflict';
 
 /// Path provider that redirects getApplicationDocumentsDirectory() to a
 /// per-pass root. All other platform channels keep their defaults.
@@ -123,12 +136,6 @@ class _NightscribeFixture {
     required this.operationalLayer,
   });
 
-  /// Boots a fresh fixture. When [seedNextSeq] is non-null, the local
-  /// origin's next_seq is set to that value immediately after init.
-  /// The insert runs `UPDATE next_seq = next_seq + 1 RETURNING
-  /// next_seq - 1`, so a seed of `S` produces an allocation of `S`.
-  /// The caller passes `startSeq + 1`, so the first entry has
-  /// `seq = startSeq + 1`.
   static Future<_NightscribeFixture> create({
     required String originKey,
     required String root,
@@ -205,9 +212,6 @@ class _NightscribeFixture {
     traceLayer: traceLayer,
   );
 
-  /// MAX(seq) of the local origin, or [fallback] when the journal is
-  /// empty. The caller passes its own startSeq as fallback so a pass
-  /// that consumed no entries returns endSeq == startSeq.
   Future<int> currentMaxSeq({int fallback = 0}) async {
     final row = await db
         .customSelect(
@@ -219,11 +223,6 @@ class _NightscribeFixture {
     return row.read<int?>('max_seq') ?? fallback;
   }
 
-  /// Disposes the fixture. The database close is guaranteed through a
-  /// finally block even if an earlier dispose throws, so an in-memory
-  /// database is never leaked to a following fixture. Snapshots are
-  /// not saved: the database is in-memory and the explicit exports
-  /// already wrote the ZIPs.
   Future<void> dispose() async {
     try {
       operationalLayer.dispose();
@@ -259,6 +258,7 @@ class NightscribePassResult {
   final int totalApprehensions;
   final String? stateZipPath;
   final String? journalCopyPath;
+  final String? conflictCopyPath;
   final String? dloPath;
   final String? treeDumpPath;
   final bool verified;
@@ -285,6 +285,7 @@ class NightscribePassResult {
     required this.totalApprehensions,
     required this.stateZipPath,
     required this.journalCopyPath,
+    required this.conflictCopyPath,
     required this.dloPath,
     required this.treeDumpPath,
     required this.verified,
@@ -312,6 +313,7 @@ class NightscribePassResult {
     'total_apprehensions': totalApprehensions,
     'state_zip': stateZipPath,
     'journal_copy': journalCopyPath,
+    'conflict_copy': conflictCopyPath,
     'dlo': dloPath,
     'tree_dump': treeDumpPath,
     'verified': verified,
@@ -324,6 +326,7 @@ class NightscribePassResult {
       'rows=$journalRows, routines=$stateRoutines, fields=$stateFields, '
       'actions=$actionsExecuted, blocks=$blocksSucceeded/$blocksAttempted, '
       'failures=$failures, conflicts=$conflicts, '
+      'conflict_copy=${conflictCopyPath ?? "-"}, '
       'totals(portals=$totalPortals, licenses=$totalLicenses, '
       'apprehensions=$totalApprehensions), '
       'tree=${treeDumpPath ?? "-"}, verified=$verified)';
@@ -345,8 +348,6 @@ Future<NightscribePassResult> runOnePass({
     stderr.writeln('nightscribe: $passName starting from seq $startSeq');
   }
 
-  // Pin the horizon end once so the plan and the tree dump agree on the
-  // same base time even if the pass crosses local midnight.
   final resolvedBaseTime =
       config.baseTime ?? NightscribeCursor.deterministicBaseTime();
   final passConfig = config.copyWith(baseTime: resolvedBaseTime);
@@ -364,15 +365,12 @@ Future<NightscribePassResult> runOnePass({
 
   String? stateZipPath;
   String? journalCopyPath;
+  String? conflictCopyPath;
   String? dloPath;
   String? treeDumpPath;
 
-  // Conflicts seen at compaction time (before resolution), for the DLO.
   final capturedConflicts = <JournalImportConflict>[];
-  // Cycle index across all compactions; persists for the run.
   var resolutionCycleIndex = 0;
-  // Separate RNG for the dead_letter injection, so it never perturbs
-  // the plan's RNG.
   final conflictRng = Random(passConfig.seed ^ 0xC0FFEE);
 
   try {
@@ -401,7 +399,7 @@ Future<NightscribePassResult> runOnePass({
       mediaDir: mediaDir,
       injectionsEnabled: inject,
       verbose: verbose,
-      onCompaction: () async {
+      onCompaction: (int at) async {
         // 1. Snapshot unresolved conflicts before any resolution, so
         // the DLO sees what was pending at compaction time.
         try {
@@ -413,15 +411,14 @@ Future<NightscribePassResult> runOnePass({
         }
 
         // 2. Resolve conflicts cyclically through the layer
-        // (keep_existing / choose_new / merge), so importResolution
-        // events are recorded and overrides reloaded.
+        // (keep_existing / choose_new / merge).
         resolutionCycleIndex = await _resolveAllConflicts(
           fixture.layers.journal,
           errors,
           resolutionCycleIndex,
         );
 
-        // 3. Compact.
+        // 3. Compact, stamping snapshots at the historical cursor time.
         try {
           await JournalCompactor.compact(
             journal: fixture.journal,
@@ -429,6 +426,7 @@ Future<NightscribePassResult> runOnePass({
             traceLayer: fixture.traceLayer,
             fieldLayer: fixture.fieldLayer,
             bort: fixture.operationalLayer,
+            at: at,
           );
         } catch (error) {
           errors.add('compaction failed: $error');
@@ -438,12 +436,10 @@ Future<NightscribePassResult> runOnePass({
         }
 
         // 4. After each compaction, inject a fresh conflict and resolve
-        // it as dead_letter (injecting passes only). dead_letter leaves
-        // the conflict visible, which exercises the persistence of
-        // unresolved conflicts across compaction.
+        // it as dead_letter (injecting passes only); stamped at the
+        // same historical cursor time.
         if (inject) {
           try {
-            final at = DateTime.now().millisecondsSinceEpoch ~/ 1000;
             final conflict = await injectOneConflict(
               fixture.layers,
               conflictRng,
@@ -464,9 +460,6 @@ Future<NightscribePassResult> runOnePass({
     );
     await plan.run();
 
-    // DLO write: after the plan (thus after the final compaction),
-    // combining captured conflicts (dead_letter snapshots) and the
-    // still-unresolved ones.
     if (inject) {
       try {
         dloPath = await writeDlo(
@@ -476,9 +469,6 @@ Future<NightscribePassResult> runOnePass({
         );
       } catch (error) {
         errors.add('writeDlo failed: $error');
-        if (verbose) {
-          stderr.writeln('nightscribe: writeDlo failed: $error');
-        }
       }
     }
 
@@ -493,8 +483,27 @@ Future<NightscribePassResult> runOnePass({
 
     final endSeq = await fixture.currentMaxSeq(fallback: startSeq);
 
-    // Tree dump: a diagnostic snapshot of the whole world after export
-    // and before verification.
+    // Conflict satellite: only in the dirty pass. The archive carries the
+    // same identities as the dirty copy, but `k` entries' bodies are
+    // mutated (bypassing log()): importing it after the dirty copy yields
+    // k import conflicts for manual resolution in Rubka.
+    if (inject) {
+      try {
+        conflictCopyPath = await _exportConflictSatellite(
+          layers: fixture.layers,
+          outDir: outDir,
+          name: 'nightscribe_copy_${passName}_conflict.zip',
+          count: passConfig.k,
+          rng: Random(passConfig.seed ^ 0xD1CE),
+        );
+      } catch (error) {
+        errors.add('exportConflictSatellite failed: $error');
+        if (verbose) {
+          stderr.writeln('nightscribe: exportConflictSatellite failed: $error');
+        }
+      }
+    }
+
     if (passConfig.dumpTree) {
       try {
         treeDumpPath = await writeTreeDump(
@@ -511,9 +520,6 @@ Future<NightscribePassResult> runOnePass({
         );
       } catch (error) {
         errors.add('writeTreeDump failed: $error');
-        if (verbose) {
-          stderr.writeln('nightscribe: writeTreeDump failed: $error');
-        }
       }
     }
 
@@ -526,6 +532,7 @@ Future<NightscribePassResult> runOnePass({
         verifyRoot: verifyRoot,
         expectedMinSeq: startSeq + 1,
         expectedMaxSeq: endSeq,
+        testConflicts: inject,
       );
       verified = verifyResult.verified;
       errors.addAll(verifyResult.errors);
@@ -554,6 +561,7 @@ Future<NightscribePassResult> runOnePass({
       totalApprehensions: plan.state.totalApprehensions,
       stateZipPath: stateZipPath,
       journalCopyPath: journalCopyPath,
+      conflictCopyPath: conflictCopyPath,
       dloPath: dloPath,
       treeDumpPath: treeDumpPath,
       verified: verified,
@@ -565,10 +573,8 @@ Future<NightscribePassResult> runOnePass({
 }
 
 /// Resolves every unresolved import conflict cyclically through the
-/// layer (keep_existing / choose_new / merge), so importResolution events
-/// land in the journal and overrides reload. Returns the updated cycle
-/// index. Failures are recorded in [errors] without aborting: the
-/// compacting caller continues regardless (nothing blocks compaction).
+/// layer (keep_existing / choose_new / merge). Returns the updated cycle
+/// index.
 Future<int> _resolveAllConflicts(
   JournalLayer journal,
   List<String> errors,
@@ -607,8 +613,7 @@ Future<int> _resolveAllConflicts(
 /// Builds a merged body for a merge resolution: incoming content wins;
 /// for text fields the new text is followed by the ⏮ mark and the old
 /// text; for items lists the new items come first, then the old items
-/// with their text marked. Body parsing failures fall back to incoming
-/// with the raw old body attached.
+/// with their text marked.
 String _buildMergedBody(JournalImportConflict conflict) {
   final oldBody = conflict.existing.body;
   final newBody = conflict.incoming.body;
@@ -624,8 +629,6 @@ String _buildMergedBody(JournalImportConflict conflict) {
   } catch (_) {}
 
   if (newMap == null) {
-    // Incoming damaged — fall back to existing with the raw new body
-    // attached as a separate key.
     return jsonEncode({
       if (oldMap != null) ...oldMap,
       'previous_version': oldBody,
@@ -634,7 +637,6 @@ String _buildMergedBody(JournalImportConflict conflict) {
 
   final merged = <String, dynamic>{...newMap};
 
-  // Text: new ⏮ old.
   final oldText = oldMap?['text'];
   final newText = newMap['text'];
   if (oldText is String && oldText.isNotEmpty) {
@@ -645,7 +647,6 @@ String _buildMergedBody(JournalImportConflict conflict) {
     }
   }
 
-  // Items: new items, then old items marked.
   final oldItems = oldMap?['items'];
   final newItems = newMap['items'];
   if (oldItems is List || newItems is List) {
@@ -672,14 +673,142 @@ String _buildMergedBody(JournalImportConflict conflict) {
   return jsonEncode(merged);
 }
 
+/// Mutates a journal body: parses as JSON object and adds the conflict
+/// marker, preserving the action and all other fields.
+String _mutateJournalBody(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map<String, dynamic>) {
+      return jsonEncode({...decoded, _conflictMarkerKey: true});
+    }
+  } catch (_) {}
+  return jsonEncode({_conflictMarkerKey: true, '__original_damaged': true});
+}
+
+/// Exports a "conflict satellite" ZIP: `count` random entries from the
+/// journal, with the same origin_key.seq as the main journal copy, but
+/// with mutated bodies (inserted bypassing log()).
+Future<String> _exportConflictSatellite({
+  required NightscribeLayers layers,
+  required Directory outDir,
+  required String name,
+  required int count,
+  required Random rng,
+}) async {
+  if (count <= 0) {
+    throw StateError('Conflict satellite count must be positive.');
+  }
+  final all = await layers.journal.repository.all();
+  final candidates = all
+      .where(
+        (e) =>
+            e.type != JournalType.importResolution &&
+            (e.flags & JournalFlag.disputable) == 0,
+      )
+      .toList();
+  if (candidates.length < count) {
+    throw StateError(
+      'Not enough journal candidates for satellite: '
+      '${candidates.length} < $count',
+    );
+  }
+  final shuffled = List<JournalEntry>.from(candidates)..shuffle(rng);
+  final selected = shuffled.take(count).toList();
+
+  final mutatedEntries = <JournalEntry>[];
+  for (final e in selected) {
+    mutatedEntries.add(
+      JournalEntry(
+        id: e.id,
+        originKey: e.originKey,
+        seq: e.seq,
+        sourceId: e.sourceId,
+        time: e.time,
+        flags: e.flags,
+        type: e.type,
+        body: _mutateJournalBody(e.body),
+      ),
+    );
+  }
+
+  final mediaBySource = <String, JournalArchiveMedia>{};
+  final mediaFiles = <({String archiveName, String sourcePath})>[];
+  for (final entry in mutatedEntries) {
+    if (entry.type != JournalType.trace) continue;
+    Object? decoded;
+    try {
+      decoded = jsonDecode(entry.body);
+    } catch (_) {
+      continue;
+    }
+    if (decoded is! Map<String, dynamic>) continue;
+    final files = decoded['files'];
+    if (files is! List) continue;
+    for (final value in files) {
+      if (value is! Map<String, dynamic>) continue;
+      final sourcePath = value['path'];
+      if (sourcePath is! String || sourcePath.isEmpty) continue;
+      final key = '${entry.originKey}\n$sourcePath';
+      if (mediaBySource.containsKey(key)) continue;
+      final file = File(sourcePath);
+      if (!await file.exists()) continue;
+      var ext = p.extension(sourcePath);
+      if (!RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(ext)) ext = '';
+      final digest = sha256.convert(utf8.encode(key)).toString();
+      final archivePath = 'media/${digest.substring(0, 40)}$ext';
+      mediaBySource[key] = JournalArchiveMedia(
+        originKey: entry.originKey,
+        sourcePath: sourcePath,
+        archivePath: archivePath,
+      );
+      mediaFiles.add((archiveName: archivePath, sourcePath: sourcePath));
+    }
+  }
+
+  await outDir.create(recursive: true);
+  final zipPath = p.join(outDir.path, name);
+  final encoder = ZipFileEncoder();
+  encoder.create(zipPath);
+  final tmpDir = Directory(
+    '${outDir.path}/tmp_sat_${DateTime.now().microsecondsSinceEpoch}',
+  );
+  await tmpDir.create();
+  try {
+    final manifestFile = File(p.join(tmpDir.path, 'journal-copy.json'));
+    await manifestFile.writeAsString(JournalArchiveFormat.encodeManifest());
+    encoder.addFile(manifestFile, JournalArchiveFormat.manifestName);
+
+    final eventsFile = File(p.join(tmpDir.path, 'journal.ndjson'));
+    await eventsFile.writeAsString(
+      JournalArchiveFormat.encodeEvents(mutatedEntries),
+    );
+    encoder.addFile(eventsFile, JournalArchiveFormat.eventsName);
+
+    final mediaIndexFile = File(p.join(tmpDir.path, 'media-index.json'));
+    await mediaIndexFile.writeAsString(
+      JournalArchiveFormat.encodeMediaIndex(mediaBySource.values),
+    );
+    encoder.addFile(mediaIndexFile, JournalArchiveFormat.mediaIndexName);
+
+    for (final m in mediaFiles) {
+      encoder.addFile(File(m.sourcePath), m.archiveName);
+    }
+  } finally {
+    encoder.close();
+    if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
+  }
+  return zipPath;
+}
+
 /// Verifies the journal-copy ZIP by importing it into a second fresh
-/// database and checking invariants. Returns verified + error list.
+/// database and checking invariants.
 Future<({bool verified, List<String> errors})> _verifyRoundtrip({
   required String journalCopyPath,
   required String originKey,
   required Directory verifyRoot,
   required int expectedMinSeq,
   required int expectedMaxSeq,
+  bool testConflicts = false,
 }) async {
   final errors = <String>[];
   final file = File(journalCopyPath);
@@ -687,10 +816,6 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
     return (verified: false, errors: ['journal copy ZIP is missing']);
   }
 
-  // Pre-scan the NDJSON for duplicate positions and identities before
-  // importing. Seq bounds are checked too. Disputable rows are counted
-  // for reporting only: they are imported (marked) and skipped on
-  // projection, so they are present in the DB.
   var disputableCount = 0;
   final input = InputFileStream(journalCopyPath);
   try {
@@ -769,7 +894,6 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
     return (verified: false, errors: errors);
   }
 
-  // Now import into a fresh fixture.
   final verifier = await _NightscribeFixture.create(
     originKey: originKey,
     root: verifyRoot.path,
@@ -804,9 +928,6 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
         .getSingle()
         .then((r) => r.read<int>('c'));
 
-    // Disputable rows are imported (marked) and stay in the DB; they
-    // are skipped on projection, not on insert. So the DB row count
-    // equals the imported count (disputable rows included).
     if (importedRows != importResult.journalRows) {
       errors.add(
         'imported row count mismatch: DB has $importedRows, '
@@ -825,9 +946,6 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       errors.add('routine projection is empty after import');
     }
 
-    // The plan defers rename after create with 95% probability, so a
-    // fraction of routines can legitimately have empty names after the
-    // roundtrip. Allow up to 10% (a margin over the expected 5%).
     final emptyRoutineNames = verifier.routineLayer.routines
         .where((r) => r.name.isEmpty)
         .length;
@@ -846,9 +964,10 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       );
     }
 
-    // Trial write: verify the sequence allocator resumes at
-    // max(seq) + 1 after import (rules: never reuse values). Use the
-    // template type (no projection) to avoid disturbing the projections.
+    if (testConflicts && errors.isEmpty) {
+      errors.addAll(await _testConflictResolution(verifier));
+    }
+
     if (errors.isEmpty) {
       try {
         final beforeMax = await verifier.currentMaxSeq(fallback: 0);
@@ -881,8 +1000,142 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
   }
 }
 
-/// Single-run pipeline entry point. Loads config and state, runs one
-/// pass, saves state with the actual consumed seq.
+/// Creates eight fresh conflicts in [verifier] by re-importing mutated
+/// copies of eight random entries, then resolves them cyclically so
+/// each of keep_existing / choose_new / merge / dead_letter is used
+/// twice.
+Future<List<String>> _testConflictResolution(_NightscribeFixture verifier) async {
+  final errors = <String>[];
+  final entries = await verifier.journal.repository.all();
+  final candidates = entries
+      .where(
+        (e) =>
+            e.type != JournalType.importResolution &&
+            (e.flags & JournalFlag.disputable) == 0,
+      )
+      .toList();
+  if (candidates.length < 8) {
+    errors.add(
+      'conflict test: not enough candidates (${candidates.length} < 8)',
+    );
+    return errors;
+  }
+
+  final rng = Random(0xBEEF);
+  final shuffled = List<JournalEntry>.from(candidates)..shuffle(rng);
+  final selected = shuffled.take(8).toList();
+
+  final methods = <String>[
+    'keep_existing',
+    'keep_existing',
+    'choose_new',
+    'choose_new',
+    'merge',
+    'merge',
+    'dead_letter',
+    'dead_letter',
+  ]..shuffle(rng);
+
+  final before = await _countResolutionMethods(verifier.journal);
+
+  final conflictIds = <int>[];
+  final conflictMethods = <String>[];
+  for (var i = 0; i < selected.length; i++) {
+    final e = selected[i];
+    final mutated = JournalEntry(
+      id: e.id,
+      originKey: e.originKey,
+      seq: e.seq,
+      sourceId: e.sourceId,
+      time: e.time,
+      flags: e.flags,
+      type: e.type,
+      body: _mutateJournalBody(e.body),
+    );
+    final result = await verifier.journal.importEntry(mutated);
+    if (result.status == JournalImportStatus.conflict &&
+        result.conflictId != null) {
+      conflictIds.add(result.conflictId!);
+      conflictMethods.add(methods[i]);
+    } else {
+      errors.add(
+        'conflict test: entry ${e.key} did not conflict '
+        '(status=${result.status})',
+      );
+    }
+  }
+
+  for (var i = 0; i < conflictIds.length; i++) {
+    final id = conflictIds[i];
+    final method = conflictMethods[i];
+    try {
+      String? mergedBody;
+      if (method == 'merge') {
+        final unresolved =
+            await verifier.journal.repository.unresolvedImportConflicts();
+        final match = unresolved.where((c) => c.id == id).toList();
+        if (match.isEmpty) {
+          errors.add('conflict test: conflict $id vanished before merge');
+          continue;
+        }
+        mergedBody = _buildMergedBody(match.first);
+      }
+      await verifier.journal.resolveImportConflict(
+        id,
+        method,
+        mergedBody: mergedBody,
+        resolvedBy: 'nightscribe-verifier',
+      );
+    } catch (e) {
+      errors.add('conflict test: resolve $id as $method failed: $e');
+    }
+  }
+
+  final unresolved =
+      await verifier.journal.repository.unresolvedImportConflicts();
+  if (unresolved.length != 2) {
+    errors.add(
+      'conflict test: expected 2 unresolved (dead_letter), '
+      'got ${unresolved.length}',
+    );
+  }
+
+  final after = await _countResolutionMethods(verifier.journal);
+  for (final m in const [
+    'keep_existing',
+    'choose_new',
+    'merge',
+    'dead_letter',
+  ]) {
+    final delta = (after[m] ?? 0) - (before[m] ?? 0);
+    if (delta != 2) {
+      errors.add(
+        'conflict test: expected 2 new "$m" resolutions, got $delta',
+      );
+    }
+  }
+
+  return errors;
+}
+
+/// Counts importResolution events by method in [journal].
+Future<Map<String, int>> _countResolutionMethods(JournalLayer journal) async {
+  final all = await journal.repository.all();
+  final counts = <String, int>{};
+  for (final e in all) {
+    if (e.type != JournalType.importResolution) continue;
+    try {
+      final decoded = jsonDecode(e.body);
+      if (decoded is Map<String, dynamic>) {
+        final r = decoded['resolution'];
+        if (r is String) counts[r] = (counts[r] ?? 0) + 1;
+      }
+    } catch (_) {}
+  }
+  return counts;
+}
+
+/// Single-run pipeline entry point.
 Future<void> runPipeline({String? configPath}) async {
   final config = await NightscribeConfig.load(configPath);
 
@@ -914,7 +1167,6 @@ Future<void> runPipeline({String? configPath}) async {
   final finalState = NightscribeState(
     originKey: state.originKey,
     seq: result.endSeq,
-    coefficients: state.coefficients,
     generation: state.generation + 1,
   );
   await saveState(finalState);
@@ -932,12 +1184,12 @@ Future<void> runPipeline({String? configPath}) async {
 /// Test entry point, so the file runs under
 /// `flutter test tools/nightscribe/nightscribe.dart`.
 /// Arguments come from nightscribe_config.json; the CLI takes none.
-/// The smoke harness is the primary driver; this is the single-run
-/// pipeline for a quick check.
+/// Timeout is 30 minutes: with a yearly horizon and three passes in the
+/// smoke harness a 10-minute cap is too tight.
 void main() {
   test('nightscribe pipeline', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     await runPipeline();
-  }, timeout: const Timeout(Duration(minutes: 10)));
+  }, timeout: const Timeout(Duration(minutes: 30)));
 }

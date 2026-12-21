@@ -81,14 +81,25 @@ class RubkaAppearance extends ConsumerWidget {
                 ),
               ],
             ),
-            Slider(
-              value: bort.scale,
-              min: OperationalLayer.minScale,
-              max: OperationalLayer.maxScale,
-              divisions: 12,
-              label: '${bort.scale.toStringAsFixed(1)}×',
-              activeColor: fgsignal,
-              onChanged: (value) => bort.set('scale', value.toStringAsFixed(1)),
+            // Value indicator: background in fg, text in bg.
+            SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                valueIndicatorColor: fg,
+                valueIndicatorTextStyle: TextStyle(
+                  color: bg,
+                  fontSize: metrics.textSize(BortTextRole.caption),
+                ),
+              ),
+              child: Slider(
+                value: bort.scale,
+                min: OperationalLayer.minScale,
+                max: OperationalLayer.maxScale,
+                divisions: 12,
+                label: '${bort.scale.toStringAsFixed(1)}×',
+                activeColor: fgsignal,
+                onChanged: (value) =>
+                    bort.set('scale', value.toStringAsFixed(1)),
+              ),
             ),
           ],
         ),

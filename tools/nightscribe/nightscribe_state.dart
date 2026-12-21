@@ -17,30 +17,25 @@ class NightscribeState {
   /// Last consumed seq value; the next reservation starts at seq + 1.
   final int seq;
 
-  /// Coefficients used by the last generation, for reference and diffing.
-  final Map<String, int> coefficients;
-
   /// Monotonic generation counter, incremented by each reservation.
   final int generation;
 
   const NightscribeState({
     required this.originKey,
     required this.seq,
-    required this.coefficients,
     required this.generation,
   });
 
   /// Returns a new state with `count` sequence values reserved. The
   /// returned state carries the updated cursor and generation; the
   /// start of the reserved window is `seq + 1`.
-  NightscribeState reserve(int count, {Map<String, int>? coefficients}) {
+  NightscribeState reserve(int count) {
     if (count < 0) {
       throw ArgumentError.value(count, 'count', 'must be non-negative');
     }
     return NightscribeState(
       originKey: originKey,
       seq: seq + count,
-      coefficients: coefficients ?? this.coefficients,
       generation: generation + 1,
     );
   }
@@ -48,7 +43,6 @@ class NightscribeState {
   Map<String, dynamic> toJson() => {
     'origin_key': originKey,
     'seq': seq,
-    'coefficients': coefficients,
     'generation': generation,
   };
 
@@ -63,18 +57,9 @@ class NightscribeState {
     if (seq == null || seq < 0) {
       throw const FormatException('state: seq must be a non-negative integer');
     }
-    final coefficientsRaw = json['coefficients'];
-    final coefficients = <String, int>{};
-    if (coefficientsRaw is Map) {
-      for (final key in coefficientsRaw.keys) {
-        final value = (coefficientsRaw[key] as num?)?.toInt();
-        if (value != null) coefficients[key.toString()] = value;
-      }
-    }
     return NightscribeState(
       originKey: originKey,
       seq: seq,
-      coefficients: coefficients,
       generation: (json['generation'] as num?)?.toInt() ?? 0,
     );
   }
@@ -103,7 +88,6 @@ Future<NightscribeState> loadOrCreateState([String? path]) async {
   final fresh = NightscribeState(
     originKey: originKey,
     seq: 0,
-    coefficients: const {},
     generation: 0,
   );
   await saveState(fresh, target.path);

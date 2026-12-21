@@ -11,6 +11,40 @@ time mark; older entries are never reordered below newer ones.
 
 ## [Unreleased]
 
+### 2026-12-19 12:00 — inbox distributed: no-block diagnostics, schema v7, DLO v2
+
+The `MD/_INBOX.md` entry on the no-block journal rework is applied to the
+target documents. The blocking model (`degradedProjections`,
+`projectionFailures`, `retryProjection`, `JournalProjectionHealth`,
+`resolved_at` in the dead-letter table) is replaced by diagnostics
+(`disputable`/`noop`); flags are reordered (`busted` 3, `complex` 4,
+`disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8; `fromServer`
+and `serviceMask` dropped); schema is v7; DLO is version 2 with three
+sections; all three projections follow the lenient path.
+
+- `AGENTS.md` — projection failures section rewritten; fields and routines no
+  longer strict; the no-op task marked done; the `journal_media_mappings`
+  follow-up removed.
+- `MD/ARCHITECTURE.md` — projection failures and DLO sections rewritten for
+  the no-block model and DLO v2.
+- `MD/CONVENTIONS.md` — the diagnostic rule and completion conditions
+  rewritten.
+- `MD/GLOSSARY.md` — dead-letter, disputed, and lenient-path entries
+  rewritten.
+- `MD/ADR.md` — ADR-006 consequences corrected; ADR-007 marked superseded;
+  ADR-009 added.
+- `README.md`, `MD/README_RU.md` — projection-failures, current-status, and
+  follow-up paragraphs updated; `MD/CONVENTIONS.md` added to the
+  documentation list.
+- `MD/JOURNOPS.md` — diagnostic records, flag handling, and compaction rules
+  rewritten.
+- `MD/LIBRARY_MAP.md` — database, journal layer/repository, types, DLO,
+  Rubka, and projections corrected; the stale audit link fixed (content only;
+  baselines await the audit).
+- `MD/UI_FLOWS.md` — DLO export and diagnostics counters updated.
+- `MD/ROADMAP.md` — no-block diagnostics moved to Done; delivered items
+  removed from deferred lists; obsolete verification items dropped.
+
 ### 2026-12-17 19:00 — inbox distributed; CI workflow and local check script
 
 The `MD/_INBOX.md` no-op diagnostics task is applied to the target documents

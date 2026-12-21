@@ -267,31 +267,46 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     );
   }
 
-  Future<void> _pickNotice(Routine r) async {
-    // Notices require a scheduled date.
-    if (r.scheduledAt == null) return;
+  // Repeat period wheel; the wheel returns seconds (0 = no repeat).
+  Future<void> _pickRepeat(Routine r) async {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
     final i18n = readProvider(context, i18nProvider)!;
 
-    final total = await WheelValuePicker.showDurationWheelPicker(
+    final period = await WheelValuePicker.showDurationWheelPicker(
       context,
-      initialSeconds: r.noticeSet ? r.noticeBeforeSec : 0,
+      initialSeconds: r.repeatPeriodSec,
       showDays: true,
-      title: i18n.t('routine.notice_title'),
+      title: i18n.t('routine.repeat_title'),
     );
-    if (total == null) return;
-    if (total == 0) {
-      await routineLayer.clearNotice(journal, r.id);
+    if (period == null || !mounted) return;
+    if (period <= 0) {
+      await routineLayer.clearRepeat(journal, r.id);
       return;
     }
-    await routineLayer.setNotice(journal, r.id, total);
+
+    // End date wheel appears right after the period wheel.
+    final now = DateTime.now();
+    final defaultUntil = r.repeatUntil != null
+        ? DateTime.fromMillisecondsSinceEpoch(r.repeatUntil! * 1000)
+        : now.add(Duration(seconds: period));
+    final picked = await WheelValuePicker.showDateWheelPicker(
+      context,
+      defaultUntil,
+      title: i18n.t('routine.repeat_until_title'),
+    );
+    if (!mounted) return;
+    // Cancel on the date wheel = repeat without an end date.
+    final until = picked == null
+        ? null
+        : picked.millisecondsSinceEpoch ~/ 1000;
+    await routineLayer.setRepeat(journal, r.id, period, until: until);
   }
 
-  Future<void> _clearNotice(Routine r) async {
+  Future<void> _clearRepeat(Routine r) async {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
-    await routineLayer.clearNotice(journal, r.id);
+    await routineLayer.clearRepeat(journal, r.id);
   }
 
   Future<void> _moveRoutine(Routine r) async {
@@ -426,9 +441,9 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
 
     final blocks = <Widget>[];
 
-    // The note slot now carries the totals and the summary pults, so
-    // the card no longer emits a separate summary block. The slot is
-    // still collapsible through the same flags.
+    // The note slot carries the totals, the summary pults, and the
+    // repeat control, so the card no longer emits a separate summary
+    // block.
     Widget noteBlock() {
       final parity = shown.indexOf('note').clamp(0, shown.length);
       return RoutineBlockView(
@@ -450,18 +465,17 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
         onDelete: r.deleted ? null : () => _deleteRoutine(r),
         onMove: r.deleted ? null : () => _moveRoutine(r),
         onRestore: r.deleted ? () => _restoreRoutine(r) : null,
-        onToggleShowAll: () => setState(() => _showAllSlots = !_showAllSlots),
         parity: parity,
         scheduledActive: r.scheduledAt != null,
         onPickDate: r.deleted
             ? null
             : () => _pickSchedule(r, title: i18n.t('routine.block.note')),
         onClearDate: r.deleted ? null : () => _clearSchedule(r),
-        // Show notice controls only for scheduled routines.
-        onPickNotice: r.deleted || r.scheduledAt == null
+        // The repeat pult follows the schedule: no schedule, no repeat.
+        onPickRepeat: r.deleted || r.scheduledAt == null
             ? null
-            : () => _pickNotice(r),
-        onClearNotice: r.deleted || !r.noticeSet ? null : () => _clearNotice(r),
+            : () => _pickRepeat(r),
+        onClearRepeat: r.deleted || !r.hasRepeat ? null : () => _clearRepeat(r),
       );
     }
 
@@ -488,57 +502,85 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
           showAllSlots: _showAllSlots,
           onToggleCollapsed: () => _toggleExpanded(k),
           onStartEdit: r.deleted ? null : () => _startEdit(r, k),
-          onToggleShowAll: () => setState(() => _showAllSlots = !_showAllSlots),
           parity: parity,
         ),
       );
     }
 
+    // Show-all toggle lives in the bottom-left corner of the screen
+    // (a fixed overlay over the scroll view), mirroring with the hand.
+    final showAllToggle = Pult(
+      spec: PultSpec(
+        id: 'show_all_${r.id}',
+        icon: _showAllSlots ? Icons.visibility : Icons.visibility_off,
+        selected: _showAllSlots,
+        onTap: () => setState(() => _showAllSlots = !_showAllSlots),
+      ),
+      fg: bort.fg,
+      bg: bort.bg,
+      signal: bort.fgsignal,
+      overrideSize: pultState.smallSide,
+    );
+
     return Scaffold(
       backgroundColor: bort.bg,
       body: SafeArea(
-        child: Column(
+        child: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8, right: 12),
-              child: ControlRow(
-                rootSide: rootSide,
-                alignment: AlignmentDirectional.centerStart,
-                child: BortField(
-                  initial: r.name,
-                  fg: bort.fgsignal,
-                  // A tombstone is read-only: its name changes only
-                  // after a restore brings it back into the lists.
-                  readOnly: r.deleted,
-                  showBorder: false,
-                  autofocus: widget.autofocusName && !r.deleted,
-                  hint: r.fieldParents.isEmpty
-                      ? i18n.t('media.orphan')
-                      : i18n.t('routine.no_name'),
-                  idleTextRole: BortTextRole.header,
-                  onCommit: (v) => routineLayer.renameRoutine(
-                    readProvider(context, journalLayerProvider),
-                    r.id,
-                    v,
-                  ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
-                child: SingleChildScrollView(
-                  controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: blocks,
+            Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8, right: 12),
+                  child: ControlRow(
+                    rootSide: rootSide,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SizedBox(
+                      // Name field height equals the root pult's side.
+                      height: rootSide,
+                      child: BortField(
+                        initial: r.name,
+                        fg: bort.fgsignal,
+                        // A tombstone is read-only: its name changes only
+                        // after a restore brings it back into the lists.
+                        readOnly: r.deleted,
+                        showBorder: false,
+                        autofocus: widget.autofocusName && !r.deleted,
+                        hint: r.fieldParents.isEmpty
+                            ? i18n.t('media.orphan')
+                            : i18n.t('routine.no_name'),
+                        idleTextRole: BortTextRole.header,
+                        onCommit: (v) => routineLayer.renameRoutine(
+                          readProvider(context, journalLayerProvider),
+                          r.id,
+                          v,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                      child: Center(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: blocks,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            PositionedDirectional(
+              start: bort.leftHanded ? null : 12,
+              end: bort.leftHanded ? 12 : null,
+              bottom: 12,
+              child: showAllToggle,
             ),
           ],
         ),

@@ -6,16 +6,14 @@ import 'package:polyrutina/core/localization/i18n.dart';
 import 'package:polyrutina/core/domain/journal_types.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
-// Keep bit, translation key, icon, and sign entries at the same index.
-// JournalFlag.disputable is not listed here: it is a diagnostic bit
-// for the journal layer, not a user-facing routine flag. JournalFlag.busted
-// IS listed: it is an object mark the user toggles on a routine.
+// Keep bit, translation key, and icon entries at the same index.
+// JournalFlag.disputable is a journal-row mark and JournalFlag.busted
+// is an object mark; neither is a user-facing routine flag.
 const List<int> kFlagBits = [
   JournalFlag.urgent,
   JournalFlag.emergency,
   JournalFlag.important,
   JournalFlag.complex,
-  JournalFlag.busted,
 ];
 
 const List<String> kFlagKeys = [
@@ -23,23 +21,18 @@ const List<String> kFlagKeys = [
   'flag.emergency',
   'flag.important',
   'flag.complex',
-  'flag.busted',
 ];
 
 const List<IconData> kFlagIcons = [
-  Icons.access_time,
-  Icons.warning_amber,
-  Icons.star_border,
+  Icons.flag,
+  Icons.local_fire_department,
+  Icons.star,
   Icons.fitness_center,
-  Icons.build_outlined,
 ];
 
-// Optional text sign drawn instead of the icon (⚒ for busted).
-const List<String?> kFlagSigns = [null, null, null, null, '⚒'];
-
 // Bits visible through kFlagBits. A routine may carry other bits in
-// its flags field (disputable, anchored, correction, ...), but only the
-// bits in this mask are painted on the plate or by the flag pult.
+// its flags field, but only the bits in this mask are painted on the
+// plate or by the flag pult.
 final int kFlagBitsMask = kFlagBits.fold(0, (acc, bit) => acc | bit);
 
 List<PultSpec> buildFlagSubs({
@@ -54,7 +47,6 @@ List<PultSpec> buildFlagSubs({
       PultSpec(
         id: 'flag_$i',
         icon: kFlagIcons[i],
-        sign: kFlagSigns[i],
         label: i18n.t(kFlagKeys[i]),
         selected: (flags & f) != 0,
         stayOpen: true,

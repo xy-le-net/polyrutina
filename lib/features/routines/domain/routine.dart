@@ -135,11 +135,20 @@ class Routine {
   int? completedAt;
   int? scheduledAt;
 
-  // Notice interval, in seconds before the due date. Zero is a
-  // legitimate value; noticeSet, not the number, carries the fact
-  // that a notice was assigned.
-  int noticeBeforeSec;
-  bool noticeSet;
+  // Repeat period, in seconds: 0 = no repeat (single scheduled tick).
+  // The first tick is `scheduledAt`; subsequent ticks follow at
+  // `scheduledAt + k * repeatPeriodSec`.
+  int repeatPeriodSec;
+  // End of the repeat series (unix seconds); null = no end.
+  // Kept when the period is cleared, so re-setting the period restores it.
+  int? repeatUntil;
+  // Last tick acknowledged by the user. Ticks <= this are done; the next
+  // pending tick is the first in the grid after this one. Also set to the
+  // last tick at or before `now` when a schedule is set in the past.
+  int? lastAnsweredTick;
+  // Snooze: delay the notification for the current unanswered tick.
+  // Does not answer the tick; the notification re-appears at this moment.
+  int? snoozeUntil;
 
   int flags;
   bool completed;
@@ -167,8 +176,10 @@ class Routine {
     this.lastPulseAt,
     this.completedAt,
     this.scheduledAt,
-    this.noticeBeforeSec = 0,
-    this.noticeSet = false,
+    this.repeatPeriodSec = 0,
+    this.repeatUntil,
+    this.lastAnsweredTick,
+    this.snoozeUntil,
     this.flags = 0,
     this.completed = false,
     this.deleted = false,
@@ -304,26 +315,112 @@ class Routine {
     deleted = false;
   }
 
-  // A routine is overdue when its scheduled time has passed and it is
-  // neither complete nor deleted. Reminder settings do not affect this
-  // status.
+  // Repeat / schedule logic.
+
+  bool get hasRepeat => repeatPeriodSec > 0;
+
+  // Next pending tick: the first grid tick after lastAnsweredTick,
+  // respecting the end date. Does not look at `now`; the returned value
+  // may be in past or future.
+  int? get nextPendingTick {
+    if (deleted || completed) return null;
+    final first = scheduledAt;
+    if (first == null || first <= 0) return null;
+    final la = lastAnsweredTick ?? 0;
+    int? next;
+    if (repeatPeriodSec <= 0) {
+      next = first > la ? first : null;
+    } else if (first > la) {
+      next = first;
+    } else {
+      final skipped = (la - first) ~/ repeatPeriodSec;
+      next = first + (skipped + 1) * repeatPeriodSec;
+    }
+    if (next == null) return null;
+    if (repeatUntil != null && next > repeatUntil!) return null;
+    return next;
+  }
+
+  // Last tick at or before `now`, respecting the end date. Used to
+  // answer the current tick (and to mark the missed ticks as answered
+  // when a schedule is set in the past).
+  int? lastTickAt(int now) {
+    final first = scheduledAt;
+    if (first == null || first <= 0) return null;
+    if (first > now) return null;
+    int tick;
+    if (repeatPeriodSec <= 0) {
+      tick = first;
+    } else {
+      final k = (now - first) ~/ repeatPeriodSec;
+      tick = first + k * repeatPeriodSec;
+    }
+    if (repeatUntil != null && tick > repeatUntil!) {
+      final cap = repeatUntil!;
+      if (cap < first) return null;
+      if (repeatPeriodSec <= 0) {
+        tick = first;
+      } else {
+        tick = first + ((cap - first) ~/ repeatPeriodSec) * repeatPeriodSec;
+      }
+    }
+    return tick;
+  }
+
+  // Answer the last tick at or before `now`: clears the overdue state
+  // and the snooze. The unanswered ticks between the previous answer
+  // and the new one stay "unanswered" for history; the missed counter
+  // starts from the answered tick.
+  void answerTickAt(int now) {
+    final tick = lastTickAt(now);
+    if (tick == null) return;
+    lastAnsweredTick = tick;
+    snoozeUntil = null;
+  }
+
+  // Snooze the current unanswered tick until `until`. Does not answer it.
+  void snoozeTickUntil(int until) {
+    snoozeUntil = until;
+  }
+
+  // How many ticks are pending at `now` (≤ now) and unanswered.
+  int missedCountAt(int now) {
+    if (deleted || completed) return 0;
+    final first = scheduledAt;
+    if (first == null || first <= 0) return 0;
+    final la = lastAnsweredTick ?? 0;
+    if (repeatPeriodSec <= 0) {
+      return (first <= now && first > la) ? 1 : 0;
+    }
+    final start = first > la
+        ? first
+        : first + ((la - first) ~/ repeatPeriodSec + 1) * repeatPeriodSec;
+    if (start > now) return 0;
+    final cap = (repeatUntil != null && repeatUntil! < now)
+        ? repeatUntil!
+        : now;
+    if (cap < start) return 0;
+    return ((cap - start) ~/ repeatPeriodSec) + 1;
+  }
+
+  // Overdue: any unanswered tick at or before `now`.
   bool isOverdueAt(int now) {
     if (deleted || completed) return false;
-    final due = scheduledAt;
-    if (due == null || due <= 0) return false;
-    return due < now;
+    return missedCountAt(now) > 0;
   }
 
   bool get isOverdue =>
       isOverdueAt(DateTime.now().millisecondsSinceEpoch ~/ 1000);
 
-  // The reminder fires at the due moment, or earlier by the configured lead.
+  // The moment the next notification should fire. With an active snooze
+  // the notification waits until the snooze expires.
   int? noticeMoment() {
-    if (deleted) return null;
-    final due = scheduledAt;
-    if (due == null || due <= 0) return null;
-    if (noticeSet) return due - noticeBeforeSec;
-    return due;
+    if (deleted || completed) return null;
+    final next = nextPendingTick;
+    if (next == null) return null;
+    final snz = snoozeUntil;
+    if (snz != null && snz > next) return snz;
+    return next;
   }
 
   Map<String, dynamic> toJson() => {
@@ -334,8 +431,10 @@ class Routine {
     'last_pulse_at': lastPulseAt,
     'completed_at': completedAt,
     'scheduled_at': scheduledAt,
-    'notice_before_sec': noticeBeforeSec,
-    'notice_set': noticeSet,
+    'repeat_period_sec': repeatPeriodSec,
+    'repeat_until': repeatUntil,
+    'last_answered_tick': lastAnsweredTick,
+    'snooze_until': snoozeUntil,
     'flags': flags,
     'completed': completed,
     'deleted': deleted,
@@ -386,19 +485,8 @@ class Routine {
       }
     }
 
-    final rawNotice =
-        (j['notice_before_sec'] as num?)?.toInt() ??
-        (j['planned_seconds'] as num?)?.toInt() ??
-        0;
-    final hasNewNoticeFlag = j.containsKey('notice_set');
-    final bool noticeSet;
-    if (hasNewNoticeFlag) {
-      noticeSet = j['notice_set'] as bool? ?? false;
-    } else {
-      // A non-zero interval indicates that a notice was assigned.
-      noticeSet = rawNotice > 0;
-    }
-
+    // Old snapshots carry `notice_before_sec` / `notice_set`; those fields
+    // were replaced by the repeat series and are ignored on read.
     return Routine(
       id: id,
       name: j['name'] as String? ?? '',
@@ -406,8 +494,10 @@ class Routine {
       lastPulseAt: (j['last_pulse_at'] as num?)?.toInt(),
       completedAt: (j['completed_at'] as num?)?.toInt(),
       scheduledAt: (j['scheduled_at'] as num?)?.toInt(),
-      noticeBeforeSec: rawNotice,
-      noticeSet: noticeSet,
+      repeatPeriodSec: (j['repeat_period_sec'] as num?)?.toInt() ?? 0,
+      repeatUntil: (j['repeat_until'] as num?)?.toInt(),
+      lastAnsweredTick: (j['last_answered_tick'] as num?)?.toInt(),
+      snoozeUntil: (j['snooze_until'] as num?)?.toInt(),
       flags: (j['flags'] as num?)?.toInt() ?? 0,
       completed: j['completed'] as bool? ?? false,
       // Older snapshots have no tombstone flag; absence means alive.

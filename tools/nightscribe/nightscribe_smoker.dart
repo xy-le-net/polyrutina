@@ -1,4 +1,3 @@
-// tools/nightscribe/nightscribe_smoker.dart
 // Three-pass smoke harness for nightscribe.
 //
 //   clean — no injections; one mid-run compaction followed by a roundtrip
@@ -97,6 +96,9 @@ class PassSummary {
   /// dump was disabled or failed to write.
   final String? treeDumpPath;
 
+  /// Path of the conflict satellite ZIP (dirty pass only), or null.
+  final String? conflictCopyPath;
+
   /// Number of importResolution events per resolution method (from the
   /// journal-copy ZIP).
   final Map<String, int> resolutionCounts;
@@ -125,6 +127,7 @@ class PassSummary {
     required this.totalLicenses,
     required this.totalApprehensions,
     required this.treeDumpPath,
+    this.conflictCopyPath,
     required this.resolutionCounts,
   });
 
@@ -152,6 +155,7 @@ class PassSummary {
     'total_licenses': totalLicenses,
     'total_apprehensions': totalApprehensions,
     'tree_dump': treeDumpPath,
+    'conflict_copy': conflictCopyPath,
     'resolution_counts': resolutionCounts,
   };
 
@@ -168,6 +172,7 @@ class PassSummary {
       'totals(portals=$totalPortals, licenses=$totalLicenses, '
       'apprehensions=$totalApprehensions), '
       'tree=${treeDumpPath ?? "-"}, '
+      'conflict_copy=${conflictCopyPath ?? "-"}, '
       'verified=$verified${errors.isEmpty ? '' : ', errors: $errors'}';
 }
 
@@ -280,6 +285,7 @@ PassSummary _summarize(
     totalLicenses: result.totalLicenses,
     totalApprehensions: result.totalApprehensions,
     treeDumpPath: result.treeDumpPath,
+    conflictCopyPath: result.conflictCopyPath,
     resolutionCounts: Map<String, int>.from(resolutionCounts),
   );
 }
@@ -358,7 +364,6 @@ Future<List<PassSummary>> runSmoke({
     state = NightscribeState(
       originKey: state.originKey,
       seq: result.endSeq,
-      coefficients: state.coefficients,
       generation: state.generation + 1,
     );
     await saveState(state);
@@ -404,7 +409,6 @@ Future<List<PassSummary>> runSmoke({
     state = NightscribeState(
       originKey: state.originKey,
       seq: result.endSeq,
-      coefficients: state.coefficients,
       generation: state.generation + 1,
     );
     await saveState(state);
@@ -440,7 +444,6 @@ Future<List<PassSummary>> runSmoke({
     state = NightscribeState(
       originKey: state.originKey,
       seq: result.endSeq,
-      coefficients: state.coefficients,
       generation: state.generation + 1,
     );
     await saveState(state);
@@ -526,6 +529,18 @@ Future<List<PassSummary>> runSmoke({
     }
   }
 
+  // Dirty pass must have produced the conflict satellite ZIP (k mutated
+  // rows, same identities): it is the manual-conflict material.
+  final dirtySat = summaries.firstWhere((s) => s.pass == 'dirty');
+  if (dirtySat.conflictCopyPath == null) {
+    throw StateError('dirty pass produced no conflict satellite ZIP');
+  }
+  // ignore: avoid_print
+  print(
+    'conflict satellite: ${dirtySat.conflictCopyPath} '
+    '(k=${pinnedConfig.k})',
+  );
+
   for (final s in summaries) {
     if (s.unknownActions != 0) {
       throw StateError(
@@ -605,5 +620,5 @@ void main() {
       if (s.pass == 'dirty') continue;
       expect(s.verified, isTrue, reason: '${s.pass} verification: ${s.errors}');
     }
-  }, timeout: const Timeout(Duration(minutes: 10)));
+  }, timeout: const Timeout(Duration(minutes: 30)));
 }

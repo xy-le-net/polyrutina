@@ -113,55 +113,67 @@ persisted separately from routine/field/trace projections. These settings are
 not journal projections, though some operational actions also write journal
 entries where appropriate.
 
-## Projection failures and recovery
+## Projection failures and diagnostics
 
-When applying a journal entry fails, the repository records a dead letter.
-If the failing entry is **not** marked as `JournalFlag.disputable`, the
-projection is marked degraded and pauses in one SQLite transaction. If it
-**is** disputed, the dead letter is recorded for the DLO, but the projection
-neither degrades nor pauses; its cursor advances past the failed row.
+Nothing blocks. There is no degraded-projection state, no pause, and no retry
+operation: a projection that meets a problem records a diagnostic and
+continues.
 
-For blocked (non-disputed) projections, the original journal entry is left
-unchanged. Only the affected projection pauses; independent projections
-continue. Rubka's data panel displays the event key and failure reason and
-offers an ordered rebuild of that projection from the journal. Failure state
-is cleared only after replay reaches the latest journal entry. Unresolved
-failures prevent compaction or deletion of their source entries.
+When applying a journal entry throws or the row body is unreadable, the
+journal layer marks that row with `JournalFlag.disputable` in one SQLite
+transaction with the diagnostic record, records a diagnostic with
+`kind = disputable`, and skips the row on subsequent pumps; the cursor
+advances past it. The original journal entry is left unchanged.
 
-The trace projection is lenient: an unrecognized trace action is a no-op (see
-[`GLOSSARY.md`](GLOSSARY.md) for the lenient-path term). `FieldLayer` and
-`RoutineLayer` remain strict; an unrecognized field or routine action throws
-and yields a dead letter.
+An unrecognized action in any of the three projections is recorded as a
+diagnostic with `kind = noop` and the action name; projection state is not
+changed, the cursor is not paused, and compaction is not blocked. All three
+projections — `TraceLayer`, `FieldLayer`, `RoutineLayer` — follow this lenient
+path; a damaged body still throws and is marked `disputable`.
 
-A planned extension records each no-op as a diagnostic entry (projection,
-source row id, `origin_key.seq`, action, event and recording times, stage
-`noop`) without changing the projection health: no degradation, no cursor
-pause, no compaction block; entries are deduplicated by projection, source
-row, and action, and are exported in a separate DLO section. The task is in
-progress (see `ROADMAP.md`).
+Diagnostics live in the repurposed `journal_dead_letters` table (`kind`,
+`action`, source key and flags, projection, stage, error, failed-at); the
+table name is historical and individual records are diagnostic. They are read
+through `JournalRepository.listDiagnostics` and exposed through
+`JournalLayer.diagnostics`, `disputableCount`, `noopCount`, and the
+`affectedByDisputable` set parsed from `disputable` bodies by type (routine,
+field node, trace); an unreadable body contributes nothing.
+
+Rows marked `disputable` are preserved through compaction: collected before
+`clearEntries()` and re-inserted through `insertWithIdentity` with their
+original `origin_key` and `seq`; a conflict or exception is reported in
+`preserveErrors` and does not abort compaction. Compaction is not blocked by
+diagnostics or by unresolved import conflicts, because conflicts are
+self-sufficient (`existing_*` columns).
 
 ## DLO and conflict export
 
-Unresolved projection failures and unresolved import conflicts are exported
-together as one JSON document:
+Diagnostics and unresolved import conflicts are exported together as one JSON
+document, DLO version 2, with three sections that are always present and empty
+when there is nothing to report:
 
-- `../lib/features/export_import/application/dlo_archive.dart` defines
-  `DloArchive.encode`, which serializes failures (source journal id, source
-  key, projection, stage, error, failed-at, attempts) and conflicts (existing
-  and incoming bodies, keys, times, flags, types, created-at).
-- `../lib/features/export_import/presentation/dlo_report.dart` defines
-  `buildDloCopy`, which writes the JSON into `exports/` and hands it to the
-  system share sheet.
-- `RubkaData._exportDlo` calls `buildDloCopy`; the JSON is a diagnostic and
-  hand-off artifact, not a sync format.
+- `disputable` — diagnostic records of `kind = disputable` (source journal id,
+  source key, projection, stage, error, failed-at, attempts, flags, type,
+  body);
+- `conflicts` — unresolved import conflicts (existing and incoming bodies,
+  keys, times, flags, types, created-at);
+- `noop` — diagnostic records of `kind = noop` with the unknown `action`;
+  `correction` is derived from the source row's flags.
+
+`../lib/features/export_import/application/dlo_archive.dart` defines
+`DloArchive.encode`; `../lib/features/export_import/presentation/dlo_report.dart`
+defines `buildDloCopy`, which writes the JSON into `exports/` and hands it to
+the system share sheet; `RubkaData._exportDlo` calls `buildDloCopy`. The JSON
+is a diagnostic and hand-off artifact, not a sync format.
 
 Import conflicts are reviewed one at a time in
 `../lib/features/export_import/presentation/import_conflict_dialog.dart`, which
 returns an `ImportConflictChoice` with one of `keep_existing`, `choose_new`,
 `merge`, or `dead_letter`. `JournalLayer.resolveImportConflict` writes an
-`importResolution` journal event and reloads resolution overrides; a
-`dead_letter` resolution leaves `resolved_at` NULL so the conflict stays
-visible. The `merge` resolution requires a caller-supplied merged body.
+`importResolution` journal event with `resolvedBy` and the `JournalFlag.correction`
+flag and reloads resolution overrides; a `dead_letter` resolution leaves
+`resolved_at` NULL so the conflict stays visible. The `merge` resolution
+requires a caller-supplied merged body.
 
 ## Archive exchange
 
@@ -186,11 +198,11 @@ synchronization. Local secrets and allocator state are never exported.
   the graph and the currently selected field.
 - **Traces** represent text, checklist, or media-related observations. Traces
   can link to routines and fields. Media files are referenced by trace metadata
-  and stored separately on disk. `TraceLayer` treats unrecognized trace actions
-  as no-ops (forward compatibility) rather than throwing projection failures.
-  A tick-list is planned as a new trace kind, embedded in a routine and
-  attached to slots, including the description; it is to allow several named
-  and commentable time-point lists (see `ROADMAP.md`).
+  and stored separately on disk. Like fields and routines, traces follow the
+  lenient path: an unrecognized action is a `noop` diagnostic, a damaged body
+  marks the row `disputable`. A tick-list is planned as a new trace kind,
+  embedded in a routine and attached to slots, including the description; it
+  is to allow several named and commentable time-point lists (see `ROADMAP.md`).
 - **Operational settings** manage appearance, interface options, shift
   accounting, operational time boundaries, and settings persistence.
 

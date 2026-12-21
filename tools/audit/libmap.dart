@@ -1,4 +1,3 @@
-// tools/audit/libmap.dart
 // Audits MD/LIBRARY_MAP.md against the current lib/ tree.
 // The result lives next to this script in `libmap.md`: a cumulative list of
 // pending updates (modified with their actual mtime, new, deleted) meant for
@@ -16,6 +15,7 @@ void main() {
   final scriptDir = File.fromUri(Platform.script).parent.path;
   final reportFile = File('$scriptDir/$_reportName');
 
+  // Accept both the MD/-relative link form and the root-level one.
   final mdPath = '$root/MD/LIBRARY_MAP.md';
   final mapFile = File(mdPath).existsSync()
       ? File(mdPath)
@@ -162,8 +162,8 @@ void _writeReport(
 /// Extracts `**[`lib/...`](lib/...)**` entries and their baseline lines.
 Map<String, DateTime> _parseBaselines(List<String> lines) {
   final result = <String, DateTime>{};
-  // Entry headers in MD/LIBRARY_MAP.md carry the MD/-relative form
-  // (`../lib/...`) after the documentation move; accept both.
+  // Entry headers carry the MD/-relative form (`../lib/...`) after the
+  // documentation move; accept both.
   final entryRe = RegExp(r'^\*\*\[`(?:\.\./)?(lib/[^`]+)`\]');
   final dateRe = RegExp(
     r'^last modified:\s*(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\.?\s*$',

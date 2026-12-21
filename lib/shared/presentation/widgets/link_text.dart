@@ -40,6 +40,14 @@ class LinkText extends ConsumerWidget {
     final textColor = color ?? bort.bgsignal;
     final plateColor = bgColor ?? bort.fgsignal;
 
+    // Signal border: a plate in fgsignal takes a bgsignal outline and
+    // vice versa, so the signal state stands out from its surroundings.
+    final Color? signalBorder = plateColor == bort.fgsignal
+        ? bort.bgsignal
+        : plateColor == bort.bgsignal
+        ? bort.fgsignal
+        : null;
+
     final label = Text(
       text,
       style: TextStyle(
@@ -78,6 +86,12 @@ class LinkText extends ConsumerWidget {
               decoration: BoxDecoration(
                 color: plateColor,
                 borderRadius: BorderRadius.circular(linkSize * 0.22),
+                border: signalBorder != null
+                    ? Border.all(
+                        color: signalBorder,
+                        width: linkSize * 0.035,
+                      )
+                    : null,
               ),
               child: Padding(
                 padding: EdgeInsets.symmetric(

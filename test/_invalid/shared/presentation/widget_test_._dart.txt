@@ -1,0 +1,84 @@
+00:00 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:01 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:02 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:03 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:04 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:05 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:06 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:07 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:08 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:09 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:10 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:11 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:12 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:13 +0: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart                                                                                                                     00:13 +0 -1: loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart [E]                                                                                                              
+  Failed to load "D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart":
+  Compilation failed for testPath=D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart: test/_invalid/shared/presentation/widget_test.dart:9:8: Error: Error when reading 'test/_invalid/support/provider_scope_helpers.dart': The system cannot find the path specified
+  import '../../support/provider_scope_helpers.dart';
+         ^
+  test/_invalid/shared/presentation/widget_test.dart:80:38: Error: Method not found: 'BortScope'.
+          builder: (context, child) => BortScope(
+                                       ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:116:38: Error: Method not found: 'BortScope'.
+          builder: (context, child) => BortScope(
+                                       ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:166:38: Error: Method not found: 'BortScope'.
+          builder: (context, child) => BortScope(
+                                       ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:209:38: Error: Method not found: 'BortScope'.
+          builder: (context, child) => BortScope(
+                                       ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:267:15: Error: Method not found: 'BortScope'.
+          home: BortScope(
+                ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:381:24: Error: Method not found: 'I18nScope'.
+                  child: I18nScope(i18n: i18n, child: child!),
+                         ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:377:20: Error: Method not found: 'BortScope'.
+              child: BortScope(
+                     ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:431:15: Error: Method not found: 'BortScope'.
+          home: BortScope(
+                ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:482:38: Error: Method not found: 'BortScope'.
+          builder: (context, child) => BortScope(
+                                       ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:534:38: Error: Method not found: 'BortScope'.
+          builder: (context, child) => BortScope(
+                                       ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:574:38: Error: Method not found: 'BortScope'.
+          builder: (context, child) => BortScope(
+                                       ^^^^^^^^^
+  test/_invalid/shared/presentation/widget_test.dart:653:36: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+  .
+
+To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart -p vm --plain-name "loading D:/polyrutina/test/_invalid/shared/presentation/widget_test.dart"
+00:13 +0 -1: Some tests failed.                                                                                                                                                                        
+test/_invalid/shared/presentation/widget_test.dart:9:8: Error: Error when reading 'test/_invalid/support/provider_scope_helpers.dart': The system cannot find the path specified
+import '../../support/provider_scope_helpers.dart';
+       ^
+test/_invalid/shared/presentation/widget_test.dart:80:38: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:116:38: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:166:38: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:209:38: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:267:15: Error: Method not found: 'BortScope'.
+        home: BortScope(
+              ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:381:24: Error: Method not found: 'I18nScope'.
+                child: I18nScope(i18n: i18n, child: child!),
+                       ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:377:20: Error: Method not found: 'BortScope'.
+            child: BortScope(
+                   ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:431:15: Error: Method not found: 'BortScope'.
+        home: BortScope(
+              ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:482:38: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:534:38: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:574:38: Error: Method not found: 'BortScope'.
+        builder: (context, child) => BortScope(
+                                     ^^^^^^^^^
+test/_invalid/shared/presentation/widget_test.dart:653:36: Error: Method not found: 'BortScope'.
+      builder: (context, child) => BortScope(
+                                   ^^^^^^^^^

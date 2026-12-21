@@ -1,4 +1,3 @@
-// lib/core/data/journal_repository.dart
 // Journal storage port and Drift adapter; allocates immutable origin/sequence
 // identities atomically with local journal rows.
 
@@ -141,6 +140,12 @@ abstract interface class JournalRepository {
   Stream<int> watchLastEntryId();
   Future<List<JournalEntry>> entriesAfter(int fromId, {int? type});
   Future<List<JournalEntry>> all();
+
+  /// Returns the local-origin journal entry with no source id at the
+  /// given offset in the id-ordered list, or null when the offset is
+  /// past the end. Used by the test harness for conflict injection so
+  /// it does not have to load the whole journal.
+  Future<JournalEntry?> localEntryAtOffset(int offset);
   Future<void> clearEntries();
   Future<void> clearAll();
   Future<int> deleteAnchored();
@@ -958,6 +963,25 @@ class DriftJournalRepository implements JournalRepository {
       ),
     ])..orderBy([OrderingTerm.asc(_db.journal.id)])).get();
     return rows.map(_toEntry).toList();
+  }
+
+  @override
+  Future<JournalEntry?> localEntryAtOffset(int offset) async {
+    await initialize();
+    final query = _db.select(_db.journal).join([
+      innerJoin(
+        _db.journalOrigins,
+        _db.journalOrigins.id.equalsExp(_db.journal.originId),
+      ),
+    ])
+      ..where(
+        _db.journal.sourceId.isNull() &
+            _db.journalOrigins.isLocal.equals(true),
+      )
+      ..orderBy([OrderingTerm.asc(_db.journal.id)])
+      ..limit(1, offset: offset);
+    final rows = await query.get();
+    return rows.isEmpty ? null : _toEntry(rows.first);
   }
 
   JournalEntry _toEntry(TypedResult row) {

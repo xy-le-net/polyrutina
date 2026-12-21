@@ -89,20 +89,32 @@ class Block extends StatefulWidget {
 }
 
 class _BlockState extends State<Block> {
+  final _headerKey = GlobalKey();
   final _bodyKey = GlobalKey();
+  double? _headerHeight;
   double? _bodyHeight;
 
-  // Measure the body after layout and rebuild with the trailing column
-  // capped to that height, so a mosaic in the column folds instead of
-  // stretching the block.
-  void _scheduleBodyMeasure() {
+  // Measure the header and body after layout. The trailing column is
+  // capped to their sum (header + body) so a mosaic in the column can
+  // fold; when the body is shorter than the mosaic itself, the cap is
+  // not applied (a short body must not squeeze the mosaic).
+  void _scheduleMeasure() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final h = _bodyKey.currentContext?.size?.height;
-      if (h == null) return;
-      if (_bodyHeight == null || (_bodyHeight! - h).abs() > 0.5) {
-        setState(() => _bodyHeight = h);
+      final headerH = _headerKey.currentContext?.size?.height;
+      final bodyH = _bodyKey.currentContext?.size?.height;
+      var changed = false;
+      if (headerH != null &&
+          (_headerHeight == null || (_headerHeight! - headerH).abs() > 0.5)) {
+        _headerHeight = headerH;
+        changed = true;
       }
+      if (bodyH != null &&
+          (_bodyHeight == null || (_bodyHeight! - bodyH).abs() > 0.5)) {
+        _bodyHeight = bodyH;
+        changed = true;
+      }
+      if (changed) setState(() {});
     });
   }
 
@@ -133,6 +145,21 @@ class _BlockState extends State<Block> {
     final bottomPad =
         (widget.bottomStrip != null ? edgePad : widget.pad) +
         widget.reserveBottom;
+
+    final double? trailingMaxHeight = (() {
+      final h = _headerHeight;
+      final b = _bodyHeight;
+      if (h == null || b == null) return null;
+      // Cap to header + body; when the body is very short, the mosaic
+      // may still need more room — the cap below only applies when the
+      // body is at least as tall as the mosaic's own natural height.
+      // Since the mosaic height is unknown here, use header + body as
+      // the cap only when it is at least a tile-sized minimum; below
+      // that, leave the column unconstrained.
+      final sum = h + b;
+      final minCap = widget.titleSize * 2;
+      return sum < minCap ? null : sum;
+    })();
 
     return Container(
       margin: EdgeInsets.only(bottom: widget.gap),
@@ -168,17 +195,20 @@ class _BlockState extends State<Block> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child:
-                                widget.titleWidget ??
-                                Text(
-                                  widget.title,
-                                  style: TextStyle(
-                                    color: widget.titleColor ?? widget.dim,
-                                    fontSize: widget.titleSize,
+                            child: KeyedSubtree(
+                              key: _headerKey,
+                              child:
+                                  widget.titleWidget ??
+                                  Text(
+                                    widget.title,
+                                    style: TextStyle(
+                                      color: widget.titleColor ?? widget.dim,
+                                      fontSize: widget.titleSize,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                            ),
                           ),
                           if (widget.cornerRightTop != null) ...[
                             SizedBox(width: headerGap),
@@ -190,29 +220,32 @@ class _BlockState extends State<Block> {
                   ),
                 ),
                 if (!isCollapsed &&
-                    (widget.child != null || widget.bodyTrailing != null)) ...[
+                    (widget.child != null ||
+                        widget.bodyTrailing != null)) ...[
                   SizedBox(height: widget.pad * 0.5),
                   // The body and its side column share a row. The
                   // trailing column is capped at one third of the body
-                  // width and, once the body is measured, at the
-                  // body's height, so a mosaic in the column folds
-                  // instead of pulling the block taller.
+                  // width and, once measured, at header + body height,
+                  // so a mosaic in the column can fold.
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final trailingMaxWidth =
                           constraints.maxWidth * Block.trailingWidthFactor;
                       if (widget.bodyTrailing == null) {
-                        return widget.child!;
+                        return KeyedSubtree(
+                          key: _bodyKey,
+                          child: widget.child!,
+                        );
                       }
                       final trailing = ConstrainedBox(
                         constraints: BoxConstraints(
                           maxWidth: trailingMaxWidth,
-                          maxHeight: _bodyHeight ?? double.infinity,
+                          maxHeight: trailingMaxHeight ?? double.infinity,
                         ),
                         child: widget.bodyTrailing!,
                       );
                       if (widget.child == null) return trailing;
-                      _scheduleBodyMeasure();
+                      _scheduleMeasure();
                       return Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

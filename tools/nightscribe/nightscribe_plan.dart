@@ -1,43 +1,47 @@
 // tools/nightscribe/nightscribe_plan.dart
 // Executor: drives one full generation against the live application
 // layers. Every tunable parameter — picker, completion, scheduling,
-// notices, night calls, text-trace lengths, injection probabilities,
-// checklist group/next-step behaviour, target depth, effective
-// compaction count — is read from NightscribeConfig; the action table
-// is built once from the same config.
+// repeat, text-trace lengths, injection probabilities, checklist
+// group/next-step behaviour, target depth, effective compaction
+// count — is read from NightscribeConfig; the action table is built
+// once from the same config.
 //
 // One plan action per step: the plan's own actions either come from the
-// residual queue (see _PendingAction) or from the weighted picker, never
-// both. Infrastructure events — shift transitions, day flush, inline
-// injections, pending checklist ticks — are considered out-of-account
-// and may share a step with the action. Service operations such as
-// duplicateRoutine write several journal rows in a single step by
-// design.
+// residual queue (see _PendingAction) or from the weighted picker,
+// never both. Infrastructure events — shift transitions, day flush,
+// inline injections, pending checklist ticks — are considered
+// out-of-account and may share a step with the action. Service
+// operations such as duplicateRoutine write several journal rows in a
+// single step by design.
 //
-// Decomposed actions: createRoutine only creates (empty name); a rename
-// is queued with 95% probability at delay 1. respondToCall pauses any
-// running block (one row) and queues create + rename + startBlock-prep
-// on subsequent steps. scheduleNightCall only sets the schedule; the
-// notice is left to the regular setNotice action.
+// Fields are the roots. The plan seeds one root and two branches, then
+// creates more roots (up to targetFields) and grows branches under them
+// (up to targetBranches). Roots are created via FieldLayer.createField;
+// branches via FieldLayer.createNode. Reachability is from any root.
+// Orphans produced by detaching a single-parent node are allowed and
+// permanent: they leave the reachable pool and are neither counted nor
+// re-attached.
 //
-// Residual queue: items carry an absolute due-step. At the top of each
-// iteration the queue is sorted by due-step; if the first item is due,
-// it is executed instead of the table pick. This unifies the deferred
-// follow-ups of several actions (rename after create, startBlock after
-// call-response create, notice after schedule…).
+// Repeat series replaced the former notice fields: setRepeat sets the
+// period (and optionally an end date), clearRepeat zeroes it;
+// answerTick acknowledges the last tick, snoozeTick re-schedules the
+// reminder for the same unanswered tick.
 //
-// Shift and bort series are accumulated by the plan itself and flushed
-// per day via applySeriesMonth.
+// The schedule horizon moves with the cursor: `windowStart = at`,
+// `windowEnd = at + k*365 days`, so newly scheduled dates always sit
+// ahead of "now" and the horizon walks with the run.
 //
-// Compactions: effectiveCompactions = compactions * k. Milestones fire
-// at i/(N+1) for i=1..N during the run, plus one at the end. After each
-// compaction _afterCompaction clears trace-keyed state and re-syncs
-// routines/fields.
+// Sticky incompletes: a small share of newly seen routines (default
+// 3%) is flagged once and never completed, so a portion of open work
+// stays open at any point in the run.
+//
+// Compaction callbacks receive the historical cursor time (at), so the
+// dead-letter injection and the compactor's snapshot timestamps are
+// deterministic and do not depend on wall clock.
 //
 // Injections are inline and of two kinds: an unknown action (noop,
 // reported by the projection) or a damaged body (pump marks the row
-// disputable). No explicit dead letter is recorded by the plan; the
-// journal layer handles both.
+// disputable).
 //
 // Status is emitted on ten distributed shift-end moments, in three
 // sections: [timeline], [actions], [state].
@@ -80,10 +84,7 @@ class NightscribeLayers {
   });
 }
 
-/// One deferred follow-up action. `kind` is an internal identifier
-/// (prefixed `_q_`) that _execQueued dispatches; `params` carries the
-/// inputs the handler needs; `creditKind` optionally names an
-/// ActionKind for thread credit.
+/// One deferred follow-up action.
 class _PendingAction {
   final int dueStep;
   final String kind;
@@ -123,20 +124,17 @@ class NightscribePlan {
   final void Function(double)? onProgress;
   final void Function(String kind, int at)? onStep;
 
-  /// External compaction callback; the plan calls it at each milestone
-  /// and once at the end, then runs `_afterCompaction`.
-  final Future<void> Function()? onCompaction;
+  /// External compaction callback, receives the historical cursor time
+  /// so that the dead-letter injection and the compactor's snapshot
+  /// timestamps are deterministic.
+  final Future<void> Function(int at)? onCompaction;
 
   final bool verbose;
   final bool injectionsEnabled;
 
-  /// Separate RNG for injection rolls, so that enabling injections does
-  /// not perturb the plan's own trajectory.
   final Random _injectionRng;
-
   final NightscribeActionTable _table;
 
-  /// Public facts accumulated for the closeout report.
   final Map<String, List<String>> facts = {
     'portals': [],
     'licenses': [],
@@ -144,7 +142,6 @@ class NightscribePlan {
   };
 
   // ---- Counters reported by the pass ----
-
   int actionsExecuted = 0;
   int unknownActions = 0;
   int blocksAttempted = 0;
@@ -154,12 +151,14 @@ class NightscribePlan {
   int injectedConflicts = 0;
 
   // ---- Internal tracking ----
-
   int _mediaCounter = 0;
   final Map<int, int> _routineLastTouch = {};
   final Map<int, int> _routineScheduledAt = {};
+  final Set<int> _stickyRoutineIds = {};
   int _currentAt = 0;
-  int _baseTime = 0;
+
+  // BFS-reachable field node ids; refreshed in _syncFields once per step.
+  Set<int> _reachableCache = const {};
 
   int _lastDayStart = 0;
   int _shiftSecondsOnDay = 0;
@@ -169,21 +168,15 @@ class NightscribePlan {
   int _shiftEndsPerLog = 1;
   int _shiftEndsSeen = 0;
 
-  /// Monotonic step counter used to schedule dueSteps.
   int _stepCounter = 0;
-
-  /// Residual action queue; drained one item per step when due.
   final List<_PendingAction> _pending = [];
-
-  /// Checklist trace ids due to be ticked on the next step. Populated by
-  /// _addChecklistItem with probability checklistNextStepProbability.
   final List<int> _pendingChecklistTicks = [];
 
-  /// Compaction milestone progress fractions (see run()).
   final List<double> _milestones = [];
   int _nextMilestone = 0;
 
-  /// Midnight (unix seconds) of the day containing [unixSec].
+  static const double _stickyIncompleteShare = 0.03;
+
   static int _dayStartOf(int unixSec) {
     final dt = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
     return DateTime(dt.year, dt.month, dt.day).millisecondsSinceEpoch ~/ 1000;
@@ -192,14 +185,12 @@ class NightscribePlan {
   Future<void> run() async {
     await mediaDir.create(recursive: true);
 
-    // Resolve the horizon first so the seed entries also carry its
-    // historical timestamp, not wall clock.
     final baseTime =
         config.baseTime ?? NightscribeCursor.deterministicBaseTime();
-    _baseTime = baseTime;
-    final startTime = baseTime - config.k * 30 * 86400;
+    final startTime = baseTime - config.timeSpanDays * 86400;
 
-    // Seed three fields: the root plus two child branches.
+    // Seed one root and two branches; the plan grows further roots and
+    // branches on its own.
     final root = await layers.fieldLayer.createRootIfNeeded(
       layers.journal,
       name: NightscribeVocab.fieldRoots.first,
@@ -213,8 +204,6 @@ class NightscribePlan {
         at: startTime,
       );
     }
-    state.fields = 3;
-    state.branches = 2;
 
     final first = await layers.routineLayer.createRoutine(
       layers.journal,
@@ -240,7 +229,6 @@ class NightscribePlan {
         (totalSpan / (config.shiftLengthSec + config.offLengthSec)).floor();
     _shiftEndsPerLog = max(1, _totalShiftEnds ~/ 10);
 
-    // Compaction milestones at i/(N+1) for i=1..N.
     final n = config.effectiveCompactions;
     _milestones.clear();
     for (var i = 1; i <= n; i++) {
@@ -250,8 +238,9 @@ class NightscribePlan {
 
     if (verbose) {
       stderr.writeln(
-        'nightscribe: plan base=$baseTime, shift ends=$_totalShiftEnds, '
-        'log every $_shiftEndsPerLog, compactions=$n (milestones=$_milestones)',
+        'nightscribe: plan base=$baseTime, span=${config.timeSpanDays}d, '
+        'shift ends=$_totalShiftEnds, log every $_shiftEndsPerLog, '
+        'compactions=$n (milestones=$_milestones)',
       );
     }
 
@@ -263,10 +252,8 @@ class NightscribePlan {
       _currentAt = moment.at;
       _stepCounter++;
 
-      // Pending checklist ticks from the previous step land first.
       await _applyPendingChecklistTicks(moment.at);
 
-      // Accumulate the step into the current historical day.
       final step = moment.at - moment.prevAt;
       _bortSecondsOnDay += step;
       if (moment.phase == 'shift') _shiftSecondsOnDay += step;
@@ -305,7 +292,6 @@ class NightscribePlan {
         }
       }
 
-      // Pick a step's action: queue first, table second.
       _pending.sort((a, b) => a.dueStep.compareTo(b.dueStep));
       _PendingAction? queued;
       if (_pending.isNotEmpty && _pending.first.dueStep <= _stepCounter) {
@@ -348,18 +334,15 @@ class NightscribePlan {
         }
       }
 
-      // Thread credit only on success: a failed action must not advance
-      // the thread's next beat.
       if (kind != null && succeeded) _creditThread(kind);
       if (state.portalOpen) state.portalAgeSteps++;
 
       layers.operationalLayer.pulseBort();
 
-      // Progress and compaction milestones.
       final progress = (moment.at - startTime) / totalSpan;
       while (_nextMilestone < _milestones.length &&
           progress >= _milestones[_nextMilestone]) {
-        await onCompaction?.call();
+        await onCompaction?.call(moment.at);
         await _afterCompaction();
         _nextMilestone++;
       }
@@ -367,9 +350,8 @@ class NightscribePlan {
       onProgress?.call(progress);
     }
 
-    // Final compaction at the end.
     if (config.effectiveCompactions > 0) {
-      await onCompaction?.call();
+      await onCompaction?.call(_currentAt);
       await _afterCompaction();
     }
 
@@ -382,10 +364,6 @@ class NightscribePlan {
     onProgress?.call(1.0);
   }
 
-  /// Clears trace-keyed state after a compaction: trace ids change, so
-  /// pending ticks would reference stale ids and `state.traces` would be
-  /// out of date. Routine ids survive (snapshots carry them), so
-  /// `_routineLastTouch`/`_routineScheduledAt`/`_pending` stay valid.
   Future<void> _afterCompaction() async {
     _pendingChecklistTicks.clear();
     _rebuildTraceState();
@@ -407,8 +385,6 @@ class NightscribePlan {
       );
     }
   }
-
-  // ---- Queued action dispatch ----
 
   Future<void> _execQueued(_PendingAction a, int at) async {
     switch (a.kind) {
@@ -488,9 +464,6 @@ class NightscribePlan {
     }
   }
 
-  /// Ticks one random open item on every queued checklist. Called at
-  /// the top of every cursor step; the queue is drained unconditionally
-  /// so a step never carries a tick into a second consecutive step.
   Future<void> _applyPendingChecklistTicks(int at) async {
     if (_pendingChecklistTicks.isEmpty) return;
     final ids = List<int>.from(_pendingChecklistTicks);
@@ -517,21 +490,17 @@ class NightscribePlan {
     }
   }
 
-  /// Accumulates the counters of `_lastDayStart` into the shift and bort
-  /// series, then resets them.
   void _flushDay() {
     if (_shiftSecondsOnDay <= 0 && _bortSecondsOnDay <= 0) return;
     final dt = DateTime.fromMillisecondsSinceEpoch(_lastDayStart * 1000);
     final atFlush = _lastDayStart + 86400;
     if (_shiftSecondsOnDay > 0) {
-      // Release remainder + jitter ±30s before flushing
       final released = _shiftSecondsOnDay % 86400 + rng.nextInt(61) - 30;
       layers.operationalLayer.applySeriesMonth('shift', 0, dt.year, dt.month, {
         dt.day: min(86400, released > 0 ? released : 0),
       }, at: atFlush);
     }
     if (_bortSecondsOnDay > 0) {
-      // Release remainder + jitter ±30s before flushing
       final released = _bortSecondsOnDay % 86400 + rng.nextInt(61) - 30;
       layers.operationalLayer.applySeriesMonth('bort', 0, dt.year, dt.month, {
         dt.day: min(86400, released > 0 ? released : 0),
@@ -540,8 +509,6 @@ class NightscribePlan {
     _shiftSecondsOnDay = 0;
     _bortSecondsOnDay = 0;
   }
-
-  // ---- Inline injections ----
 
   Future<void> _inlineFailure(int at) async {
     try {
@@ -565,8 +532,6 @@ class NightscribePlan {
       }
     }
   }
-
-  // ---- Status ----
 
   Future<void> _logStatus(
     int at,
@@ -596,13 +561,16 @@ class NightscribePlan {
     );
     stderr.writeln(
       'nightscribe [state] rows=$rows '
-      'fields=${state.fields}/${state.targetFields} '
+      'roots=${state.roots}/${state.targetFields} '
       'branches=${state.branches}/${state.targetBranches} '
       'depth=${state.targetDepth} '
       'routines total=${state.routines.length} '
       'open=${state.openCount} '
       'done=${state.completedCount} '
       'sched=${state.scheduledCount} '
+      'repeat=${state.repeatCount} '
+      'overdue=${state.overdueCount} '
+      'sticky=${_stickyRoutineIds.length} '
       'run=${state.runningCount} '
       'threads=${state.threads.length}/${state.targetThreads} '
       'others=${state.others.length}/${state.targetOthers} '
@@ -629,8 +597,6 @@ class NightscribePlan {
     }
   }
 
-  // ---- Picker ----
-
   String? _pick(double hourMult) {
     final pool = _table
         .applicable(state, hourMult)
@@ -652,8 +618,6 @@ class NightscribePlan {
     }
     return pool.last.kind;
   }
-
-  // ---- Executor ----
 
   Future<void> _execute(String kind, int at) async {
     switch (kind) {
@@ -685,10 +649,14 @@ class NightscribePlan {
         await _scheduleNightCall(at);
       case ActionKind.clearSchedule:
         await _clearSchedule(at);
-      case ActionKind.setNotice:
-        await _setNotice(at);
-      case ActionKind.clearNotice:
-        await _clearNotice(at);
+      case ActionKind.setRepeat:
+        await _setRepeat(at);
+      case ActionKind.clearRepeat:
+        await _clearRepeat(at);
+      case ActionKind.answerTick:
+        await _answerTick(at);
+      case ActionKind.snoozeTick:
+        await _snoozeTick(at);
       case ActionKind.flagUrgent:
         await _flagRoutine(JournalFlag.urgent, at);
       case ActionKind.flagImportant:
@@ -754,8 +722,6 @@ class NightscribePlan {
         }
     }
   }
-
-  // ---- Probabilistic routine picker ----
 
   PlanRoutine? _pickRoutineWeighted({
     required List<PlanRoutine> pool,
@@ -841,80 +807,83 @@ class NightscribePlan {
     return pr;
   }
 
-  // ---- Structural ----
+  // ---- Structural helpers ----
 
-  /// True when [id] is connected to [rootId] through parent links.
-  bool _isReachable(int id, int rootId) {
-    if (id == rootId) return true;
+  /// True when [candidate] is [node] or an ancestor of [node] (walks
+  /// parents up). Used only for cycle protection in _attachNode.
+  bool _isReachable(int node, int candidate) {
+    if (node == candidate) return true;
     final seen = <int>{};
-    final stack = <int>[id];
+    final stack = <int>[node];
     while (stack.isNotEmpty) {
       final cur = stack.removeLast();
-      if (cur == rootId) return true;
+      if (cur == candidate) return true;
       if (!seen.add(cur)) continue;
-      final node = layers.fieldLayer.nodes[cur];
-      if (node == null) continue;
-      stack.addAll(node.parents);
+      final n = layers.fieldLayer.nodes[cur];
+      if (n == null) continue;
+      stack.addAll(n.parents);
     }
     return false;
   }
 
-  /// Depth of [id] relative to [rootId]; -1 when unreachable.
-  int _nodeDepth(int id, int rootId) {
-    if (id == rootId) return 0;
+  /// Depth of [id] to the nearest root; -1 when unreachable.
+  int _nodeDepth(int id) {
     final seen = <int>{};
     var depth = 0;
     var cur = id;
     while (true) {
       if (!seen.add(cur)) return -1;
-      if (cur == rootId) return depth;
-      final node = layers.fieldLayer.nodes[cur];
-      if (node == null || node.parents.isEmpty) return -1;
-      cur = node.parents.first;
+      final n = layers.fieldLayer.nodes[cur];
+      if (n == null) return -1;
+      if (n.isRoot) return depth;
+      if (n.parents.isEmpty) return -1;
+      cur = n.parents.first;
       depth++;
       if (depth > 100) return -1;
     }
   }
 
-  /// Chooses the field-parent list for a newly created routine. A
-  /// routineRootShare fraction is forced to the root; the rest is drawn
-  /// uniformly from the reachable nodes.
+  List<FieldNode> _reachableNodeList() => [
+    for (final id in _reachableCache)
+      if (layers.fieldLayer.nodes[id] case final n?) n,
+  ];
+
   List<int>? _routineFieldParents() {
-    final rootId = layers.fieldLayer.rootId;
-    if (rootId == null) return null;
-    if (rng.nextDouble() < config.routineRootShare) return [rootId];
-    final reachableNodes = layers.fieldLayer.nodes.values
-        .where((n) => _isReachable(n.id, rootId))
-        .toList();
-    if (reachableNodes.isEmpty) return [rootId];
-    final chosen = reachableNodes[rng.nextInt(reachableNodes.length)];
+    final reachable = _reachableNodeList();
+    if (reachable.isEmpty) return null;
+    if (rng.nextDouble() < config.routineRootShare) {
+      final roots = reachable.where((n) => n.isRoot).toList();
+      if (roots.isNotEmpty) {
+        return [roots[rng.nextInt(roots.length)].id];
+      }
+    }
+    final chosen = reachable[rng.nextInt(reachable.length)];
     return [chosen.id];
   }
 
   Future<void> _createFieldNode(int at) async {
-    final rootId = layers.fieldLayer.rootId;
-    if (rootId == null) return;
-    final name = NightscribeVocab.pickName(rng, NightscribeVocab.fieldBranches);
-
-    final reachableNodes = layers.fieldLayer.nodes.values
-        .where((n) => _isReachable(n.id, rootId))
-        .toList();
-    int parentId = rootId;
-    if (reachableNodes.length > 1) {
-      // Prefer nodes below targetDepth, so the tree grows in depth; among
-      // those prefer ones that already have children (60%).
-      final belowDepth = reachableNodes
-          .where((n) => _nodeDepth(n.id, rootId) < state.targetDepth)
-          .toList();
-      final pool = belowDepth.isNotEmpty ? belowDepth : reachableNodes;
-      final withChildren = pool.where((n) => n.children.isNotEmpty).toList();
-      if (withChildren.isNotEmpty && rng.nextDouble() < 0.6) {
-        parentId = withChildren[rng.nextInt(withChildren.length)].id;
-      } else {
-        parentId = pool[rng.nextInt(pool.length)].id;
-      }
+    // Roots are the fields: create a new root while the root count is
+    // below target; otherwise add a branch under a reachable node below
+    // the target depth.
+    if (state.roots < state.targetFields) {
+      final name = NightscribeVocab.pickName(rng, NightscribeVocab.fieldRoots);
+      await layers.fieldLayer.createField(layers.journal, name, at: at);
+      return;
     }
-
+    final reachable = _reachableNodeList();
+    if (reachable.isEmpty) return;
+    final belowDepth = reachable
+        .where((n) => _nodeDepth(n.id) < state.targetDepth)
+        .toList();
+    final pool = belowDepth.isNotEmpty ? belowDepth : reachable;
+    final withChildren = pool.where((n) => n.children.isNotEmpty).toList();
+    final int parentId;
+    if (withChildren.isNotEmpty && rng.nextDouble() < 0.6) {
+      parentId = withChildren[rng.nextInt(withChildren.length)].id;
+    } else {
+      parentId = pool[rng.nextInt(pool.length)].id;
+    }
+    final name = NightscribeVocab.pickName(rng, NightscribeVocab.fieldBranches);
     await layers.fieldLayer.createNode(
       layers.journal,
       name: name,
@@ -924,22 +893,19 @@ class NightscribePlan {
   }
 
   Future<void> _renameFieldNode(int at) async {
-    if (layers.fieldLayer.nodes.isEmpty) return;
-    final nodes = layers.fieldLayer.nodes.values.toList();
-    final node = nodes[rng.nextInt(nodes.length)];
+    final reachable = _reachableNodeList();
+    if (reachable.isEmpty) return;
+    final node = reachable[rng.nextInt(reachable.length)];
     final name = NightscribeVocab.pickName(rng, NightscribeVocab.fieldBranches);
     await layers.fieldLayer.renameNode(layers.journal, node.id, name, at: at);
   }
 
   Future<void> _attachNode(int at) async {
-    final rootId = layers.fieldLayer.rootId;
-    if (rootId == null) return;
-    final nodes = layers.fieldLayer.nodes.values
-        .where((n) => n.id != rootId && _isReachable(n.id, rootId))
-        .toList();
-    if (nodes.length < 2) return;
-    final child = nodes[rng.nextInt(nodes.length)];
-    final parent = nodes[rng.nextInt(nodes.length)];
+    final reachable = _reachableNodeList();
+    final children = reachable.where((n) => !n.isRoot).toList();
+    if (children.length < 2 || reachable.length < 2) return;
+    final child = children[rng.nextInt(children.length)];
+    final parent = reachable[rng.nextInt(reachable.length)];
     if (child.id == parent.id) return;
     if (_isReachable(parent.id, child.id)) return;
     await layers.fieldLayer.attachNode(
@@ -951,15 +917,12 @@ class NightscribePlan {
   }
 
   Future<void> _detachNode(int at) async {
-    final rootId = layers.fieldLayer.rootId;
-    if (rootId == null) return;
-    if (state.branches <= state.targetBranches) return;
-    final nodes = layers.fieldLayer.nodes.values
-        .where((n) => n.parents.isNotEmpty && _isReachable(n.id, rootId))
-        .toList();
-    if (nodes.isEmpty) return;
-    final child = nodes[rng.nextInt(nodes.length)];
-    if (child.parents.length < 2) return;
+    // Orphans are allowed: detaching a single-parent node leaves it
+    // unreachable; it then lives as an orphan and is not counted.
+    final reachable = _reachableNodeList();
+    final candidates = reachable.where((n) => n.parents.isNotEmpty).toList();
+    if (candidates.isEmpty) return;
+    final child = candidates[rng.nextInt(candidates.length)];
     final parentId = child.parents[rng.nextInt(child.parents.length)];
     await layers.fieldLayer.detachNode(
       layers.journal,
@@ -970,12 +933,9 @@ class NightscribePlan {
   }
 
   Future<void> _deleteNode(int at) async {
-    final rootId = layers.fieldLayer.rootId;
-    if (rootId == null) return;
-    final nodes = layers.fieldLayer.nodes.values
-        .where(
-          (n) => !n.isRoot && n.children.isEmpty && _isReachable(n.id, rootId),
-        )
+    final reachable = _reachableNodeList();
+    final nodes = reachable
+        .where((n) => !n.isRoot && n.children.isEmpty)
         .toList();
     if (nodes.isEmpty) return;
     final node = nodes[rng.nextInt(nodes.length)];
@@ -985,13 +945,13 @@ class NightscribePlan {
   // ---- Routine ----
 
   Future<void> _createRoutine(int at) async {
-    // One entry: create with empty name; rename is queued (95%) at delay 1.
     final r = await layers.routineLayer.createRoutine(
       layers.journal,
       fieldParents: _routineFieldParents(),
       at: at,
     );
     _routineLastTouch[r.id] = at;
+    _maybeMarkSticky(r.id);
     if (rng.nextDouble() < 0.95) {
       final name = NightscribeVocab.pickName(
         rng,
@@ -1027,12 +987,10 @@ class NightscribePlan {
     state.routines.remove(pr.id);
     _routineLastTouch.remove(pr.id);
     _routineScheduledAt.remove(pr.id);
+    _stickyRoutineIds.remove(pr.id);
   }
 
   Future<void> _duplicateRoutine(int at) async {
-    // Service operation: writes create + snapshot + trace copies within
-    // this single step. Explicitly allowed by the "service operations
-    // may group" rule.
     final source = state.routines.values.toList();
     if (source.isEmpty) return;
     final pr = source[rng.nextInt(source.length)];
@@ -1046,11 +1004,8 @@ class NightscribePlan {
   }
 
   Future<void> _completeRoutine(int at) async {
-    // Candidates: unscheduled and overdue routines (all weights from
-    // config). Future-scheduled routines are included at a small weight
-    // (completionNearScheduled / completionFarScheduled, 0.05 each).
     final candidates = state.routines.values
-        .where((r) => !r.completed)
+        .where((r) => !r.completed && !_stickyRoutineIds.contains(r.id))
         .toList();
     if (candidates.isEmpty) return;
 
@@ -1102,7 +1057,7 @@ class NightscribePlan {
     _routineLastTouch[pr.id] = at;
   }
 
-  // ---- Schedule and flags ----
+  // ---- Schedule, repeat, ticks, and flags ----
 
   Future<void> _scheduleRoutine(int at) async {
     final unscheduled = state.routines.values
@@ -1115,7 +1070,7 @@ class NightscribePlan {
     final pr = _pickRoutineWeighted(pool: pool, advancing: false);
     if (pr == null) return;
     final horizonSec = config.scheduleWindowDepthDays * 86400;
-    final windowStart = _baseTime + config.scheduleSkipSec;
+    final windowStart = at + 1;
     final windowEnd = windowStart + horizonSec;
     if (windowStart >= windowEnd) return;
     final span = windowEnd - windowStart;
@@ -1149,8 +1104,6 @@ class NightscribePlan {
       due,
       journalAt: at,
     );
-    // Notice is not set here — the regular setNotice action handles it
-    // later when it picks the now-scheduled routine.
     _routineScheduledAt[pr.id] = due;
     _routineLastTouch[pr.id] = at;
   }
@@ -1171,25 +1124,70 @@ class NightscribePlan {
     _routineLastTouch[pr.id] = at;
   }
 
-  Future<void> _setNotice(int at) async {
+  Future<void> _setRepeat(int at) async {
     final candidates = state.routines.values
-        .where((r) => r.hasScheduled && !r.hasNotice)
+        .where((r) => r.hasScheduled && !r.completed)
         .toList();
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
-    final span = config.noticeMaxMinutes - config.noticeMinMinutes;
-    final minutes =
-        config.noticeMinMinutes + (span <= 0 ? 0 : rng.nextInt(span + 1));
-    final seconds = minutes * 60;
-    await layers.routineLayer.setNotice(layers.journal, pr.id, seconds, at: at);
+    const periods = <int>[
+      3600,
+      6 * 3600,
+      12 * 3600,
+      86400,
+      3 * 86400,
+      7 * 86400,
+    ];
+    final seconds = periods[rng.nextInt(periods.length)];
+    int? until;
+    if (rng.nextBool()) {
+      final remaining = config.timeSpanDays * 86400;
+      until = at + seconds + rng.nextInt(max(1, remaining));
+    }
+    await layers.routineLayer.setRepeat(
+      layers.journal,
+      pr.id,
+      seconds,
+      until: until,
+      at: at,
+    );
     _routineLastTouch[pr.id] = at;
   }
 
-  Future<void> _clearNotice(int at) async {
-    final candidates = state.routines.values.where((r) => r.hasNotice).toList();
+  Future<void> _clearRepeat(int at) async {
+    final candidates = state.routines.values
+        .where((r) => r.hasRepeat)
+        .toList();
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
-    await layers.routineLayer.clearNotice(layers.journal, pr.id, at: at);
+    await layers.routineLayer.clearRepeat(layers.journal, pr.id, at: at);
+    _routineLastTouch[pr.id] = at;
+  }
+
+  Future<void> _answerTick(int at) async {
+    final candidates = state.routines.values
+        .where((r) => r.overdue && !r.completed)
+        .toList();
+    if (candidates.isEmpty) return;
+    final pr = candidates[rng.nextInt(candidates.length)];
+    await layers.routineLayer.answerTick(layers.journal, pr.id, at: at);
+    _routineLastTouch[pr.id] = at;
+  }
+
+  Future<void> _snoozeTick(int at) async {
+    final candidates = state.routines.values
+        .where((r) => r.overdue && !r.completed)
+        .toList();
+    if (candidates.isEmpty) return;
+    final pr = candidates[rng.nextInt(candidates.length)];
+    const snoozes = <int>[900, 1800, 3600];
+    final seconds = snoozes[rng.nextInt(snoozes.length)];
+    await layers.routineLayer.snoozeTick(
+      layers.journal,
+      pr.id,
+      seconds,
+      at: at,
+    );
     _routineLastTouch[pr.id] = at;
   }
 
@@ -1312,8 +1310,6 @@ class NightscribePlan {
   }
 
   Future<void> _createChecklist(int at) async {
-    // Seeds 1–3 items (group roll). The next-step tick is not queued
-    // here — only _addChecklistItem queues it, per the checklist policy.
     final pr = _advanceRoutine();
     if (pr == null) return;
     final archetype = _activeArchetypeFor(pr.id);
@@ -1361,7 +1357,6 @@ class NightscribePlan {
     }
     await layers.traceLayer.updateItems(layers.journal, pt.id, items, at: at);
     pt.openItems += count;
-    // The "next-step tick" applies to add, with checklistNextStepProbability.
     if (rng.nextDouble() < config.checklistNextStepProbability) {
       _pendingChecklistTicks.add(pt.id);
     }
@@ -1397,7 +1392,6 @@ class NightscribePlan {
   }
 
   Future<void> _updateChecklistItems(int at) async {
-    // Rare batch fallback; still closes up to 2 items at once.
     final candidates = state.traces.values
         .where((t) => t.openItems > 0)
         .toList();
@@ -1554,9 +1548,6 @@ class NightscribePlan {
   Future<void> _respondToCall(int at) async {
     if (!state.callActive) return;
     state.callActive = false;
-    // Pause one running block (one journal row); the rest of the call
-    // response is queued: create 'Выезд по вызову' → rename (95%) →
-    // startBlock prep.
     for (final r in layers.routineLayer.routines) {
       final block = r.runningBlock;
       if (block != null) {
@@ -1708,6 +1699,7 @@ class NightscribePlan {
       target = PlanRoutine(id: r.id, name: name);
       state.routines[r.id] = target;
       _routineLastTouch[r.id] = at;
+      _maybeMarkSticky(r.id);
     }
 
     if (rng.nextDouble() < 0.1 && target.name != thread.routineName) {
@@ -1745,28 +1737,44 @@ class NightscribePlan {
     state.threads.removeWhere((t) => t.done);
   }
 
+  // ---- Sticky incompletes ----
+
+  void _maybeMarkSticky(int routineId) {
+    if (rng.nextDouble() < _stickyIncompleteShare) {
+      _stickyRoutineIds.add(routineId);
+    }
+  }
+
   // ---- Sync ----
 
   void _syncRoutines() {
     final now = _currentAt;
+    // Precompute the set of routines that have at least one trace, in
+    // one pass over the trace layer, instead of scanning traces per
+    // routine (O(routines × traces) → O(traces + routines)).
+    final withTraces = <int>{};
+    for (final t in layers.traceLayer.traces.values) {
+      if (t.deleted) continue;
+      withTraces.addAll(t.parents);
+    }
     for (final r in layers.routineLayer.routines) {
       PlanRoutine? pr = state.routines[r.id];
       if (pr == null) {
         pr = PlanRoutine(id: r.id, name: r.name);
         state.routines[r.id] = pr;
         _routineLastTouch[r.id] = now;
+        _maybeMarkSticky(r.id);
       }
       pr.name = r.name;
       pr.running = r.runningBlock != null;
       pr.lastBlockKind = r.lastBlockKind ?? '';
       pr.hasScheduled = r.scheduledAt != null;
       pr.scheduledAt = r.scheduledAt;
-      pr.hasNotice = r.noticeSet;
+      pr.hasRepeat = r.repeatPeriodSec > 0;
+      pr.overdue = r.isOverdueAt(now);
       pr.completed = r.completed;
       pr.flags = r.flags;
-      pr.hasTraces = layers.traceLayer.traces.values.any(
-        (t) => !t.deleted && t.parents.contains(r.id),
-      );
+      pr.hasTraces = withTraces.contains(r.id);
       if (r.scheduledAt != null) {
         _routineScheduledAt[r.id] = r.scheduledAt!;
       } else {
@@ -1776,30 +1784,48 @@ class NightscribePlan {
     final liveIds = layers.routineLayer.routines.map((r) => r.id).toSet();
     state.routines.removeWhere((id, pr) => !liveIds.contains(id));
     state.threads.removeWhere((t) => !liveIds.contains(t.routineId));
+    _stickyRoutineIds.removeWhere((id) => !liveIds.contains(id));
     _syncFields();
   }
 
-  /// Resynchronises field counters from the live layer, counting only
-  /// nodes reachable from the root. Orphans produced by a detach are
-  /// ignored.
+  /// Resynchronises field counters and the reachability cache from the
+  /// live layer via a BFS from every root (downward along `children`).
+  /// Roots are counted separately from branches (non-root nodes).
   void _syncFields() {
-    final rootId = layers.fieldLayer.rootId;
-    if (rootId == null) {
-      state.fields = layers.fieldLayer.nodes.length;
-      state.branches = 0;
+    final queue = <int>[];
+    for (final n in layers.fieldLayer.nodes.values) {
+      if (n.isRoot) queue.add(n.id);
+    }
+    if (queue.isEmpty) {
+      state.roots = 0;
+      state.branches = layers.fieldLayer.nodes.length;
+      _reachableCache = const {};
       return;
     }
-    var reachable = 0;
-    var edges = 0;
-    for (final n in layers.fieldLayer.nodes.values) {
-      if (!_isReachable(n.id, rootId)) continue;
-      reachable++;
-      for (final p in n.parents) {
-        if (_isReachable(p, rootId)) edges++;
+    final reachable = <int>{};
+    while (queue.isNotEmpty) {
+      final id = queue.removeLast();
+      if (!reachable.add(id)) continue;
+      final node = layers.fieldLayer.nodes[id];
+      if (node == null) continue;
+      for (final childId in node.children) {
+        if (!reachable.contains(childId)) queue.add(childId);
       }
     }
-    state.fields = reachable;
-    state.branches = edges;
+    var roots = 0;
+    var branches = 0;
+    for (final id in reachable) {
+      final n = layers.fieldLayer.nodes[id];
+      if (n == null) continue;
+      if (n.isRoot) {
+        roots++;
+      } else {
+        branches++;
+      }
+    }
+    state.roots = roots;
+    state.branches = branches;
+    _reachableCache = reachable;
   }
 
   void _syncThreads() {
@@ -1814,7 +1840,6 @@ class NightscribePlan {
     String slot,
     int openItems,
   ) {
-    // No next-step tick here — that belongs to _addChecklistItem only.
     state.traces[traceId] = PlanTrace(
       id: traceId,
       routineId: routineId,
