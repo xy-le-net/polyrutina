@@ -20,7 +20,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-const kDays = 33; //days for one k
+const kDays = 256; //days for one k
 
 class NightscribeConfig {
   // ================================================================

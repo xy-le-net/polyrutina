@@ -40,9 +40,11 @@ class LinkText extends ConsumerWidget {
     final textColor = color ?? bort.bgsignal;
     final plateColor = bgColor ?? bort.fgsignal;
 
-    // Signal border: a plate in fgsignal takes a bgsignal outline and
-    // vice versa, so the signal state stands out from its surroundings.
-    final Color? signalBorder = plateColor == bort.fgsignal
+    // Counter-signal border: a plate in fgsignal takes a bgsignal rim
+    // and vice versa, drawn inside the plate (like the middle ring of
+    // a pult), so the size does not change and the signal state stands
+    // out on top of the fill.
+    final Color? rimColor = plateColor == bort.fgsignal
         ? bort.bgsignal
         : plateColor == bort.bgsignal
         ? bort.fgsignal
@@ -73,6 +75,43 @@ class LinkText extends ConsumerWidget {
             ],
           );
 
+    // Inner content: the label, padded inside the plate.
+    final padded = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: linkSize * 0.3,
+        vertical: linkSize * 0.15,
+      ),
+      child: IntrinsicWidth(child: content),
+    );
+
+    // With a rim, the plate has two layers: the outer fill and an
+    // inset rim around the content. The rim is inset by a small gap so
+    // it reads inside the plate, not on its edge.
+    final Widget plate = rimColor == null
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: plateColor,
+              borderRadius: BorderRadius.circular(linkSize * 0.22),
+            ),
+            child: padded,
+          )
+        : DecoratedBox(
+            decoration: BoxDecoration(
+              color: plateColor,
+              borderRadius: BorderRadius.circular(linkSize * 0.22),
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(linkSize * 0.12),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(linkSize * 0.16),
+                  border: Border.all(color: rimColor, width: linkSize * 0.035),
+                ),
+                child: padded,
+              ),
+            ),
+          );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: GestureDetector(
@@ -82,29 +121,7 @@ class LinkText extends ConsumerWidget {
           padding: padding,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: DecoratedBox(
-              // Signal state is carried by a thin contour in the
-              // counter-signal colour (bgsignal on fgsignal and vice
-              // versa), drawn inside the plate so the size does not
-              // change.
-              decoration: BoxDecoration(
-                color: plateColor,
-                borderRadius: BorderRadius.circular(linkSize * 0.22),
-                border: signalBorder != null
-                    ? Border.all(
-                        color: signalBorder,
-                        width: linkSize * 0.035,
-                      )
-                    : null,
-              ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: linkSize * 0.3,
-                  vertical: linkSize * 0.15,
-                ),
-                child: IntrinsicWidth(child: content),
-              ),
-            ),
+            child: plate,
           ),
         ),
       ),

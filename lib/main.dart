@@ -37,7 +37,6 @@ import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
-import 'package:polyrutina/shared/presentation/pults/root_pult.dart';
 import 'package:polyrutina/features/routines/application/notification_manager.dart';
 import 'package:polyrutina/core/application/notification_service.dart';
 import 'package:polyrutina/features/days/presentation/days_tab.dart';
@@ -50,6 +49,12 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const ProviderScope(child: PolyRutinaApp()));
+}
+
+class RootTabItem {
+  final IconData icon;
+  final String labelKey;
+  const RootTabItem({required this.icon, required this.labelKey});
 }
 
 class PolyRutinaApp extends ConsumerStatefulWidget {
@@ -95,6 +100,9 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   int get _tab => ref.read(selectedTabProvider);
   int? _openedRoutineId;
+  // True while the tab sheet opened by the root pult is visible; the
+  // root pult turns signal-coloured for that time.
+  bool _tabsSheetOpen = false;
 
   VoidCallback? _onTickerTick;
   String _bortSignature = '';
@@ -502,7 +510,8 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   // Root pult opens the tab sheet. The context here is the navigator's
   // own context, which has no Overlay ancestor, so pass the navigator's
-  // overlay explicitly.
+  // overlay explicitly. While the sheet is open the root pult turns
+  // signal-coloured (selected), like any pult that opens a sheet.
   Future<void> _openTabsSheet() async {
     final navigator = _navigatorKey.currentState;
     final ctx = navigator?.overlay?.context;
@@ -510,6 +519,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     if (closePultSheet()) return;
     final side = _pultState.smallSide;
     final labels = _bort.labelsButtons;
+    setState(() => _tabsSheetOpen = true);
     await showPultSheet(
       context: ctx,
       overlay: navigator.overlay,
@@ -530,6 +540,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       side: side,
       leftHanded: _bort.leftHanded,
     );
+    if (mounted) setState(() => _tabsSheetOpen = false);
   }
 
   double _pultSide(BuildContext context) {
@@ -715,10 +726,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
     ).apply(bodyColor: _bort.fg, displayColor: _bort.fg);
 
     // Alpha label: "draft 0.1.3(9)" in caption size, mid colour.
-    final alphaSize = BortMetrics.fontSizeForSide(
-      side,
-      BortTextRole.caption,
-    );
+    final alphaSize = BortMetrics.fontSizeForSide(side, BortTextRole.caption);
     final alphaLabel = _version.isEmpty
         ? null
         : '${_i18n!.t('app.alpha_label')} '
@@ -813,11 +821,17 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                               PositionedDirectional(
                                 start: _rootPad,
                                 top: _rootPad,
-                                child: RootPult(
-                                  side: rootSide,
+                                child: Pult(
+                                  spec: PultSpec(
+                                    id: 'root_tabs',
+                                    icon: Icons.dashboard,
+                                    selected: _tabsSheetOpen,
+                                    onTap: _openTabsSheet,
+                                  ),
                                   fg: _bort.fg,
                                   bg: _bort.bg,
-                                  onOpen: _openTabsSheet,
+                                  signal: _bort.fgsignal,
+                                  overrideSize: rootSide,
                                 ),
                               ),
                               if (alphaLabel != null)
@@ -832,6 +846,9 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                                       style: TextStyle(
                                         color: _bort.mid,
                                         fontSize: alphaSize,
+                                        decoration: TextDecoration.none,
+                                        decorationStyle:
+                                            TextDecorationStyle.solid,
                                       ),
                                     ),
                                   ),

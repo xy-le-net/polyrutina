@@ -18,7 +18,7 @@
     "month.12": "декабрь",
     "media.copied": "скопировано",
     "app.title": "Бортовой журнал",
-    "app.alpha_label": "проба",
+    "app.alpha_label": "draft",
 
     "tab.routines": "рутины",
     "tab.days": "дни",
@@ -329,7 +329,7 @@
     "month.12": "December",
     "media.copied": "copied",
     "app.title": "Logbook",
-    "app.alpha_label": "trial",
+    "app.alpha_label": "draft",
 
     "tab.routines": "routines",
     "tab.days": "days",
@@ -640,7 +640,7 @@
     "month.12": "December",
     "media.copied": "exscriptum",
     "app.title": "Diarium",
-    "app.alpha_label": "tentamen",
+    "app.alpha_label": "draft",
 
     "tab.routines": "routinae",
     "tab.days": "dies",
@@ -951,7 +951,7 @@
     "month.12": "十二月",
     "media.copied": "已复制",
     "app.title": "值勤日志",
-    "app.alpha_label": "试样",
+    "app.alpha_label": "draft",
 
     "tab.routines": "例行",
     "tab.days": "日程",
