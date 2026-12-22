@@ -3,6 +3,7 @@
   "seed": 2024,
   "k": 1,
   "d": 1,
+  "k_days": 48,
   "compactions": 1,
 
   "_section_output": "Output and locale. base_time null means the midnight following today.",

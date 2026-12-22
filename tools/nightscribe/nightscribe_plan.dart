@@ -866,7 +866,13 @@ class NightscribePlan {
     // below target; otherwise add a branch under a reachable node below
     // the target depth.
     if (state.roots < state.targetFields) {
-      final name = NightscribeVocab.pickName(rng, NightscribeVocab.fieldRoots);
+      // Roots are named in list order; once the vocabulary is exhausted
+      // the name gets a numeric suffix so different roots never share a
+      // name (the importer dedupes by (isRoot, name)).
+      const rootNames = NightscribeVocab.fieldRoots;
+      final idx = state.roots;
+      final base = rootNames[idx % rootNames.length];
+      final name = idx < rootNames.length ? base : '$base ${idx ~/ rootNames.length + 1}';
       await layers.fieldLayer.createField(layers.journal, name, at: at);
       return;
     }

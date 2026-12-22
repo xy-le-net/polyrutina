@@ -17,10 +17,13 @@ class _PermEntry {
   final String key;
   final Permission permission;
   final String windowsSettingsUri;
+  // Name of the operational-layer flag governing this permission.
+  final String toggleKey;
   const _PermEntry({
     required this.key,
     required this.permission,
     required this.windowsSettingsUri,
+    required this.toggleKey,
   });
 }
 
@@ -40,21 +43,25 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       key: 'perm.notifications',
       permission: Permission.notification,
       windowsSettingsUri: 'ms-settings:notifications',
+      toggleKey: 'notifications_enabled',
     ),
     _PermEntry(
       key: 'perm.location',
       permission: Permission.locationWhenInUse,
       windowsSettingsUri: 'ms-settings:privacy-location',
+      toggleKey: 'geolocation_enabled',
     ),
     _PermEntry(
       key: 'perm.camera',
       permission: Permission.camera,
       windowsSettingsUri: 'ms-settings:privacy-webcam',
+      toggleKey: 'camera_enabled',
     ),
     _PermEntry(
       key: 'perm.microphone',
       permission: Permission.microphone,
       windowsSettingsUri: 'ms-settings:privacy-microphone',
+      toggleKey: 'microphone_enabled',
     ),
   ];
 
@@ -97,7 +104,10 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
     if (mounted) setState(() => _loading = false);
   }
 
-  Future<void> _onTap(_PermEntry e) async {
+  // Opens the OS permission settings for one entry (Windows: the
+  // corresponding ms-settings URI; elsewhere: the app settings page).
+  Future<void> _openSystemSettings(_PermEntry e) async {
+    final i18n = ref.read(i18nProvider)!;
     if (defaultTargetPlatform == TargetPlatform.windows) {
       try {
         final opened = await launchUrl(
@@ -108,7 +118,7 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
               content: Text(
-                ref.read(i18nProvider)!.t('perm.settings_failed'),
+                i18n.t('perm.settings_failed'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -123,7 +133,7 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
           ScaffoldMessenger.maybeOf(context)?.showSnackBar(
             SnackBar(
               content: Text(
-                ref.read(i18nProvider)!.t('perm.settings_failed'),
+                i18n.t('perm.settings_failed'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -134,6 +144,54 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       return;
     }
 
+    try {
+      final opened = await openAppSettings();
+      if (!opened && mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              i18n.t('perm.settings_failed'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        );
+      }
+    } catch (error, stackTrace) {
+      debugPrint(
+        'Opening app settings failed for ${e.key}: $error\n$stackTrace',
+      );
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              i18n.t('perm.settings_failed'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  // Tap: toggles the app-level flag. When enabling and the OS permission
+  // is not granted, requests it (or opens the system settings after a
+  // hard denial); when disabling, only the flag flips — the OS permission
+  // is not revoked.
+  Future<void> _onTap(_PermEntry e) async {
+    final bort = ref.read(operationalLayerProvider);
+    final enabled = bort.allAsStrings[e.toggleKey] == 'true';
+    if (enabled) {
+      bort.setBool(e.toggleKey, false);
+      return;
+    }
+    bort.setBool(e.toggleKey, true);
+
+    // Enabling: if the OS permission is not granted, request it (or
+    // open the settings page after a hard denial). On Windows there is
+    // no OS permission check; the flag alone governs.
+    if (defaultTargetPlatform == TargetPlatform.windows) return;
     PermissionStatus status;
     try {
       status = await e.permission.status;
@@ -143,41 +201,10 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       );
       status = PermissionStatus.denied;
     }
-    // Both granted and permanently-denied lead to the system
-    // settings: in the first case so the user can revoke, in the
-    // second so they can re-enable after a hard denial.
-    if (status == PermissionStatus.granted ||
-        status == PermissionStatus.permanentlyDenied ||
+    if (status == PermissionStatus.granted) return;
+    if (status == PermissionStatus.permanentlyDenied ||
         status == PermissionStatus.restricted) {
-      try {
-        final opened = await openAppSettings();
-        if (!opened && mounted) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(
-              content: Text(
-                ref.read(i18nProvider)!.t('perm.settings_failed'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          );
-        }
-      } catch (error, stackTrace) {
-        debugPrint(
-          'Opening app settings failed for ${e.key}: $error\n$stackTrace',
-        );
-        if (mounted) {
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(
-              content: Text(
-                ref.read(i18nProvider)!.t('perm.settings_failed'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          );
-        }
-      }
+      await _openSystemSettings(e);
       return;
     }
     try {
@@ -187,15 +214,6 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
     }
     if (!mounted) return;
     await _refreshAll();
-  }
-
-  static IconData _iconFor(PermissionStatus s) {
-    if (s == PermissionStatus.granted) return Icons.check;
-    if (s == PermissionStatus.permanentlyDenied ||
-        s == PermissionStatus.restricted) {
-      return Icons.block;
-    }
-    return Icons.circle_outlined;
   }
 
   @override
@@ -212,8 +230,10 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
 
     final rows = <Widget>[];
     for (final e in _entries) {
+      final flagOn = bort.allAsStrings[e.toggleKey] == 'true';
       final s = _statuses[e.permission] ?? PermissionStatus.denied;
-      final selected = !isWindows && s == PermissionStatus.granted;
+      final granted = isWindows || s == PermissionStatus.granted;
+      final on = flagOn && granted;
       rows.add(
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
@@ -231,9 +251,11 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
               child: Pult(
                 spec: PultSpec(
                   id: 'perm_${e.key}',
-                  icon: isWindows ? Icons.settings_outlined : _iconFor(s),
-                  selected: selected,
+                  icon: on ? Icons.check_box : Icons.check_box_outline_blank,
+                  selected: on,
+                  disabled: _loading,
                   onTap: _loading ? null : () => _onTap(e),
+                  onLongPress: _loading ? null : () => _openSystemSettings(e),
                 ),
                 fg: fg,
                 bg: bg,

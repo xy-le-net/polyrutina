@@ -52,12 +52,22 @@ class NightscribeVocab {
 
   // ---- Field graph ----
 
-  // Root field names; the first is used for the single root created at
-  // plan start, the rest are rarely chosen extra roots.
+  // Root field names. The first is used for the root seeded at plan
+  // start; further roots are created by the plan in list order, and
+  // when the list is exhausted the name gets a numeric suffix (see
+  // NightscribePlan._createFieldNode).
   static const List<String> fieldRoots = [
     'Патруль',
     'Дневной дозор',
     'Тёмный отдел',
+    'Ночной дозор',
+    'Инквизиция',
+    'Канцелярия',
+    'Архив',
+    'Аналитика',
+    'Оперативный отдел',
+    'Дежурство',
+    'Лицензии',
   ];
 
   // Branch names, picked by createFieldNode.

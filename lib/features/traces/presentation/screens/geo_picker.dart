@@ -156,6 +156,10 @@ class _GeoPickerScreenState extends ConsumerState<_GeoPickerScreen> {
   }
 
   void _startTracking() {
+    // Geolocation is gated by the geolocation toggle in Rubka; when off,
+    // the platform location API is not invoked and the OS permission is
+    // not revoked. The map still works (tap picks a point).
+    if (!ref.read(operationalLayerProvider).geolocationEnabled) return;
     setState(() => _locating = true);
     _positionStream = ref
         .read(geoRepositoryProvider)
@@ -182,6 +186,7 @@ class _GeoPickerScreenState extends ConsumerState<_GeoPickerScreen> {
 
   Future<void> _locateCurrentPosition() async {
     if (_locating) return;
+    if (!ref.read(operationalLayerProvider).geolocationEnabled) return;
     setState(() => _locating = true);
     try {
       final position = await ref.read(geoRepositoryProvider).currentPosition();
@@ -692,6 +697,7 @@ class _GeoMapPreviewState extends ConsumerState<GeoMapPreview> {
 
   Future<void> _locateCurrentPosition() async {
     if (_locating) return;
+    if (!ref.read(operationalLayerProvider).geolocationEnabled) return;
     setState(() => _locating = true);
     try {
       final position = await ref.read(geoRepositoryProvider).currentPosition();

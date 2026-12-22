@@ -67,7 +67,7 @@ overview and the change log:
 
 - [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md) — current implementation, state
   and data flow, journal and persistence, projection failures, DLO.
-- [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) — file-by-file inventory of `lib/`.
+- [`MD/LIBMAP.md`](MD/LIBMAP.md) — file-by-file inventory of `lib/`.
 - [`MD/UI_FLOWS.md`](MD/UI_FLOWS.md) — supported user journeys and linked
   presentation code.
 - [`MD/ROADMAP.md`](MD/ROADMAP.md) — project status, active work plan, agreed

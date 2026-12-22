@@ -38,7 +38,7 @@ sections; all three projections follow the lenient path.
   documentation list.
 - `MD/JOURNOPS.md` — diagnostic records, flag handling, and compaction rules
   rewritten.
-- `MD/LIBRARY_MAP.md` — database, journal layer/repository, types, DLO,
+- `MD/LIBMAP.md` — database, journal layer/repository, types, DLO,
   Rubka, and projections corrected; the stale audit link fixed (content only;
   baselines await the audit).
 - `MD/UI_FLOWS.md` — DLO export and diagnostics counters updated.
@@ -157,9 +157,9 @@ Documentation is consolidated under `MD/`; the overview, the operating
 instruction, and the change log stay at the root. English-only documents
 remain; the only Russian counterpart is `MD/README_RU.md`. The merge-marker
 conflicts in `ADR.md`, `GLOSSARY.md`, `ROADMAP.md`, `AGENTS.md`, and
-`LIBRARY_MAP.md` were resolved in favour of the `ui_wrx` branch (now merged to
+`LIBMAP.md` were resolved in favour of the `ui_wrx` branch (now merged to
 main), with the HEAD wording kept for the `trace_layer.dart` entry in
-`LIBRARY_MAP.md` and for the required-reading block in `AGENTS.md`.
+`LIBMAP.md` and for the required-reading block in `AGENTS.md`.
 
 - `AGENTS.md` — required reading rewritten for `MD/`; `TODO.md` and all
   `*_ru.md` except `README_RU.md` removed; ZIP described as the manual exchange
@@ -177,7 +177,7 @@ main), with the HEAD wording kept for the `trace_layer.dart` entry in
   removed; piece 3 second slice and media ghosts added; tick-list added to
   planned work; export of individual fields and branches added to work in
   progress; archive boundaries rewritten.
-- `MD/LIBRARY_MAP.md` — links re-rooted; `tools/` section reduced; entries for
+- `MD/LIBMAP.md` — links re-rooted; `tools/` section reduced; entries for
   the second slice (routines tab, plate, block view, trace field, pult sheet,
   block, Rubka data, report, media viewer, media row, `pult_mosaic.dart`)
   added; `md_audit.dart` mentioned.
@@ -200,14 +200,14 @@ main), with the HEAD wording kept for the `trace_layer.dart` entry in
   features, archive exchange, projection failures, status, follow-ups,
   documentation index.
 - `tools/md_audit.dart` — added: parses the `last modified` baselines from
-  `MD/LIBRARY_MAP.md`, walks `lib/`, reports deleted, new, and modified files;
+  `MD/LIBMAP.md`, walks `lib/`, reports deleted, new, and modified files;
   `--update` rewrites the baselines.
 - `MD/_INBOX.md` — replaces the former `inbox.md`; the inbox work item is
   applied to the affected documents (routine list pults, block mosaics, Rubka
   data rows, media viewer fixes, diagnosed causes, deferred media ghosts).
 - removed: `TODO.md`, `TODO_ru.md`, `README_ru.md`, `AGENTS_ru.md`,
   `ARCHITECTURE_ru.md`, `ROADMAP_ru.md`, `CHANGELOG_ru.md`,
-  `LIBRARY_MAP_ru.md`, `inbox.md`, `agent-code-protocol.md`,
+  `LIBMAP_ru.md`, `inbox.md`, `agent-code-protocol.md`,
   `genprox-text-protocol.md`.
 
 **Consequences.** one documentation root under `MD/`; relative links inside

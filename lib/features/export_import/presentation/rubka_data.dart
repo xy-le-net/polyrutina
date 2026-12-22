@@ -1112,7 +1112,6 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           spec: PultSpec(
             id: 'reload',
             icon: Icons.refresh,
-            confirm: true,
             onTap: _reload,
             longSubs: () => [
               PultSpec(

@@ -24,6 +24,11 @@ class NotificationService {
   static String? _windowsShiftSignature;
   static final Map<int, Timer> _windowsScheduledNotices = {};
 
+  // Gate set by the operational layer (the "notifications" toggle in
+  // Rubka). When false, the service does not show or schedule anything;
+  // the OS permission is not revoked, and cancel* still works.
+  static bool enabled = true;
+
   static bool get windowsNotificationsAvailable => _windowsToastReady;
 
   static final ValueNotifier<String?> payloadNotifier = ValueNotifier(null);
@@ -169,6 +174,8 @@ class NotificationService {
 
   // The overdue notice actions: answer the tick, or snooze 15 / 60 min.
   // Labels come from the caller (i18n); on Windows no actions exist.
+  // Empty labels fall back to plain defaults; the Android path always
+  // gets the caller's i18n labels.
   static List<AndroidNotificationAction> _overdueActions({
     required String ackLabel,
     required String snooze15Label,
@@ -201,6 +208,7 @@ class NotificationService {
     required int elapsedSec,
     required String stopLabel,
   }) async {
+    if (!enabled) return;
     if (!_initialized) await init();
     if (defaultTargetPlatform == TargetPlatform.windows) {
       if (!_windowsToastReady) return;
@@ -276,6 +284,7 @@ class NotificationService {
     required int elapsedSec,
     required String stopLabel,
   }) async {
+    if (!enabled) return;
     if (!_initialized) await init();
     if (defaultTargetPlatform == TargetPlatform.windows) {
       if (!_windowsToastReady) return;
@@ -348,10 +357,11 @@ class NotificationService {
     required int routineId,
     required String title,
     required String body,
-    required String ackLabel,
-    required String snooze15Label,
-    required String snooze60Label,
+    String ackLabel = '',
+    String snooze15Label = '',
+    String snooze60Label = '',
   }) async {
+    if (!enabled) return;
     if (!_initialized) await init();
     if (!_initialized) {
       debugPrint('NotificationService.showOverdue skipped: not initialized');
@@ -422,10 +432,11 @@ class NotificationService {
     required DateTime at,
     required String title,
     required String body,
-    required String ackLabel,
-    required String snooze15Label,
-    required String snooze60Label,
+    String ackLabel = '',
+    String snooze15Label = '',
+    String snooze60Label = '',
   }) async {
+    if (!enabled) return;
     if (!_initialized) await init();
     if (!_initialized) {
       debugPrint(
@@ -647,9 +658,6 @@ class NotificationService {
           routineId: routineId,
           title: title,
           body: body,
-          ackLabel: 'ok',
-          snooze15Label: '15',
-          snooze60Label: '60',
         ),
       );
       return;

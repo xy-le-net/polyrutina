@@ -16,7 +16,7 @@ before changing code, the documents describing the touched area are to be read; 
 
 - [`README.md`](README.md) — project overview and current status; [`MD/README_RU.md`](MD/README_RU.md) — its Russian counterpart.
 - [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md) — current implementation, state and data flow, journal and persistence, projection failures, DLO.
-- [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) — file-by-file inventory of `lib/`.
+- [`MD/LIBMAP.md`](MD/LIBMAP.md) — file-by-file inventory of `lib/`.
 - [`MD/UI_FLOWS.md`](MD/UI_FLOWS.md) — supported user journeys and linked presentation code.
 - [`MD/ROADMAP.md`](MD/ROADMAP.md) — project status and active work plan.
 - [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) — agreed conventions, completion conditions, archive boundaries, and scope.
@@ -99,15 +99,15 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 
 **documentation revision.**
 
-- when adding, removing, or renaming files under `lib/`, check [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) and the related `.md` files.
-- the `last modified` baselines in [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) are compared against file mtimes; the audits below are meant for that.
+- when adding, removing, or renaming files under `lib/`, check [`MD/LIBMAP.md`](MD/LIBMAP.md) and the related `.md` files.
+- the `last modified` baselines in [`MD/LIBMAP.md`](MD/LIBMAP.md) are compared against file mtimes; the audits below are meant for that.
 - when changes in `lib/` accumulate, reconcile [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md) and [`MD/UI_FLOWS.md`](MD/UI_FLOWS.md) with actual behavior: they fall behind the code faster than the rest.
 - at the start of a session, if the `Inventory reviewed:` date is stale or code changes have accumulated without matching `.md` changes, remind the user of the revision.
 - [`MD/_INBOX.md`](MD/_INBOX.md) is the register of incoming corrections for `.md`: a correction is recorded there first, then applied to the target file, and its status is updated.
 
 **audits.**
 
-- `dart run tools/audit/libmap.dart` — compares the `last modified` baselines in [`MD/LIBRARY_MAP.md`](MD/LIBRARY_MAP.md) against file mtimes; accumulates the pending updates (modified with their actual mtime, new, deleted) in [`tools/audit/libmap.md`](tools/audit/libmap.md).
+- `dart run tools/audit/libmap.dart` — compares the `last modified` baselines in [`MD/LIBMAP.md`](MD/LIBMAP.md) against file mtimes; accumulates the pending updates (modified with their actual mtime, new, deleted) in [`tools/audit/libmap.md`](tools/audit/libmap.md).
 - `dart run tools/audit/links.dart` — checks relative links and repository paths in the documentation; writes [`tools/audit/links.md`](tools/audit/links.md).
 - `dart run tools/audit/test.dart` — audits the test suite file by file; a file that fails or times out is quarantined into `test/_invalid/` with its name deactivated (`foo_test.dart` → `foo_test_._dart`), which keeps it out of both the `*_test.dart` runner glob and the `*.dart` analyzer glob; `test/_invalid/` is skipped on later runs. a quarantined test is invalid, not deferred: it is to be rewritten or deleted.
 - the reports stay in the repository; they are informational, and the corrections are distributed by hand (see the revision rule).

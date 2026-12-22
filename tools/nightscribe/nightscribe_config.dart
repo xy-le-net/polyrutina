@@ -20,7 +20,14 @@
 import 'dart:convert';
 import 'dart:io';
 
-const kDays = 256; //days for one k
+/// Days for one horizon unit (k). Default 32; overridden by the
+/// `k_days` key of nightscribe_config.json at load time.
+int kDays = 32;
+
+// k_days bounds. Default and floor: 32/16. Ceiling: 2048.
+const int kDaysDefault = 32;
+const int kDaysMin = 16;
+const int kDaysMax = 2048;
 
 class NightscribeConfig {
   // ================================================================
@@ -521,6 +528,8 @@ class NightscribeConfig {
   factory NightscribeConfig.fromJson(Map<String, dynamic> json) {
     final k = _int(json, 'k', 1);
     final d = _int(json, 'd', 1);
+    final kDaysCfg = _int(json, 'k_days', 64);
+    kDays = kDaysCfg < 1 ? 64 : kDaysCfg;
     return NightscribeConfig(
       seed: _int(json, 'seed', 2024),
       k: k,

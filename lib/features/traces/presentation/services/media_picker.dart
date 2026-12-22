@@ -125,6 +125,10 @@ Future<void> _addPhotoLoop(
   int objectId,
   String slot,
 ) async {
+  // Camera capture is gated by the camera toggle in Rubka; when off,
+  // the platform camera is not invoked and the OS permission is not
+  // revoked.
+  if (!readProvider(context, operationalLayerProvider).cameraEnabled) return;
   while (true) {
     final took = await _pickOncePhoto(context, objectId, slot);
     if (!took || !context.mounted) return;
@@ -163,6 +167,10 @@ Future<void> _addVideoLoop(
   int objectId,
   String slot,
 ) async {
+  // Camera capture is gated by the camera toggle in Rubka; when off,
+  // the platform camera is not invoked and the OS permission is not
+  // revoked.
+  if (!readProvider(context, operationalLayerProvider).cameraEnabled) return;
   while (true) {
     final took = await _pickOnceVideo(context, objectId, slot);
     if (!took || !context.mounted) return;

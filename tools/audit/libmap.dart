@@ -1,7 +1,7 @@
-// Audits MD/LIBRARY_MAP.md against the current lib/ tree.
+// Audits MD/LIBMAP.md against the current lib/ tree.
 // The result lives next to this script in `libmap.md`: a cumulative list of
 // pending updates (modified with their actual mtime, new, deleted) meant for
-// a separate tool that applies them to LIBRARY_MAP.md.
+// a separate tool that applies them to LIBMAP.md.
 // On each run the previous result is read and merged; new findings are added,
 // known findings are updated to the latest date, resolved ones are dropped.
 // Run from the repository root with no arguments.
@@ -16,12 +16,12 @@ void main() {
   final reportFile = File('$scriptDir/$_reportName');
 
   // Accept both the MD/-relative link form and the root-level one.
-  final mdPath = '$root/MD/LIBRARY_MAP.md';
+  final mdPath = '$root/MD/LIBMAP.md';
   final mapFile = File(mdPath).existsSync()
       ? File(mdPath)
-      : File('$root/LIBRARY_MAP.md');
+      : File('$root/LIBMAP.md');
   if (!mapFile.existsSync()) {
-    stderr.writeln('LIBRARY_MAP.md not found');
+    stderr.writeln('LIBMAP.md not found');
     exitCode = 2;
     return;
   }
@@ -134,7 +134,7 @@ void _writeReport(
   required Set<String> deleted,
 }) {
   final buf = StringBuffer();
-  buf.writeln('# LIBRARY_MAP audit');
+  buf.writeln('# LIBMAP audit');
   buf.writeln();
   buf.writeln('Last run: ${_fmt(DateTime.now())}');
   buf.writeln();

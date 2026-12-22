@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'package:polyrutina/core/application/notification_service.dart';
 import 'package:polyrutina/features/settings/data/bort_file.dart';
 import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/features/settings/data/drafts_store.dart';
@@ -153,6 +154,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   bool leftHanded = false;
   bool serialPhoto = false;
   bool serialVideo = false;
+  // Permission toggles: when false, the app does not call the platform
+  // API for that capability; the OS permission is not revoked.
+  bool notificationsEnabled = true;
+  bool cameraEnabled = true;
+  bool microphoneEnabled = true;
+  bool geolocationEnabled = true;
   bool blockAppearance = false;
   bool blockInterface = false;
   bool blockData = false;
@@ -230,6 +237,8 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
     await _loadDefaults();
     await _loadFromFile();
+    // Sync the notification gate with the loaded flag.
+    NotificationService.enabled = notificationsEnabled;
     _applyFirstLaunchLayout();
     _themes.ensureThemes();
     _themes.resolve();
@@ -444,6 +453,13 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       leftHanded = data['left_handed'] as bool? ?? leftHanded;
       serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
       serialVideo = data['serial_video'] as bool? ?? serialVideo;
+      notificationsEnabled =
+          data['notifications_enabled'] as bool? ?? notificationsEnabled;
+      cameraEnabled = data['camera_enabled'] as bool? ?? cameraEnabled;
+      microphoneEnabled =
+          data['microphone_enabled'] as bool? ?? microphoneEnabled;
+      geolocationEnabled =
+          data['geolocation_enabled'] as bool? ?? geolocationEnabled;
       blockAppearance = data['block_appearance'] as bool? ?? blockAppearance;
       blockInterface = data['block_interface'] as bool? ?? blockInterface;
       blockData = data['block_data'] as bool? ?? blockData;
@@ -499,6 +515,13 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     leftHanded = data['left_handed'] as bool? ?? leftHanded;
     serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
     serialVideo = data['serial_video'] as bool? ?? serialVideo;
+    notificationsEnabled =
+        data['notifications_enabled'] as bool? ?? notificationsEnabled;
+    cameraEnabled = data['camera_enabled'] as bool? ?? cameraEnabled;
+    microphoneEnabled =
+        data['microphone_enabled'] as bool? ?? microphoneEnabled;
+    geolocationEnabled =
+        data['geolocation_enabled'] as bool? ?? geolocationEnabled;
     blockAppearance = data['block_appearance'] as bool? ?? blockAppearance;
     blockInterface = data['block_interface'] as bool? ?? blockInterface;
     blockData = data['block_data'] as bool? ?? blockData;
@@ -835,6 +858,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     mutexRoutines = false;
     mutexSlots = true;
     shiftEnabled = true;
+    notificationsEnabled = true;
+    cameraEnabled = true;
+    microphoneEnabled = true;
+    geolocationEnabled = true;
     blockControl = false;
     lastExportId = 0;
     lastRereadId = 0;
@@ -844,6 +871,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     kRadius = 0.15;
     kStroke = 0.0075;
     await _loadDefaults();
+    NotificationService.enabled = notificationsEnabled;
     _applyFirstLaunchLayout();
     _themes.resolve();
     await _saveToFile();
@@ -986,6 +1014,29 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       case 'serial_video':
         serialVideo = _parseBool(value) ?? serialVideo;
         break;
+      case 'notifications_enabled':
+        {
+          final nv = _parseBool(value) ?? notificationsEnabled;
+          if (nv == notificationsEnabled) break;
+          notificationsEnabled = nv;
+          NotificationService.enabled = nv;
+          if (!nv) {
+            // Cancel scheduled and ongoing notifications so nothing
+            // fires while notifications are disabled in the app; the
+            // OS permission is not revoked.
+            unawaited(NotificationService.cancelAll());
+          }
+        }
+        break;
+      case 'camera_enabled':
+        cameraEnabled = _parseBool(value) ?? cameraEnabled;
+        break;
+      case 'microphone_enabled':
+        microphoneEnabled = _parseBool(value) ?? microphoneEnabled;
+        break;
+      case 'geolocation_enabled':
+        geolocationEnabled = _parseBool(value) ?? geolocationEnabled;
+        break;
       case 'first_run_done':
         firstRunDone = _parseBool(value) ?? firstRunDone;
         break;
@@ -1108,6 +1159,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'left_handed': leftHanded,
       'serial_photo': serialPhoto,
       'serial_video': serialVideo,
+      'notifications_enabled': notificationsEnabled,
+      'camera_enabled': cameraEnabled,
+      'microphone_enabled': microphoneEnabled,
+      'geolocation_enabled': geolocationEnabled,
       'block_appearance': blockAppearance,
       'block_interface': blockInterface,
       'block_data': blockData,
@@ -1175,6 +1230,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['left_handed'] = leftHanded.toString();
     out['serial_photo'] = serialPhoto.toString();
     out['serial_video'] = serialVideo.toString();
+    out['notifications_enabled'] = notificationsEnabled.toString();
+    out['camera_enabled'] = cameraEnabled.toString();
+    out['microphone_enabled'] = microphoneEnabled.toString();
+    out['geolocation_enabled'] = geolocationEnabled.toString();
     out['first_run_done'] = firstRunDone.toString();
     out['block_appearance'] = blockAppearance.toString();
     out['block_interface'] = blockInterface.toString();
@@ -1206,6 +1265,10 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'left_handed': 'bool',
     'serial_photo': 'bool',
     'serial_video': 'bool',
+    'notifications_enabled': 'bool',
+    'camera_enabled': 'bool',
+    'microphone_enabled': 'bool',
+    'geolocation_enabled': 'bool',
     'mutex_routines': 'bool',
     'mutex_slots': 'bool',
     'mutex_shift': 'bool',

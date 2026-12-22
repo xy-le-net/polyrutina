@@ -165,95 +165,15 @@ class AppDb extends _$AppDb {
       await _createImportConflictIndexes();
     },
     onUpgrade: (m, from, to) async {
-      // Pre-release: only the last hop (v6 -> v7) is supported. Older
-      // schemas are not migrated; a database that old must be recreated.
-      if (from < 6) {
-        throw StateError(
-          'Unsupported database schema v$from (need v6 or later). '
-          'Recreate the database.',
-        );
-      }
-      if (from < 7) {
-        await _upgradeToV7();
-      }
+      // Pre-release: no schema migrations are supported. Any existing
+      // database older than the current schema must be recreated
+      // (delete the database or use the reset in Rubka).
+      throw StateError(
+        'Unsupported database schema v$from (current v$schemaVersion). '
+        'Recreate the database.',
+      );
     },
   );
-
-  // v7: diagnostics gain `kind` and `action`, dead letters drop
-  // `resolved_at`; projection health is gone; import conflicts carry the
-  // existing entry inline. The legacy `journal_projection_health` table
-  // is dropped.
-  Future<void> _upgradeToV7() async {
-    // Rebuild the diagnostics table: add kind and action, drop
-    // resolved_at. Rebuild via a new table because DROP COLUMN is not
-    // reliable on older Android SQLite.
-    await customStatement(
-      'CREATE TABLE IF NOT EXISTS journal_dead_letters_v7 ('
-      'id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, '
-      'origin_id INTEGER NOT NULL, '
-      'seq INTEGER NOT NULL, '
-      'source_journal_id INTEGER NOT NULL, '
-      'projection TEXT NOT NULL, '
-      "kind TEXT NOT NULL DEFAULT 'disputable', "
-      'action TEXT, '
-      'stage TEXT NOT NULL, '
-      'error TEXT NOT NULL, '
-      'failed_at INTEGER NOT NULL, '
-      'attempts INTEGER NOT NULL DEFAULT 1'
-      ')',
-    );
-    await customStatement(
-      'INSERT INTO journal_dead_letters_v7 '
-      '(id, origin_id, seq, source_journal_id, projection, kind, action, '
-      'stage, error, failed_at, attempts) '
-      'SELECT id, origin_id, seq, source_journal_id, projection, '
-      "'disputable', NULL, stage, error, failed_at, attempts "
-      'FROM journal_dead_letters',
-    );
-    await customStatement('DROP TABLE journal_dead_letters');
-    await customStatement(
-      'ALTER TABLE journal_dead_letters_v7 RENAME TO journal_dead_letters',
-    );
-    await _createDeadLetterIndexes();
-
-    // Projection health is no longer used; drop it if present.
-    await customStatement('DROP TABLE IF EXISTS journal_projection_health');
-
-    // Import conflicts: add inline copy of the existing entry.
-    // (No pre-v5 branch exists any more — see onUpgrade; the table is
-    // v5+ by construction, so the columns are added once, here.)
-    await customStatement(
-      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_body TEXT',
-    );
-    await customStatement(
-      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_type INTEGER',
-    );
-    await customStatement(
-      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_time INTEGER',
-    );
-    await customStatement(
-      'ALTER TABLE journal_import_conflicts ADD COLUMN existing_flags INTEGER',
-    );
-    await customStatement(
-      'ALTER TABLE journal_import_conflicts '
-      'ADD COLUMN existing_source_id INTEGER',
-    );
-    // Backfill from the still-present journal rows; a conflict whose row
-    // is gone stays NULL and is handled by the repository fallback.
-    await customStatement(
-      'UPDATE journal_import_conflicts SET '
-      'existing_body = (SELECT body FROM journal WHERE journal.id = '
-      'existing_journal_id), '
-      'existing_type = (SELECT type FROM journal WHERE journal.id = '
-      'existing_journal_id), '
-      'existing_time = (SELECT time FROM journal WHERE journal.id = '
-      'existing_journal_id), '
-      'existing_flags = (SELECT flags FROM journal WHERE journal.id = '
-      'existing_journal_id), '
-      'existing_source_id = (SELECT source_id FROM journal WHERE journal.id = '
-      'existing_journal_id)',
-    );
-  }
 
   Future<void> _createTypeIndex() => customStatement(
     'CREATE INDEX IF NOT EXISTS journal_type_id_idx ON journal (type, id)',

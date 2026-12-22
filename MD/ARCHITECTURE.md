@@ -34,7 +34,7 @@ in [`JOURNOPS.md`](JOURNOPS.md).
 | `MD/` | Project documentation; `MD/_INBOX.md` is the register of incoming corrections for `.md` files. |
 
 For a file-by-file inventory of the current `lib/` tree, see
-[`LIBRARY_MAP.md`](LIBRARY_MAP.md).
+[`LIBMAP.md`](LIBMAP.md).
 
 Features own their domain and data code. A feature's `domain/` and `data/`
 layers should not depend on another feature; domain code should not import

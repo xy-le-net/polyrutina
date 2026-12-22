@@ -56,7 +56,7 @@ stored next to the quarantined file as `foo_test_._dart.txt`.
 
 ## The reports
 
-- `tools/audit/libmap.md` — pending `LIBRARY_MAP.md` updates (modified, new, deleted).
+- `tools/audit/libmap.md` — pending `LIBMAP.md` updates (modified, new, deleted).
 - `tools/audit/links.md` — broken links and missing paths.
 
 Both stay in the repository; they are informational, and corrections are distributed
@@ -71,7 +71,7 @@ by hand.
   (`polyx-<version>.apk`). A failed preparation skips the build but still writes the
   log block (`(skipped: prep step failed)`).
 - `tools/audit/libmap.dart` — compares the last modified baselines in
-  `MD/LIBRARY_MAP.md` against file mtimes; merges findings with the previous result
+  `MD/LIBMAP.md` against file mtimes; merges findings with the previous result
   into `tools/audit/libmap.md` (modified with actual mtime, new, deleted).
   Informational: baselines are updated by hand.
 - `tools/audit/links.dart` — checks relative links and backticked repository paths in

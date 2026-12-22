@@ -5,7 +5,7 @@ Current work plan and overall project state. State reviewed: 2026-12-17.
 ## Done
 
 A condensed summary; the per-change history lives in `CHANGELOG.md`, and the
-detail of the current state is in `ARCHITECTURE.md` and `LIBRARY_MAP.md`.
+detail of the current state is in `ARCHITECTURE.md` and `LIBMAP.md`.
 
 - Local journal with routine, field, and trace projections, JSON snapshots, timers, scheduling, completion, media, calendar, and separate shift accounting.
 - Manual ZIP exchange with referenced media and re-import protection by source key; journal compaction preserving field links and disputable rows.

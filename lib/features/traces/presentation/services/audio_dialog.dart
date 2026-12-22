@@ -46,6 +46,12 @@ class _AudioDialogState extends State<_AudioDialog> {
   String? _name;
 
   Future<void> _start() async {
+    // Microphone capture is gated by the microphone toggle in Rubka;
+    // when off, the platform recorder is not invoked and the OS
+    // permission is not revoked.
+    if (!readProvider(context, operationalLayerProvider).microphoneEnabled) {
+      return;
+    }
     try {
       if (!await _rec.hasPermission()) return;
       final dir = await getApplicationDocumentsDirectory();
