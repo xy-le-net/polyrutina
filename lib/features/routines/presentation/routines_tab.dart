@@ -337,7 +337,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final node = ref.read(fieldLayerProvider).nodes[nodeId];
     if (node == null) return;
 
-    final leftHanded = ref.read(operationalLayerProvider).leftHanded;
+    final rightHanded = ref.read(operationalLayerProvider).rightHanded;
 
     out.add(
       PultSpec(
@@ -345,7 +345,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         icon: node.isRoot
             ? (rootIcon ?? Icons.layers)
             : (childIcon ??
-                  (leftHanded
+                  (rightHanded
                       ? Icons.subdirectory_arrow_left
                       : Icons.subdirectory_arrow_right)),
         label: node.name.isEmpty ? '—' : node.name,
@@ -484,7 +484,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -548,7 +548,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -650,7 +650,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -809,7 +809,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -846,7 +846,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -872,7 +872,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -904,7 +904,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -1471,11 +1471,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         ref.read(fieldLayerProvider).setActiveField(id);
         setState(() {});
       },
-      padding: const EdgeInsetsDirectional.only(
-        start: 12,
-        end: 12,
-        bottom: 6,
-      ),
+      padding: const EdgeInsetsDirectional.only(start: 12, end: 12, bottom: 6),
     );
   }
 
@@ -1499,9 +1495,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     final i18n = ref.read(i18nProvider)!;
     return LinkText(
       text: node.name.isEmpty ? i18n.t('field.root') : node.name,
-      fontSize: BortMetrics.of(context, compact: true).textSize(
-        BortTextRole.header,
-      ),
+      fontSize: BortMetrics.of(
+        context,
+        compact: true,
+      ).textSize(BortTextRole.header),
       plain: true,
       icon: expanded ? Icons.expand_more : Icons.chevron_right,
       onTap: () => _toggleExpand(node.id),
@@ -1616,57 +1613,54 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             onTap: () => _setActiveExpanded(!_activeExpanded),
             onLongPress: () {
               List<PultSpec> buildFilterSubs() => [
-                    PultSpec(
-                      id: 'show_running',
-                      icon: bort.routineShowRunning
-                          ? Icons.play_circle
-                          : Icons.play_circle_outline,
-                      label: i18n.t('routine.show_running'),
-                      alwaysLabel: true,
-                      selected: bort.routineShowRunning,
-                      stayOpen: true,
-                      onTap: () =>
-                          bort.setRoutineShowRunning(!bort.routineShowRunning),
-                    ),
-                    PultSpec(
-                      id: 'show_open',
-                      icon: bort.routineShowOpen
-                          ? Icons.radio_button_checked
-                          : Icons.radio_button_unchecked,
-                      label: i18n.t('routine.show_open'),
-                      alwaysLabel: true,
-                      selected: bort.routineShowOpen,
-                      stayOpen: true,
-                      onTap: () =>
-                          bort.setRoutineShowOpen(!bort.routineShowOpen),
-                    ),
-                    PultSpec(
-                      id: 'show_scheduled',
-                      icon: bort.routineShowScheduled
-                          ? Icons.event
-                          : Icons.event_outlined,
-                      label: i18n.t('routine.show_scheduled'),
-                      alwaysLabel: true,
-                      selected: bort.routineShowScheduled,
-                      stayOpen: true,
-                      onTap: () => bort.setRoutineShowScheduled(
-                        !bort.routineShowScheduled,
-                      ),
-                    ),
-                    PultSpec(
-                      id: 'show_completed',
-                      icon: bort.routineShowCompleted
-                          ? Icons.check_circle
-                          : Icons.check_circle_outline,
-                      label: i18n.t('routine.show_completed'),
-                      alwaysLabel: true,
-                      selected: bort.routineShowCompleted,
-                      stayOpen: true,
-                      onTap: () => bort.setRoutineShowCompleted(
-                        !bort.routineShowCompleted,
-                      ),
-                    ),
-                  ];
+                PultSpec(
+                  id: 'show_running',
+                  icon: bort.routineShowRunning
+                      ? Icons.play_circle
+                      : Icons.play_circle_outline,
+                  label: i18n.t('routine.show_running'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowRunning,
+                  stayOpen: true,
+                  onTap: () =>
+                      bort.setRoutineShowRunning(!bort.routineShowRunning),
+                ),
+                PultSpec(
+                  id: 'show_open',
+                  icon: bort.routineShowOpen
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  label: i18n.t('routine.show_open'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowOpen,
+                  stayOpen: true,
+                  onTap: () => bort.setRoutineShowOpen(!bort.routineShowOpen),
+                ),
+                PultSpec(
+                  id: 'show_scheduled',
+                  icon: bort.routineShowScheduled
+                      ? Icons.event
+                      : Icons.event_outlined,
+                  label: i18n.t('routine.show_scheduled'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowScheduled,
+                  stayOpen: true,
+                  onTap: () =>
+                      bort.setRoutineShowScheduled(!bort.routineShowScheduled),
+                ),
+                PultSpec(
+                  id: 'show_completed',
+                  icon: bort.routineShowCompleted
+                      ? Icons.check_circle
+                      : Icons.check_circle_outline,
+                  label: i18n.t('routine.show_completed'),
+                  alwaysLabel: true,
+                  selected: bort.routineShowCompleted,
+                  stayOpen: true,
+                  onTap: () =>
+                      bort.setRoutineShowCompleted(!bort.routineShowCompleted),
+                ),
+              ];
               showPultSheet(
                 context: context,
                 subs: buildFilterSubs(),
@@ -1676,7 +1670,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
                 bg: bg,
                 signal: signal,
                 side: side,
-                leftHanded: bort.leftHanded,
+                rightHanded: bort.rightHanded,
               );
             },
           ),
@@ -1733,8 +1727,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               ],
             ),
             PositionedDirectional(
-              start: bort.leftHanded ? null : 12,
-              end: bort.leftHanded ? 12 : null,
+              start: bort.rightHanded ? 12 : null,
+              end: bort.rightHanded ? null : 12,
               bottom: 12,
               child: Pult(
                 spec: PultSpec(
@@ -1749,8 +1743,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
               ),
             ),
             PositionedDirectional(
-              start: bort.leftHanded ? 12 : null,
-              end: bort.leftHanded ? null : 12,
+              start: bort.rightHanded ? null : 12,
+              end: bort.rightHanded ? 12 : null,
               bottom: 12,
               child: filterToggle,
             ),

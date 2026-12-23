@@ -178,7 +178,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
         '${_bort.scale.toStringAsFixed(4)}|'
         '${_bort.systemBrightness.name}|'
         '${_bort.lang}|'
-        '${_bort.leftHanded}|'
+        '${_bort.rightHanded}|'
         '${_bort.colorToHex(_bort.bg)}|'
         '${_bort.colorToHex(_bort.bgsignal)}|'
         '${_bort.colorToHex(_bort.mid)}|'
@@ -538,7 +538,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
       bg: _bort.bg,
       signal: _bort.fgsignal,
       side: side,
-      leftHanded: _bort.leftHanded,
+      rightHanded: _bort.rightHanded,
     );
     if (mounted) setState(() => _tabsSheetOpen = false);
   }
@@ -790,9 +790,9 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                 const SingleActivator(LogicalKeyboardKey.escape): _handleEscape,
             },
             child: Directionality(
-              textDirection: _bort.leftHanded
-                  ? TextDirection.rtl
-                  : TextDirection.ltr,
+              // Global text direction is always LTR: the hand flips
+              // control clusters explicitly, never the reading direction.
+              textDirection: TextDirection.ltr,
               child: PultScope(
                 state: _pultState,
                 child: MediaQuery(
@@ -819,7 +819,8 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
                             children: [
                               child ?? const SizedBox.shrink(),
                               PositionedDirectional(
-                                start: _rootPad,
+                                start: _bort.rightHanded ? _rootPad : null,
+                                end: _bort.rightHanded ? null : _rootPad,
                                 top: _rootPad,
                                 child: Pult(
                                   spec: PultSpec(

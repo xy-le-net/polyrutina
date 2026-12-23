@@ -51,7 +51,7 @@ class RubkaControl extends ConsumerWidget {
         padding: rowPad,
         child: RubkaColumns(
           side: side,
-          leftHanded: bort.leftHanded,
+          rightHanded: bort.rightHanded,
           content: HelpLabel(
             helpKey: helpKey,
             text: label,
@@ -67,7 +67,7 @@ class RubkaControl extends ConsumerWidget {
       padding: rowPad,
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: HelpLabel(
           helpKey: 'bort.bort',
           text: i18n.t('bort.bort'),
@@ -120,7 +120,7 @@ class RubkaControl extends ConsumerWidget {
       padding: rowPad,
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: Align(
           alignment: AlignmentDirectional.centerEnd,
           child: FittedBox(
@@ -157,7 +157,7 @@ class RubkaControl extends ConsumerWidget {
           side: side,
           color: mid,
           lineWidth: strokeW,
-          leftHanded: bort.leftHanded,
+          rightHanded: bort.rightHanded,
         ),
         row(
           helpKey: 'bort.mutex_routines',

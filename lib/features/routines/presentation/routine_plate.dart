@@ -25,8 +25,8 @@ import 'package:polyrutina/features/routines/presentation/timer_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 
-/// Sign shown next to an edited time (see RoutineBlockView).
-const String _correctionSign = '¶';
+// The edited-time mark is an underline in signal colour (see
+// TimerText); no extra glyph is drawn next to the time.
 
 /// Monochrome repeat mark; U+FE0E keeps the text form.
 const String _repeatSign = '↻\uFE0E';
@@ -293,7 +293,7 @@ class RoutinePlate extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       textDirection: TextDirection.ltr,
       children: [
-        if (bort.leftHanded && hasTicker) ...[
+        if (bort.rightHanded && hasTicker) ...[
           rightControl,
           SizedBox(width: dateSize * 0.4),
           TimerText(
@@ -305,14 +305,9 @@ class RoutinePlate extends ConsumerWidget {
             colonVisible: ticker.colonVisible,
             t: i18n.t,
             ticker: ticker,
+            signal: accent,
+            edited: anyEdited,
           ),
-          if (anyEdited) ...[
-            SizedBox(width: dateSize * 0.15),
-            Text(
-              _correctionSign,
-              style: TextStyle(color: accent, fontSize: dateSize),
-            ),
-          ],
         ] else ...[
           if (hasTicker) ...[
             TimerText(
@@ -324,14 +319,9 @@ class RoutinePlate extends ConsumerWidget {
               colonVisible: ticker.colonVisible,
               t: i18n.t,
               ticker: ticker,
+              signal: accent,
+              edited: anyEdited,
             ),
-            if (anyEdited) ...[
-              SizedBox(width: dateSize * 0.15),
-              Text(
-                _correctionSign,
-                style: TextStyle(color: accent, fontSize: dateSize),
-              ),
-            ],
             SizedBox(width: dateSize * 0.4),
           ],
           rightControl,

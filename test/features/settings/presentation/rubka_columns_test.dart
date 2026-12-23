@@ -4,18 +4,20 @@ import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 void main() {
   testWidgets('left-handed mode swaps the 3:1 columns', (tester) async {
-    Future<Rect> contentRect(bool leftHanded) async {
+    Future<Rect> contentRect(bool rightHanded) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Directionality(
-              textDirection: leftHanded ? TextDirection.rtl : TextDirection.ltr,
+              textDirection: rightHanded
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
               child: SizedBox(
                 width: 400,
                 height: 50,
                 child: RubkaColumns(
                   side: 32,
-                  leftHanded: leftHanded,
+                  rightHanded: rightHanded,
                   content: const SizedBox(
                     key: ValueKey('content'),
                     width: 20,

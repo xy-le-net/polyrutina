@@ -165,24 +165,58 @@ Future<void> runArchiveImport(
     return;
   }
 
-  final lines = <String>[
-    '${i18n.t('import.routines_prefix')} ${result.routines}',
-    '${i18n.t('import.fields_prefix')} ${result.fields}',
-    '${i18n.t('import.text_prefix')} ${result.textTraces}',
-    '${i18n.t('import.checklist_prefix')} ${result.checklistTraces}',
-    '${i18n.t('import.photo_prefix')} ${result.photoTraces}',
-    '${i18n.t('import.audio_prefix')} ${result.audioTraces}',
-    '${i18n.t('import.video_prefix')} ${result.videoTraces}',
-    '${i18n.t('import.file_prefix')} ${result.fileTraces}',
-    '${i18n.t('import.geo_prefix')} ${result.geoTraces}',
-    '${i18n.t('import.media_prefix')} ${result.media}',
-    '${i18n.t('import.rows_prefix')} ${result.journalRows}',
+  // Statistics grouped into sections (empty sections are omitted):
+  // routines, fields, traces, media, journal, skipped, errors.
+  String line(String prefix, int n) => '  ${i18n.t(prefix)} $n';
+  final sections = <List<String>>[];
+
+  final routines = <String>[
+    if (result.routines > 0 || result.fields > 0) ...[
+      if (result.routines > 0) line('import.routines_prefix', result.routines),
+      if (result.fields > 0) line('import.fields_prefix', result.fields),
+    ],
+  ];
+  if (routines.isNotEmpty) sections.add(routines);
+
+  final traces = <String>[
+    if (result.textTraces > 0) line('import.text_prefix', result.textTraces),
+    if (result.checklistTraces > 0)
+      line('import.checklist_prefix', result.checklistTraces),
+  ];
+  if (traces.isNotEmpty) sections.add(traces);
+
+  final media = <String>[
+    if (result.photoTraces > 0) line('import.photo_prefix', result.photoTraces),
+    if (result.audioTraces > 0) line('import.audio_prefix', result.audioTraces),
+    if (result.videoTraces > 0) line('import.video_prefix', result.videoTraces),
+    if (result.fileTraces > 0) line('import.file_prefix', result.fileTraces),
+    if (result.geoTraces > 0) line('import.geo_prefix', result.geoTraces),
+    if (result.media > 0) line('import.media_prefix', result.media),
+  ];
+  if (media.isNotEmpty) sections.add(media);
+
+  final journal = <String>[
+    if (result.journalRows > 0) line('import.rows_prefix', result.journalRows),
     if (result.conflicts > 0)
-      '${i18n.t('import.conflicts_prefix')} ${result.conflicts}',
-    if (result.skipped > 0)
-      '${i18n.t('import.skipped_prefix')} ${result.skipped}',
-    for (final error in result.errors)
-      '${i18n.t('import.error_prefix')} $error',
+      line('import.conflicts_prefix', result.conflicts),
+  ];
+  if (journal.isNotEmpty) sections.add(journal);
+
+  final skipped = <String>[
+    if (result.skipped > 0) line('import.skipped_prefix', result.skipped),
+  ];
+  if (skipped.isNotEmpty) sections.add(skipped);
+
+  final errors = <String>[
+    for (final error in result.errors) '  ${i18n.t('import.error_prefix')} $error',
+  ];
+  if (errors.isNotEmpty) sections.add(errors);
+
+  final lines = <String>[
+    for (var i = 0; i < sections.length; i++) ...[
+      if (i > 0) '',
+      ...sections[i],
+    ],
   ];
   await showNotice(
     context,

@@ -1116,7 +1116,7 @@ last modified: 2026-12-17 21:22.
 
 last modified: 2026-12-21 21:41.
 
-`showPultSheet({context, subs, subsBuilder, fg, bg, signal, side, overlay, rebuildOn, leftHanded})`
+`showPultSheet({context, subs, subsBuilder, fg, bg, signal, side, overlay, rebuildOn, rightHanded})`
 — presents controls as a floating sheet in an explicit `OverlayState`
 (`OverlayEntry`, not a route), replaces a previously open sheet, returns a
 future completed on close. `closePultSheet()` closes from outside (back/Escape).

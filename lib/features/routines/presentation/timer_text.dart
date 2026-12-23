@@ -1,19 +1,24 @@
-// Displays formatted timer values for routine block controls.
+// Formats and renders a timer value, ticking on the app ticker.
 
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/shared/application/format.dart';
 
-class TimerText extends StatelessWidget {
+class TimerText extends StatefulWidget {
   final int seconds;
   final bool running;
   final Color fg;
   final Color dim;
   final double numberSize;
   final bool colonVisible;
-  final Translate t;
+  final String Function(String) t;
+  // Optional: when given, the label rebuilds on each tick while the
+  // timer is running. Without a ticker the label is static.
   final AppTicker? ticker;
+  // Signal colour: fgsignal + underline for an edited or active time.
+  final Color? signal;
+  final bool edited;
 
   const TimerText({
     super.key,
@@ -22,114 +27,59 @@ class TimerText extends StatelessWidget {
     required this.fg,
     required this.dim,
     required this.numberSize,
+    required this.colonVisible,
     required this.t,
-    this.colonVisible = true,
     this.ticker,
+    this.signal,
+    this.edited = false,
   });
 
-  static List<(String, String)> _parts(int sec, {required bool running}) {
-    if (sec < 0) sec = 0;
-    const daySec = 86400;
-    const hourSec = 3600;
+  @override
+  State<TimerText> createState() => _TimerTextState();
+}
 
-    final days = sec ~/ daySec;
-    final hours = (sec % daySec) ~/ hourSec;
-    final minutes = (sec % hourSec) ~/ 60;
-    final secs = sec % 60;
+class _TimerTextState extends State<TimerText> {
+  @override
+  void initState() {
+    super.initState();
+    widget.ticker?.addListener(_onTick);
+  }
 
-    String two(int n) => n.toString().padLeft(2, '0');
-
-    if (running && days == 0 && hours == 0 && minutes == 0) {
-      return [('$secs', 's')];
+  @override
+  void didUpdateWidget(covariant TimerText old) {
+    super.didUpdateWidget(old);
+    if (old.ticker != widget.ticker) {
+      old.ticker?.removeListener(_onTick);
+      widget.ticker?.addListener(_onTick);
     }
+  }
 
-    final out = <(String, String)>[];
-    if (days > 0) {
-      out.add(('$days', 'd'));
-      if (hours > 0) out.add((two(hours), 'h'));
-    } else if (hours > 0) {
-      out.add(('$hours', 'h'));
-      out.add((two(minutes), 'm'));
-    } else if (minutes > 0) {
-      out.add(('$minutes', 'm'));
-    }
-    return out;
+  @override
+  void dispose() {
+    widget.ticker?.removeListener(_onTick);
+    super.dispose();
+  }
+
+  void _onTick() {
+    if (!mounted || !widget.running) return;
+    setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    if (seconds <= 0) return const SizedBox.shrink();
-    final primary = fg;
-    final secondary = dim;
-    final unitSize = numberSize;
-    final partsList = _parts(seconds, running: running);
-
-    if (partsList.isEmpty) return const SizedBox.shrink();
-
-    final children = <Widget>[];
-    for (var i = 0; i < partsList.length; i++) {
-      final (numText, unitKey) = partsList[i];
-      final unitText = t('time.$unitKey');
-
-      final isLast = i == partsList.length - 1;
-      if (isLast && running) {
-        if (ticker != null) {
-          children.add(
-            AnimatedBuilder(
-              animation: ticker!,
-              builder: (_, __) => Text(
-                ticker!.colonVisible ? ':' : ' ',
-                style: TextStyle(
-                  color: primary,
-                  fontFamily: 'monospace',
-                  fontSize: numberSize,
-                ),
-              ),
-            ),
-          );
-        } else {
-          children.add(
-            Text(
-              colonVisible ? ':' : ' ',
-              style: TextStyle(
-                color: primary,
-                fontFamily: 'monospace',
-                fontSize: numberSize,
-              ),
-            ),
-          );
-        }
-      } else if (i > 0) {
-        children.add(const SizedBox(width: 4));
-      }
-
-      children.add(
-        Text(
-          numText,
-          style: TextStyle(
-            color: primary,
-            fontFamily: 'monospace',
-            fontSize: numberSize,
-          ),
-        ),
-      );
-      children.add(
-        Text(
-          unitText,
-          style: TextStyle(
-            color: secondary,
-            fontFamily: 'monospace',
-            fontSize: unitSize,
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: children,
+    final text = fmtTime(widget.seconds, widget.t);
+    final signal = widget.signal ?? widget.fg;
+    final color = widget.edited ? signal : widget.fg;
+    final style = TextStyle(
+      color: color,
+      fontSize: widget.numberSize,
+      fontFamily: 'monospace',
+      height: 1.0,
+      decoration: widget.edited
+          ? TextDecoration.underline
+          : TextDecoration.none,
+      decorationColor: signal,
     );
+    return Text(text, style: style);
   }
 }

@@ -23,7 +23,6 @@ import 'package:polyrutina/features/traces/presentation/services/media_picker.da
 import 'package:polyrutina/features/traces/presentation/trace_field.dart';
 import 'package:polyrutina/features/settings/presentation/time_log_dialog.dart';
 import 'package:polyrutina/shared/presentation/pults/pulse.dart';
-import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
@@ -161,7 +160,6 @@ class RoutineBlockView extends ConsumerWidget {
     final radiusW = side * bort.kRadius;
     final numberSize = metrics.textSize(BortTextRole.base);
     final pultSide = side;
-    final signSize = metrics.textSize(BortTextRole.caption);
 
     // The merged slot also carries the summary pults and the
     // completion tick, so treat `note` as "summary-bearing".
@@ -197,23 +195,10 @@ class RoutineBlockView extends ConsumerWidget {
         pultSize: pultSide,
         t: i18n.t,
         ticker: ticker,
+        edited: timeEdited,
       );
-      // A manually edited time is marked with a sign beside the timer
-      // instead of an underline.
-      if (timeEdited) {
-        pulse = Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            pulse,
-            SizedBox(width: side * 0.1),
-            Text(
-              kCorrectionSign,
-              style: TextStyle(color: signal, fontSize: signSize),
-            ),
-          ],
-        );
-      }
+      // An edited time is marked by an underline in signal colour (see
+      // Pulse/TimerText); no extra glyph is drawn beside the timer.
       cornerTop = pulse;
     } else if (showTotals && onToggleCompleted != null) {
       // Header for the merged slot: total time (a link to the slot
@@ -225,19 +210,19 @@ class RoutineBlockView extends ConsumerWidget {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => showRoutineLog(context, routine: routine),
-              child: LinkText(
-                text: fmtTime(seconds, i18n.t),
-                fontSize: numberSize,
-                onTap: () => showRoutineLog(context, routine: routine),
+              child: Text(
+                fmtTime(seconds, i18n.t),
+                style: TextStyle(
+                  color: timeEdited ? signal : fg,
+                  fontSize: numberSize,
+                  fontFamily: 'monospace',
+                  decoration: timeEdited
+                      ? TextDecoration.underline
+                      : TextDecoration.none,
+                  decorationColor: signal,
+                ),
               ),
             ),
-          if (timeEdited) ...[
-            SizedBox(width: side * 0.1),
-            Text(
-              kCorrectionSign,
-              style: TextStyle(color: signal, fontSize: signSize),
-            ),
-          ],
           SizedBox(width: side * 0.15),
           PultTick(
             id: 'complete_${routine.id}',
@@ -291,13 +276,14 @@ class RoutineBlockView extends ConsumerWidget {
                     ),
                     TextSpan(
                       text: t,
-                      style: TextStyle(color: fg),
-                    ),
-                    if (b.timeEdited)
-                      TextSpan(
-                        text: ' $kCorrectionSign',
-                        style: TextStyle(color: signal),
+                      style: TextStyle(
+                        color: b.timeEdited ? signal : fg,
+                        decoration: b.timeEdited
+                            ? TextDecoration.underline
+                            : TextDecoration.none,
+                        decorationColor: signal,
                       ),
+                    ),
                     TextSpan(text: '.', style: TextStyle(color: dim)),
                   ],
                 ),

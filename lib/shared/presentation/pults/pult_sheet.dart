@@ -31,10 +31,8 @@ bool closePultSheet() {
 /// route, so the screen below stays scrollable: the translucent barrier
 /// only closes on a tap; a drag is claimed by the scrollable below.
 ///
-/// [overlay] is required when the calling context is not a descendant
-/// of an overlay (the root pult calls from the navigator's own context):
-/// pass `navigator.overlay` there. When omitted the nearest root overlay
-/// is used.
+/// [rightHanded] places the sheet on the right-hand side (left edge)
+/// for the right hand, and on the opposite side for the left hand.
 Future<void> showPultSheet({
   required BuildContext context,
   required List<PultSpec> subs,
@@ -44,7 +42,7 @@ Future<void> showPultSheet({
   required Color signal,
   required double side,
   Listenable? rebuildOn,
-  bool leftHanded = false,
+  bool rightHanded = true,
   OverlayState? overlay,
 }) async {
   if (subs.isEmpty) return;
@@ -82,7 +80,7 @@ Future<void> showPultSheet({
         side: side,
         state: state,
         closeSheet: closeNow,
-        leftHanded: leftHanded,
+        rightHanded: rightHanded,
       );
       final content = rebuildOn == null || subsBuilder == null
           ? body
@@ -96,7 +94,7 @@ Future<void> showPultSheet({
                 side: side,
                 state: state,
                 closeSheet: closeNow,
-                leftHanded: leftHanded,
+                rightHanded: rightHanded,
               ),
             );
       return Stack(
@@ -110,12 +108,12 @@ Future<void> showPultSheet({
               child: const SizedBox.expand(),
             ),
           ),
-          // The sheet itself, on the handed side. The top inset clears
-          // the root pult, which is drawn at the small side.
+          // The sheet sits on the hand's side: right hand → left edge;
+          // left hand → right edge.
           Align(
-            alignment: leftHanded
-                ? AlignmentDirectional.centerEnd
-                : AlignmentDirectional.centerStart,
+            alignment: rightHanded
+                ? Alignment.centerLeft
+                : Alignment.centerRight,
             child: Padding(
               padding: EdgeInsets.only(
                 top: ControlRow.reserve(state.smallSide),
@@ -149,7 +147,7 @@ class _SheetBody extends StatelessWidget {
   final double side;
   final PultState state;
   final VoidCallback closeSheet;
-  final bool leftHanded;
+  final bool rightHanded;
 
   const _SheetBody({
     required this.subs,
@@ -159,7 +157,7 @@ class _SheetBody extends StatelessWidget {
     required this.side,
     required this.state,
     required this.closeSheet,
-    required this.leftHanded,
+    required this.rightHanded,
   });
 
   @override
@@ -170,11 +168,11 @@ class _SheetBody extends StatelessWidget {
     final items = <Widget>[
       for (final s in subs)
         Padding(
-          padding: EdgeInsetsDirectional.only(
+          padding: EdgeInsets.only(
             top: 6,
             bottom: 6,
-            start: 8 + s.indent,
-            end: 8,
+            left: 8 + s.indent,
+            right: 8,
           ),
           child: Pult(
             spec: s,
@@ -195,18 +193,21 @@ class _SheetBody extends StatelessWidget {
           decoration: BoxDecoration(
             color: bg,
             // Flat edge against the screen side, rounded edge facing
-            // content; directional radius mirrors by itself.
-            borderRadius: BorderRadiusDirectional.only(
-              topEnd: Radius.circular(radiusR),
-              bottomEnd: Radius.circular(radiusR),
+            // content: right hand → flat on the left, left hand → flat
+            // on the right.
+            borderRadius: BorderRadius.only(
+              topRight: rightHanded ? Radius.circular(radiusR) : Radius.zero,
+              bottomRight: rightHanded ? Radius.circular(radiusR) : Radius.zero,
+              topLeft: rightHanded ? Radius.zero : Radius.circular(radiusR),
+              bottomLeft: rightHanded ? Radius.zero : Radius.circular(radiusR),
             ),
             border: Border(
               top: BorderSide(color: signal, width: strokeW),
               bottom: BorderSide(color: signal, width: strokeW),
-              left: leftHanded
+              left: rightHanded
                   ? BorderSide(color: signal, width: strokeW)
                   : BorderSide.none,
-              right: leftHanded
+              right: rightHanded
                   ? BorderSide.none
                   : BorderSide(color: signal, width: strokeW),
             ),

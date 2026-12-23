@@ -2,32 +2,88 @@
 // Single entry point for local tooling: check, prepare, build, quarantine,
 // and the `full` run of every tool.
 // Run from the repository root: `dart run tools/go.dart <command> [args]`.
+// Every run appends a human-readable report to go.md.
 
 import 'dart:io';
 
+/// The human-readable run log, appended at the repository root.
+const _logPath = 'go.md';
+
+/// Open handle for the run; null when the file could not be opened.
+RandomAccessFile? _log;
+
 void main(List<String> args) {
+  _log = _openLog(args);
+  var ok = false;
   if (args.isEmpty) {
     _usage();
-    exitCode = 2;
-    return;
+  } else {
+    switch (args.first) {
+      case 'check':
+        ok = _check();
+      case 'prepare':
+        ok = _prepare();
+      case 'build':
+        ok = _delegate('tools/build.dart', args.sublist(1));
+      case 'quarantine':
+        ok = _delegate('tools/audit/test.dart', args.sublist(1));
+      case 'full':
+        ok = _full();
+      default:
+        _usage();
+    }
   }
-  final command = args.first;
-  final rest = args.sublist(1);
-  switch (command) {
-    case 'check':
-      exitCode = _check() ? 0 : 1;
-    case 'prepare':
-      exitCode = _prepare() ? 0 : 1;
-    case 'build':
-      exitCode = _delegate('tools/build.dart', rest) ? 0 : 1;
-    case 'quarantine':
-      exitCode = _delegate('tools/audit/test.dart', rest) ? 0 : 1;
-    case 'full':
-      exitCode = _full() ? 0 : 1;
-    default:
-      _usage();
-      exitCode = 2;
+  _closeLog(ok);
+  exitCode = ok ? 0 : 1;
+}
+
+/// Opens go.md and writes a run header. On failure logs stay on stdout
+/// only — tooling must not break because a report file is locked.
+RandomAccessFile? _openLog(List<String> args) {
+  final cmd = args.isEmpty ? '<none>' : args.join(' ');
+  try {
+    final f = File(_logPath).openSync(mode: FileMode.append);
+    f.writeStringSync(
+      '\n---\n\n# go.dart: `$cmd`\n\n'
+      '_запуск: ${DateTime.now().toIso8601String()}_\n\n',
+    );
+    return f;
+  } catch (e) {
+    stderr.writeln('go.md is not writable, logging to stdout only: $e');
+    return null;
   }
+}
+
+/// Writes the run verdict and closes the log.
+void _closeLog(bool ok) {
+  final f = _log;
+  if (f == null) return;
+  f.writeStringSync('\n**exit code: ${ok ? 0 : 1}**\n');
+  f.closeSync();
+}
+
+/// One line to stdout, same line to the log.
+void _out(String line) {
+  stdout.writeln(line);
+  _log?.writeStringSync('$line\n');
+}
+
+/// One line to stdout, its own markdown rendering to the log.
+void _outMd(String stdoutLine, String mdLine) {
+  stdout.writeln(stdoutLine);
+  _log?.writeStringSync('$mdLine\n');
+}
+
+/// stderr goes to the terminal and, as a blockquote, into the log.
+void _err(String line) {
+  stderr.writeln(line);
+  _log?.writeStringSync('> $line\n\n');
+}
+
+/// A block heading: plain on stdout, a markdown heading in the log.
+void _heading(String title) {
+  stdout.writeln('=== $title ===');
+  _log?.writeStringSync('\n## $title\n\n');
 }
 
 /// Runs analyze and both documentation audits. Tests are not part of
@@ -57,12 +113,22 @@ bool _delegate(String script, List<String> args) {
 /// On Windows the tools are batch files; elsewhere bare names suffice.
 String _exe(String name) => Platform.isWindows ? '$name.bat' : name;
 
-/// Runs a process and forwards its output; true on exit code zero.
+/// Runs a process, forwards its output, and records it in the log
+/// inside a fenced code block with the verdict. true on exit code zero.
 bool _run(String exe, List<String> args) {
-  stdout.writeln('> $exe ${args.join(' ')}');
+  final cmdline = '$exe ${args.join(' ')}';
+  _out('> $cmdline');
+  _log?.writeStringSync('```\n\$ \$cmdline\n');
   final r = Process.runSync(exe, args, runInShell: Platform.isWindows);
-  if (r.stdout.toString().isNotEmpty) stdout.write(r.stdout);
-  if (r.stderr.toString().isNotEmpty) stderr.write(r.stderr);
+  final out = r.stdout.toString();
+  final err = r.stderr.toString();
+  if (out.isNotEmpty) stdout.write(out);
+  if (err.isNotEmpty) stderr.write(err);
+  if (out.isNotEmpty) _log?.writeStringSync(out);
+  if (err.isNotEmpty) _log?.writeStringSync(err);
+  _log?.writeStringSync(
+    '```\n\nРезультат: ${r.exitCode == 0 ? 'ok' : 'FAIL (exit ${r.exitCode})'}\n\n',
+  );
   return r.exitCode == 0;
 }
 
@@ -82,37 +148,39 @@ bool _full() {
   };
   final summary = <String, String>{};
   for (final entry in steps.entries) {
-    stdout.writeln('=== full: ${entry.key} ===');
+    _heading('full: ${entry.key}');
     bool ok;
     try {
       ok = entry.value();
     } catch (e) {
-      stderr.writeln('${entry.key} threw: $e');
+      _err('${entry.key} threw: $e');
       ok = false;
     }
     summary[entry.key] = ok ? 'ok' : 'FAIL';
     stdout.writeln();
+    _log?.writeStringSync('\n');
   }
-  stdout.writeln('=== full summary ===');
+  _heading('full summary');
   for (final e in summary.entries) {
-    stdout.writeln('  ${e.key}: ${e.value}');
+    _outMd(
+      '  ${e.key}: ${e.value}',
+      '- **${e.key}**: ${e.value == 'ok' ? 'ok' : '**FAIL**'}',
+    );
   }
   return summary.values.every((v) => v == 'ok');
 }
 
 /// Prints the command list.
 void _usage() {
-  stdout.writeln('usage: dart run tools/go.dart <command> [args]');
-  stdout.writeln('  check       analyze, both documentation audits');
-  stdout.writeln('  prepare     clean, pub get, analyze');
-  stdout.writeln(
-    '  build       build Windows/Android (delegates to tools/build.dart)',
-  );
-  stdout.writeln(
+  _out('usage: dart run tools/go.dart <command> [args]');
+  _out('  check       analyze, both documentation audits');
+  _out('  prepare     clean, pub get, analyze');
+  _out('  build       build Windows/Android (delegates to tools/build.dart)');
+  _out(
     '  quarantine  run every test once; failed files are moved to '
     'test/_invalid/ (delegates to tools/audit/test.dart)',
   );
-  stdout.writeln(
+  _out(
     '  full        run every tool in order, summary at the end; '
     'quarantine is destructive',
   );

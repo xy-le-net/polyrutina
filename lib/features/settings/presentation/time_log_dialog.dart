@@ -163,6 +163,21 @@ List<TimeLogRow> _seriesRows(
   final days = series.daysFor(0, year, month);
   final keys = days.keys.toList()..sort();
   final out = <TimeLogRow>[];
+  // Total first: the series sum over the month.
+  var total = 0;
+  for (final d in keys) {
+    total += days[d] ?? 0;
+  }
+  if (total > 0) {
+    out.add(
+      TimeLogRow(
+        time: 'Σ',
+        title:
+            '${i18n.t(kind == 'shift' ? 'bort.shift' : 'bort.bort')}'
+            ' · ${fmtTime(total, i18n.t)}',
+      ),
+    );
+  }
   for (final d in keys) {
     final sec = days[d]!;
     if (sec <= 0) continue;

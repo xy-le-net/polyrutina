@@ -104,7 +104,7 @@ The 16.12 work was followed by corrections and new work in the 17.12 session.
 - signs — `⚒` for `busted`, `¶` for an edited time; `⚠︎` (U+26A0 U+FE0E) for
   `disputable`, deferred until the IO layers return.
 - `rubka_interface.dart` / `operational_layer.dart` — the hand switch is named
-  «правая рука» and on by default; internally the old `left_handed` is stored
+  «правая рука» and on by default; internally the old `right_handed` is stored
   with inverted display.
 - `report.dart` — the copy export encodes the entries and media before the
   isolate, so `Isolate.run` no longer receives `JournalEntry` or

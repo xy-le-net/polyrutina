@@ -58,10 +58,10 @@ class RubkaInterface extends ConsumerWidget {
         _settingRow(context, 'haptics', fg, dim, bg, signal, side),
         // The right-hand option is the default; the switch reads
         // "right hand" and is on for the ordinary layout. Technically
-        // the stored key is still `left_handed`.
+        // the stored key is still `right_handed`.
         _settingRow(
           context,
-          'left_handed',
+          'right_handed',
           fg,
           dim,
           bg,
@@ -158,7 +158,7 @@ class RubkaInterface extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: HelpLabel(
           helpKey: 'bort.lang',
           text: i18n.t('bort.lang'),
@@ -170,7 +170,7 @@ class RubkaInterface extends ConsumerWidget {
             id: 'lang_current',
             icon: Icons.language,
             centerText: current.sign,
-            selected: true,
+            selected: false,
             subsBuilder: () => [
               for (final lang in _langs)
                 PultSpec(
@@ -224,7 +224,7 @@ class RubkaInterface extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: HelpLabel(
           helpKey: 'bort.main_screen',
           text: i18n.t('bort.main_screen'),
@@ -235,7 +235,7 @@ class RubkaInterface extends ConsumerWidget {
           spec: PultSpec(
             id: 'main_screen_current',
             icon: currentIcon,
-            selected: true,
+            selected: false,
             subsBuilder: () => [
               PultSpec(
                 id: 'main_screen_routines',
@@ -288,7 +288,7 @@ class RubkaInterface extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: RubkaColumns(
             side: side,
-            leftHanded: bort.leftHanded,
+            rightHanded: bort.rightHanded,
             content: Text(
               i18n.t('routine.block.$k'),
               textAlign: TextAlign.end,
@@ -357,7 +357,7 @@ class RubkaInterface extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: HelpLabel(
           helpKey: help,
           text: label,
@@ -401,8 +401,8 @@ class RubkaInterface extends ConsumerWidget {
       case 'bool':
         final b = value == 'true';
         // The right-hand switch is the inverse of the stored
-        // `left_handed` flag, so the default layout shows it on.
-        final shown = key == 'left_handed' ? !b : b;
+        // `right_handed` flag, so the default layout shows it on.
+        final shown = key == 'right_handed' ? !b : b;
         if (key == 'haptics') {
           return Align(
             alignment: AlignmentDirectional.centerStart,

@@ -139,7 +139,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   Future<void> _showMediaList() async {
     final i18n = ref.read(i18nProvider)!;
     final bort = ref.read(operationalLayerProvider);
-    final leftHanded = bort.leftHanded;
+    final rightHanded = bort.rightHanded;
     final scale = bort.scale;
     final traces = ref.read(traceLayerProvider).traces.values.toList();
     final routines = ref.read(routineLayerProvider);
@@ -442,7 +442,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                 child: Align(
                   // Near the thumb: right edge for the right hand,
                   // left edge for the left hand.
-                  alignment: leftHanded
+                  alignment: rightHanded
                       ? Alignment.centerLeft
                       : Alignment.centerRight,
                   child: LinkText(
@@ -668,7 +668,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
               ? i18n.t('bort.dlo.noop')
               : i18n.t('bort.dlo.damaged'),
         ),
-        actionsAlignment: bort.leftHanded
+        actionsAlignment: bort.rightHanded
             ? MainAxisAlignment.start
             : MainAxisAlignment.end,
         content: SizedBox(
@@ -1061,7 +1061,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1127,7 +1127,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1179,7 +1179,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: HelpLabel(
           helpKey: 'bort.dlo',
           text: i18n.t('bort.dlo'),
@@ -1341,7 +1341,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: HelpLabel(
           helpKey: helpKey,
           text: label,

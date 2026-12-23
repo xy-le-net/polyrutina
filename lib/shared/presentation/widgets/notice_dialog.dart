@@ -41,7 +41,7 @@ Future<void> showNotice(
             SizedBox(height: metrics.unit(metrics.bort.kFramePad * 0.8)),
             Row(
               // One control, still hand-aligned: near the thumb's edge.
-              mainAxisAlignment: bort.leftHanded
+              mainAxisAlignment: bort.rightHanded
                   ? MainAxisAlignment.start
                   : MainAxisAlignment.end,
               children: [

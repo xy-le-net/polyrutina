@@ -239,7 +239,10 @@ class Pult extends ConsumerWidget {
         signal: signal,
         side: state.smallSide,
         rebuildOn: spec.rebuildOn,
-        leftHanded: readProvider(context, operationalLayerProvider).leftHanded,
+        rightHanded: readProvider(
+          context,
+          operationalLayerProvider,
+        ).rightHanded,
       );
       return;
     }
@@ -253,7 +256,10 @@ class Pult extends ConsumerWidget {
         signal: signal,
         side: state.smallSide,
         rebuildOn: spec.rebuildOn,
-        leftHanded: readProvider(context, operationalLayerProvider).leftHanded,
+        rightHanded: readProvider(
+          context,
+          operationalLayerProvider,
+        ).rightHanded,
       );
       return;
     }
@@ -288,7 +294,10 @@ class Pult extends ConsumerWidget {
         signal: signal,
         side: state.smallSide,
         rebuildOn: spec.rebuildOn,
-        leftHanded: readProvider(context, operationalLayerProvider).leftHanded,
+        rightHanded: readProvider(
+          context,
+          operationalLayerProvider,
+        ).rightHanded,
       );
       return;
     }
@@ -304,7 +313,7 @@ class Pult extends ConsumerWidget {
     final confirming = state.confirmingId == spec.id;
     final bort = ref.watch(operationalLayerProvider);
     final metrics = BortMetrics.of(context);
-    final leftHanded = bort.leftHanded;
+    final rightHanded = bort.rightHanded;
 
     final selected = spec.selected;
     // Disabled pults are drawn in the muted colour regardless of state.
@@ -405,8 +414,8 @@ class Pult extends ConsumerWidget {
         children: [
           core,
           PositionedDirectional(
-            start: leftHanded ? -dotD / 4 : null,
-            end: leftHanded ? null : -dotD / 4,
+            start: rightHanded ? null : -dotD / 4,
+            end: rightHanded ? -dotD / 4 : null,
             bottom: -dotD / 4,
             child: Container(
               width: dotD,
@@ -470,8 +479,8 @@ class Pult extends ConsumerWidget {
         decoration: BoxDecoration(
           color: spec.labelBg ?? coreColor,
           borderRadius: BorderRadiusDirectional.horizontal(
-            start: leftHanded ? const Radius.circular(6) : Radius.zero,
-            end: leftHanded ? Radius.zero : const Radius.circular(6),
+            start: rightHanded ? Radius.zero : const Radius.circular(6),
+            end: rightHanded ? const Radius.circular(6) : Radius.zero,
           ),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -502,14 +511,14 @@ class Pult extends ConsumerWidget {
         ),
       );
 
-      content = leftHanded
+      content = rightHanded
           ? Row(
               mainAxisSize: MainAxisSize.min,
-              children: [labelWidget, scaledCore],
+              children: [scaledCore, labelWidget],
             )
           : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [scaledCore, labelWidget],
+              children: [labelWidget, scaledCore],
             );
     }
 

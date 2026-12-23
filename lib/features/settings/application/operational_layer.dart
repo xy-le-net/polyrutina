@@ -151,7 +151,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   bool labelsButtons = true;
   bool haptics = true;
   int hapticIntensity = 1;
-  bool leftHanded = false;
+  bool rightHanded = true;
   bool serialPhoto = false;
   bool serialVideo = false;
   // Permission toggles: when false, the app does not call the platform
@@ -450,7 +450,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       hapticIntensity = _clampHapticIntensity(
         (data['haptic_intensity'] as num?)?.toInt() ?? hapticIntensity,
       );
-      leftHanded = data['left_handed'] as bool? ?? leftHanded;
+      rightHanded = data['right_handed'] as bool? ?? rightHanded;
       serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
       serialVideo = data['serial_video'] as bool? ?? serialVideo;
       notificationsEnabled =
@@ -512,7 +512,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     hapticIntensity = _clampHapticIntensity(
       (data['haptic_intensity'] as num?)?.toInt() ?? hapticIntensity,
     );
-    leftHanded = data['left_handed'] as bool? ?? leftHanded;
+    rightHanded = data['right_handed'] as bool? ?? rightHanded;
     serialPhoto = data['serial_photo'] as bool? ?? serialPhoto;
     serialVideo = data['serial_video'] as bool? ?? serialVideo;
     notificationsEnabled =
@@ -1005,8 +1005,8 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
           hapticIntensity = _clampHapticIntensity(intensity);
         }
         break;
-      case 'left_handed':
-        leftHanded = _parseBool(value) ?? leftHanded;
+      case 'right_handed':
+        rightHanded = _parseBool(value) ?? rightHanded;
         break;
       case 'serial_photo':
         serialPhoto = _parseBool(value) ?? serialPhoto;
@@ -1156,7 +1156,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'labels_buttons': labelsButtons,
       'haptics': haptics,
       'haptic_intensity': hapticIntensity,
-      'left_handed': leftHanded,
+      'right_handed': rightHanded,
       'serial_photo': serialPhoto,
       'serial_video': serialVideo,
       'notifications_enabled': notificationsEnabled,
@@ -1227,7 +1227,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['labels_buttons'] = labelsButtons.toString();
     out['haptics'] = haptics.toString();
     out['haptic_intensity'] = hapticIntensity.toString();
-    out['left_handed'] = leftHanded.toString();
+    out['right_handed'] = rightHanded.toString();
     out['serial_photo'] = serialPhoto.toString();
     out['serial_video'] = serialVideo.toString();
     out['notifications_enabled'] = notificationsEnabled.toString();
@@ -1262,7 +1262,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'main_screen': 'string',
     'labels_buttons': 'bool',
     'haptics': 'bool',
-    'left_handed': 'bool',
+    'right_handed': 'bool',
     'serial_photo': 'bool',
     'serial_video': 'bool',
     'notifications_enabled': 'bool',

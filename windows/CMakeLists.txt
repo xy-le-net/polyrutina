@@ -6,6 +6,9 @@ project(polyrutina LANGUAGES CXX)
 # the on-disk name of your application.
 set(BINARY_NAME "polyrutina")
 
+# local sqlite3 binaries: sqlite.org not resolves.
+set(FETCHCONTENT_SOURCE_DIR_SQLITE3 "D:/polyrutina/third_party/sqlite-src")
+
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
 cmake_policy(VERSION 3.14...3.25)

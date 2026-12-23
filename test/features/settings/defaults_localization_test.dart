@@ -20,7 +20,7 @@ void main() {
     expect(bort.hapticIntensity, 1);
     bort.set('haptic_intensity', '99');
     expect(bort.hapticIntensity, 2);
-    expect(bort.leftHanded, isFalse);
+    expect(bort.rightHanded, isFalse);
     expect(bort.serialPhoto, isFalse);
     expect(bort.serialVideo, isFalse);
 

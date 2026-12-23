@@ -8,36 +8,32 @@ class RubkaColumns extends StatelessWidget {
     required this.content,
     required this.controls,
     required this.side,
-    this.leftHanded = false,
+    this.rightHanded = true,
   });
 
   final Widget content;
   final Widget controls;
   final double side;
-  final bool leftHanded;
+  final bool rightHanded;
 
   @override
   Widget build(BuildContext context) {
-    // Left-handed mode swaps the columns; the alignments stay put.
-    // Under RTL `centerStart` reads as the right edge and `centerEnd`
-    // as the left, so keeping both aligns makes the pults and labels
-    // hug the same central gap in both hands: the pult sits on the
-    // side its sheet expects, and the label lines up with it.
+    // The content column takes three parts, the controls one. For the
+    // right hand the content goes first (left), the controls trail
+    // (right); for the left hand the columns swap. Text direction stays
+    // LTR.
     final contentColumn = Expanded(
       flex: 3,
-      child: Align(alignment: AlignmentDirectional.centerEnd, child: content),
+      child: Align(alignment: Alignment.centerRight, child: content),
     );
     final controlsColumn = Expanded(
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: controls,
-      ),
+      child: Align(alignment: Alignment.centerLeft, child: controls),
     );
     return Row(
       textDirection: TextDirection.ltr,
-      children: leftHanded
-          ? [controlsColumn, SizedBox(width: side * 0.8), contentColumn]
-          : [contentColumn, SizedBox(width: side * 0.8), controlsColumn],
+      children: rightHanded
+          ? [contentColumn, SizedBox(width: side * 0.8), controlsColumn]
+          : [controlsColumn, SizedBox(width: side * 0.8), contentColumn],
     );
   }
 }
@@ -51,14 +47,14 @@ class RubkaSectionDivider extends StatelessWidget {
     required this.lineWidth,
     // Kept for API compatibility; the divider is symmetric (line —
     // title — line) so the hand does not affect its layout.
-    this.leftHanded = false,
+    this.rightHanded = true,
   });
 
   final Widget title;
   final double side;
   final Color color;
   final double lineWidth;
-  final bool leftHanded;
+  final bool rightHanded;
 
   @override
   Widget build(BuildContext context) {

@@ -31,77 +31,86 @@ class ScreenHeader extends ConsumerWidget {
     final bort = ref.watch(operationalLayerProvider);
     final side = PultScope.of(context).smallSide;
     final metrics = BortMetrics.of(context, compact: true);
+    final rightHanded = bort.rightHanded;
 
     final titleSize = metrics.textSize(BortTextRole.caption);
     final primarySize = metrics.textSize(BortTextRole.header);
 
+    final titleBlock = Expanded(
+      child: subtitle == null
+          ? Text(
+              title,
+              style: TextStyle(
+                color: bort.fg,
+                fontSize: primarySize,
+                height: 1,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    color: bort.fg,
+                    fontSize: primarySize,
+                    height: 1,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  subtitle!,
+                  style: TextStyle(
+                    color: bort.mid,
+                    fontSize: titleSize,
+                    height: 1,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+    );
+
+    final exitPult = (onExit != null &&
+            (exitLongSubs != null || exitCenterText != null))
+        ? Pult(
+            spec: PultSpec(
+              id: 'header_exit',
+              icon: Icons.keyboard_arrow_down,
+              centerText: exitCenterText,
+              selected: exitSelected,
+              onTap: onExit,
+              longSubs: exitLongSubs,
+            ),
+            fg: bort.fg,
+            bg: bort.bg,
+            signal: bort.fgsignal,
+            overrideSize: side,
+          )
+        : null;
+
+    // The exit pult sits on the side the hand does not start from:
+    // trailing on the right hand, leading on the left hand.
+    final children = <Widget>[
+      if (rightHanded) ...[titleBlock, if (exitPult != null) exitPult],
+      if (!rightHanded) ...[if (exitPult != null) exitPult, titleBlock],
+    ];
+
     return Padding(
-      padding: const EdgeInsetsDirectional.only(bottom: 8, end: 6),
+      padding: EdgeInsets.only(bottom: 8, right: rightHanded ? 6 : 0, left: rightHanded ? 0 : 6),
       child: ControlRow(
         rootSide: side,
-        alignment: AlignmentDirectional.centerStart,
+        alignment: rightHanded
+            ? AlignmentDirectional.centerStart
+            : AlignmentDirectional.centerEnd,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: subtitle == null
-                  ? Text(
-                      title,
-                      style: TextStyle(
-                        color: bort.fg,
-                        fontSize: primarySize,
-                        height: 1,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          title,
-                          style: TextStyle(
-                            color: bort.fg,
-                            fontSize: primarySize,
-                            height: 1,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          subtitle!,
-                          style: TextStyle(
-                            color: bort.mid,
-                            fontSize: titleSize,
-                            height: 1,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-            ),
-            // Exit control matches every other pult in size: the row
-            // itself is already aligned with the root pult, so an
-            // additional shrink factor would make it look stunted.
-            if (onExit != null &&
-                (exitLongSubs != null || exitCenterText != null))
-              Pult(
-                spec: PultSpec(
-                  id: 'header_exit',
-                  icon: Icons.keyboard_arrow_down,
-                  centerText: exitCenterText,
-                  selected: exitSelected,
-                  onTap: onExit,
-                  longSubs: exitLongSubs,
-                ),
-                fg: bort.fg,
-                bg: bort.bg,
-                signal: bort.fgsignal,
-                overrideSize: side,
-              ),
-          ],
+          children: children,
         ),
       ),
     );

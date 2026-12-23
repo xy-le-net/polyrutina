@@ -161,7 +161,7 @@ class RubkaAppearance extends ConsumerWidget {
       side: side,
       color: mid,
       lineWidth: metrics.stroke,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -193,7 +193,7 @@ class RubkaAppearance extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: RubkaColumns(
           side: side,
-          leftHanded: bort.leftHanded,
+          rightHanded: bort.rightHanded,
           content: HelpLabel(
             helpKey: helpKey,
             text: label,
@@ -268,7 +268,7 @@ class RubkaAppearance extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: RubkaColumns(
         side: side,
-        leftHanded: bort.leftHanded,
+        rightHanded: bort.rightHanded,
         content: SizedBox(
           width: fieldWidth,
           child: Stack(

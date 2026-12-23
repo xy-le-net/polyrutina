@@ -297,9 +297,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     );
     if (!mounted) return;
     // Cancel on the date wheel = repeat without an end date.
-    final until = picked == null
-        ? null
-        : picked.millisecondsSinceEpoch ~/ 1000;
+    final until = picked == null ? null : picked.millisecondsSinceEpoch ~/ 1000;
     await routineLayer.setRepeat(journal, r.id, period, until: until);
   }
 
@@ -397,7 +395,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
       bg: bort.bg,
       signal: bort.fgsignal,
       side: PultScope.of(context).smallSide,
-      leftHanded: bort.leftHanded,
+      rightHanded: bort.rightHanded,
     );
   }
 
@@ -532,10 +530,17 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                   child: ControlRow(
                     rootSide: side,
                     alignment: AlignmentDirectional.centerStart,
-                    child: SizedBox(
-                      // Name field height equals the root pult's side.
-                      height: side,
-                      child: BortField(
+                    child: Padding(
+                      // Gap from the root pult, in em of the base size.
+                      padding: EdgeInsetsDirectional.only(
+                        start: BortMetrics.of(context, compact: true)
+                                .textSize(BortTextRole.base) *
+                            0.75,
+                      ),
+                      child: SizedBox(
+                        // Name field height equals the root pult's side.
+                        height: side,
+                        child: BortField(
                         initial: r.name,
                         fg: bort.fgsignal,
                         // A tombstone is read-only: its name changes only
@@ -547,10 +552,11 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                             ? i18n.t('media.orphan')
                             : i18n.t('routine.no_name'),
                         idleTextRole: BortTextRole.header,
-                        onCommit: (v) => routineLayer.renameRoutine(
-                          readProvider(context, journalLayerProvider),
-                          r.id,
-                          v,
+                          onCommit: (v) => routineLayer.renameRoutine(
+                            readProvider(context, journalLayerProvider),
+                            r.id,
+                            v,
+                          ),
                         ),
                       ),
                     ),
@@ -575,8 +581,8 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
               ],
             ),
             PositionedDirectional(
-              start: bort.leftHanded ? null : 12,
-              end: bort.leftHanded ? 12 : null,
+              start: bort.rightHanded ? 12 : null,
+              end: bort.rightHanded ? null : 12,
               bottom: 12,
               child: showAllToggle,
             ),

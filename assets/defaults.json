@@ -35,7 +35,7 @@
   "labels_buttons": true,
   "haptics": true,
   "haptic_intensity": 1,
-  "left_handed": false,
+  "right_handed": false,
   "serial_photo": false,
   "serial_video": false,
   "block_appearance": true,

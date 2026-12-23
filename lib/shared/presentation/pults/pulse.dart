@@ -22,6 +22,9 @@ class Pulse extends StatelessWidget {
   final Translate t;
   final AppTicker? ticker;
   final bool showTimer;
+  // Signal underline for an edited time (running time is always
+  // signal-underlined).
+  final bool edited;
 
   const Pulse({
     super.key,
@@ -39,6 +42,7 @@ class Pulse extends StatelessWidget {
     this.pultSize,
     this.ticker,
     this.showTimer = true,
+    this.edited = false,
   });
 
   @override
@@ -60,6 +64,8 @@ class Pulse extends StatelessWidget {
             colonVisible: colonVisible,
             t: t,
             ticker: ticker,
+            signal: signal,
+            edited: running || edited,
           ),
           if (seconds > 0) SizedBox(width: side * 0.15),
         ],

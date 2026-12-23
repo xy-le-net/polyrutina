@@ -240,7 +240,7 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
           child: RubkaColumns(
             key: ValueKey('perm_row_${e.key}'),
             side: side,
-            leftHanded: bort.leftHanded,
+            rightHanded: bort.rightHanded,
             content: Text(
               i18n.t(e.key),
               textAlign: TextAlign.end,
