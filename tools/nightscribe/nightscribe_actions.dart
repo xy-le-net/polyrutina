@@ -1,26 +1,20 @@
 // tools/nightscribe/nightscribe_actions.dart
 // Action table: every action kind with a base weight read from
-// NightscribeConfig.weights and an adaptive multiplier driven by
-// NightscribePlanState and the adaptive coefficients from
-// NightscribeConfig. All tuning lives in NightscribeConfig; this file
-// no longer carries per-kind literals.
+// NightscribeConfig.weights and a hard cap gate driven by
+// NightscribePlanState.
 //
-// Weights are relative and renormalised across applicable kinds at each
-// cursor step. Physically impossible kinds (close a portal that does
-// not exist, pause a block that is not running) return zero; every
-// other kind keeps a floor driven by the grow/shrink coefficients in
-// config, so editing, supplementing, and planning always remain
-// possible.
+// There are no grow/shrink multipliers any more: the target is a
+// ceiling — once a counter reaches its target the corresponding
+// action's weight becomes zero, which keeps the counts from
+// overrunning. The adaptive callbacks below are simple gates returning
+// 1.0 (allowed) or 0.0 (blocked); the plan adds a small ±20 % random
+// variation to the weight ratios at pick time, so the run is not
+// perfectly deterministic.
 //
-// Repeat series replace the former notice fields: `setRepeat` sets the
+// Repeat series replaced the former notice fields: `setRepeat` sets the
 // period (and optionally the end date), `clearRepeat` zeroes it;
 // `answerTick` acknowledges the last tick (clears overdue), `snoozeTick`
 // re-schedules the reminder for the same unanswered tick.
-//
-// Checklists are item-level: createChecklist seeds a list (1–3 items
-// with a group roll), addChecklistItem adds one or a small group to an
-// existing list, markChecklistItem ticks one or a small group, and
-// updateChecklistItems remains as a rare batch fallback.
 //
 // `pulseBort` is not in the table: it is a silent activity marker the
 // executor calls alongside any other action that touched the app.
@@ -245,6 +239,10 @@ class NightscribePlanState {
   int mediaGeos = 0;
   int mediaFiles = 0;
 
+  /// Total trace count (all kinds) — updated by the plan in sync.
+  /// The cap gate for trace creation compares it against targetTraces.
+  int totalTraces = 0;
+
   bool portalOpen = false;
   int portalAgeSteps = 0;
   bool callActive = false;
@@ -316,319 +314,317 @@ class NightscribeActionTable {
     final w = config.weights;
     double base(String kind) => w[kind] ?? 0.0;
 
-    double grow(int current, int target, {double? floor}) {
-      if (target <= 0) return 1.0;
-      return max(floor ?? config.growFloor, (target - current) / target);
-    }
-
-    double growTight(int current, int target) =>
-        grow(current, target, floor: config.growFloorTight);
-
-    double shrink(int current, int target) {
-      if (target <= 0) return 1.0;
-      return min(config.shrinkCeil, max(config.shrinkFloor, current / target));
-    }
-
-    double threadMult(NightscribePlanState s, String kind) {
-      for (final t in s.threads) {
-        if (t.nextBeatKind == kind) return config.threadMult;
-      }
-      return 1.0;
-    }
-
-    double writeObsMult(NightscribePlanState s) {
-      for (final t in s.threads) {
-        if (t.nextBeatKind == ActionKind.writeObservation) {
-          return config.writeObsMult;
-        }
-      }
-      if (!s.anyInWork) return config.writeObsDecay;
-      return 1.0;
-    }
+    // Hard gates (cap checks): 1.0 allowed, 0.0 blocked.
+    double g(bool ok) => ok ? 1.0 : 0.0;
 
     return NightscribeActionTable._(<NightscribeActionSpec>[
       // Block 1 — structural. Roots (fields) use `roots` vs targetFields;
-      // branches use `branches` vs targetBranches.
+      // branches use `branches` vs targetBranches. createFieldNode is
+      // allowed while either is below cap (it creates a root first, then
+      // branches).
       NightscribeActionSpec(
         kind: ActionKind.createFieldNode,
         base: base(ActionKind.createFieldNode),
-        adaptive: (s) => s.roots < s.targetFields
-            ? growTight(s.roots, s.targetFields)
-            : growTight(s.branches, s.targetBranches),
+        adaptive: (s) => g(
+          s.roots < s.targetFields || s.branches < s.targetBranches,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.renameFieldNode,
         base: base(ActionKind.renameFieldNode),
-        adaptive: (s) => shrink(s.branches, s.targetBranches),
+        adaptive: (s) => g(s.branches > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachNode,
         base: base(ActionKind.attachNode),
-        adaptive: (s) => growTight(s.branches, s.targetBranches),
+        adaptive: (s) => g(s.branches > 0 && s.branches < s.targetBranches),
       ),
       NightscribeActionSpec(
         kind: ActionKind.detachNode,
         base: base(ActionKind.detachNode),
-        adaptive: (s) => shrink(s.branches, s.targetBranches),
+        adaptive: (s) => g(s.branches > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.deleteNode,
         base: base(ActionKind.deleteNode),
-        adaptive: (s) => shrink(s.branches, s.targetBranches) * 0.5,
+        adaptive: (s) => g(s.branches > 0),
       ),
 
       // Block 2 — routine.
       NightscribeActionSpec(
         kind: ActionKind.createRoutine,
         base: base(ActionKind.createRoutine),
-        adaptive: (s) => grow(s.routines.length, s.targetRoutines),
+        adaptive: (s) => g(s.routines.length < s.targetRoutines),
       ),
       NightscribeActionSpec(
         kind: ActionKind.renameRoutine,
         base: base(ActionKind.renameRoutine),
-        adaptive: (s) => shrink(s.routines.length, s.targetRoutines),
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
       NightscribeActionSpec(
         kind: ActionKind.deleteRoutine,
         base: base(ActionKind.deleteRoutine),
-        adaptive: (s) => shrink(s.routines.length, s.targetRoutines) * 0.3,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
       NightscribeActionSpec(
         kind: ActionKind.duplicateRoutine,
         base: base(ActionKind.duplicateRoutine),
-        adaptive: (s) => shrink(s.completedCount, s.targetRoutines),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.routines.length < s.targetRoutines,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.completeRoutine,
         base: base(ActionKind.completeRoutine),
-        adaptive: (s) => min(3.0, s.openCount.toDouble() / 2.0),
+        adaptive: (s) => g(s.openCount > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.reopenRoutine,
         base: base(ActionKind.reopenRoutine),
-        adaptive: (s) => shrink(s.completedCount, s.targetRoutines),
+        adaptive: (s) => g(s.completedCount > 0),
       ),
 
       // Block 3 — schedule, repeat, and flags.
       NightscribeActionSpec(
         kind: ActionKind.scheduleRoutine,
         base: base(ActionKind.scheduleRoutine),
-        adaptive: (s) => grow(s.scheduledCount, s.routines.length),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.scheduledCount < s.routines.length,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.scheduleNightCall,
         base: base(ActionKind.scheduleNightCall),
-        adaptive: (s) => s.callActive ? 0.5 : 1.0,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
       NightscribeActionSpec(
         kind: ActionKind.clearSchedule,
         base: base(ActionKind.clearSchedule),
-        adaptive: (s) => shrink(s.scheduledCount, s.routines.length),
+        adaptive: (s) => g(s.scheduledCount > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.setRepeat,
         base: base(ActionKind.setRepeat),
-        adaptive: (s) => grow(s.repeatCount, s.scheduledCount),
+        adaptive: (s) => g(
+          s.scheduledCount > 0 && s.repeatCount < s.scheduledCount,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.clearRepeat,
         base: base(ActionKind.clearRepeat),
-        adaptive: (s) => shrink(s.repeatCount, s.routines.length),
+        adaptive: (s) => g(s.repeatCount > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.answerTick,
         base: base(ActionKind.answerTick),
-        adaptive: (s) => s.overdueCount == 0 ? 0.0 : 1.0,
+        adaptive: (s) => g(s.overdueCount > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.snoozeTick,
         base: base(ActionKind.snoozeTick),
-        adaptive: (s) => s.overdueCount == 0 ? 0.0 : 1.0,
+        adaptive: (s) => g(s.overdueCount > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagUrgent,
         base: base(ActionKind.flagUrgent),
-        adaptive: (_) => 1.0,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagImportant,
         base: base(ActionKind.flagImportant),
-        adaptive: (_) => 1.0,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagEmergency,
         base: base(ActionKind.flagEmergency),
-        adaptive: (_) => 1.0,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
       NightscribeActionSpec(
         kind: ActionKind.flagComplex,
         base: base(ActionKind.flagComplex),
-        adaptive: (_) => 1.0,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
 
       // Block 4 — timer.
       NightscribeActionSpec(
         kind: ActionKind.startBlock,
         base: base(ActionKind.startBlock),
-        adaptive: (s) => s.routines.isEmpty
-            ? 0.0
-            : min(
-                config.startBlockCap,
-                (1.0 - s.runningCount / s.routines.length) *
-                    max(1, s.routines.length),
-              ),
+        adaptive: (s) => g(s.routines.isNotEmpty && s.runningCount == 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.pauseBlock,
         base: base(ActionKind.pauseBlock),
-        adaptive: (s) => s.runningCount == 0 ? 0.0 : s.runningCount * 1.0,
+        adaptive: (s) => g(s.runningCount > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.setBlockTime,
         base: base(ActionKind.setBlockTime),
-        adaptive: (s) => s.routines.isEmpty ? 0.0 : 1.0,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
       NightscribeActionSpec(
         kind: ActionKind.toggleBlockMutex,
         base: base(ActionKind.toggleBlockMutex),
-        adaptive: (s) => s.runningCount > 1 ? 1.0 : 0.5,
+        adaptive: (s) => g(s.routines.isNotEmpty),
       ),
 
-      // Block 5 — traces.
+      // Block 5 — traces (creation gated on totalTraces cap).
       NightscribeActionSpec(
         kind: ActionKind.writeTextTrace,
         base: base(ActionKind.writeTextTrace),
-        adaptive: (s) => threadMult(s, ActionKind.writeTextTrace),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.totalTraces < s.targetTraces,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.createChecklist,
         base: base(ActionKind.createChecklist),
-        adaptive: (s) => s.routines.isEmpty ? 0.0 : 1.0,
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.totalTraces < s.targetTraces,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.addChecklistItem,
         base: base(ActionKind.addChecklistItem),
-        adaptive: (s) => s.hasChecklist ? 1.0 : 0.0,
+        adaptive: (s) => g(s.hasChecklist),
       ),
       NightscribeActionSpec(
         kind: ActionKind.markChecklistItem,
         base: base(ActionKind.markChecklistItem),
-        adaptive: (s) => s.openChecklistItems == 0 ? 0.0 : 1.0,
+        adaptive: (s) => g(s.openChecklistItems > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.updateChecklistItems,
         base: base(ActionKind.updateChecklistItems),
-        adaptive: (s) {
-          final open = s.openChecklistItems;
-          if (open == 0) return 0.0;
-          return min(2.0, 1.0 + open * 0.2);
-        },
+        adaptive: (s) => g(s.openChecklistItems > 0),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachPhoto,
         base: base(ActionKind.attachPhoto),
-        adaptive: (s) => grow(s.mediaPhotos, s.targetPhoto),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.mediaPhotos < s.targetPhoto,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachAudio,
         base: base(ActionKind.attachAudio),
-        adaptive: (s) => grow(s.mediaAudios, s.targetAudio),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.mediaAudios < s.targetAudio,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachVideo,
         base: base(ActionKind.attachVideo),
-        adaptive: (s) => grow(s.mediaVideos, s.targetVideo),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.mediaVideos < s.targetVideo,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachGeo,
         base: base(ActionKind.attachGeo),
-        adaptive: (s) => grow(s.mediaGeos, s.targetGeo),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.mediaGeos < s.targetGeo,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.attachFile,
         base: base(ActionKind.attachFile),
-        adaptive: (s) => grow(s.mediaFiles, s.targetFile),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.mediaFiles < s.targetFile,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.removeTrace,
         base: base(ActionKind.removeTrace),
-        adaptive: (s) => shrink(s.traceCount, s.targetTraces),
+        adaptive: (s) => g(s.totalTraces > 0),
       ),
 
       // Block 6 — shift.
       NightscribeActionSpec(
         kind: ActionKind.startShift,
         base: base(ActionKind.startShift),
-        adaptive: (s) => s.shiftPhase == 'off' ? 10.0 : 0.0,
+        adaptive: (s) => g(s.shiftPhase == 'off'),
       ),
       NightscribeActionSpec(
         kind: ActionKind.stopShift,
         base: base(ActionKind.stopShift),
-        adaptive: (s) => s.shiftPhase == 'shift' ? 10.0 : 0.0,
+        adaptive: (s) => g(s.shiftPhase == 'shift'),
       ),
 
       // Block 7 — plot.
       NightscribeActionSpec(
         kind: ActionKind.verifyLicense,
         base: base(ActionKind.verifyLicense),
-        adaptive: (s) => threadMult(s, ActionKind.verifyLicense),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.totalTraces < s.targetTraces,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.openPortal,
         base: base(ActionKind.openPortal),
-        adaptive: (s) =>
-            s.portalOpen ? 0.0 : threadMult(s, ActionKind.openPortal),
+        adaptive: (s) => g(
+          !s.portalOpen &&
+              s.routines.isNotEmpty &&
+              s.totalTraces < s.targetTraces,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.closePortal,
         base: base(ActionKind.closePortal),
-        adaptive: (s) => s.portalOpen
-            ? 1.0 + s.portalAgeSteps * config.closePortalGrowth
-            : 0.0,
+        adaptive: (s) => g(
+          s.portalOpen &&
+              s.mediaGeos < s.targetGeo &&
+              s.mediaAudios < s.targetAudio,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.nightCall,
         base: base(ActionKind.nightCall),
-        adaptive: (s) =>
-            s.callActive ? 0.5 : threadMult(s, ActionKind.nightCall),
+        adaptive: (s) => g(!s.callActive),
       ),
       NightscribeActionSpec(
         kind: ActionKind.respondToCall,
         base: base(ActionKind.respondToCall),
-        adaptive: (s) => s.callActive ? 1.5 : 0.0,
+        adaptive: (s) => g(s.callActive),
       ),
       NightscribeActionSpec(
         kind: ActionKind.spawnOther,
         base: base(ActionKind.spawnOther),
-        adaptive: (s) =>
-            grow(s.others.length, s.targetOthers) *
-            threadMult(s, ActionKind.spawnOther),
+        adaptive: (s) => g(s.others.length < s.targetOthers),
       ),
       NightscribeActionSpec(
         kind: ActionKind.negotiateOther,
         base: base(ActionKind.negotiateOther),
-        adaptive: (s) =>
-            s.others.isEmpty ? 0.0 : threadMult(s, ActionKind.negotiateOther),
+        adaptive: (s) => g(
+          s.others.isNotEmpty && s.totalTraces < s.targetTraces,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.apprehendOther,
         base: base(ActionKind.apprehendOther),
-        adaptive: (s) =>
-            s.others.isEmpty ? 0.0 : threadMult(s, ActionKind.apprehendOther),
+        adaptive: (s) => g(
+          s.others.isNotEmpty && s.totalTraces < s.targetTraces,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.writeObservation,
         base: base(ActionKind.writeObservation),
-        adaptive: writeObsMult,
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.totalTraces < s.targetTraces,
+        ),
       ),
       NightscribeActionSpec(
         kind: ActionKind.writeReport,
         base: base(ActionKind.writeReport),
-        adaptive: (s) => threadMult(s, ActionKind.writeReport),
+        adaptive: (s) => g(
+          s.routines.isNotEmpty && s.totalTraces < s.targetTraces,
+        ),
       ),
     ], config);
   }
 
+  /// Applicable weights for [state] at the given hour multiplier. Each
+  /// weight is base × gate × hourMult; the plan adds the ±20 % random
+  /// variation when picking.
   List<({String kind, double weight})> applicable(
     NightscribePlanState state,
     double hourMult,
@@ -641,6 +637,9 @@ class NightscribeActionTable {
     return out;
   }
 
+  /// Picks one kind with probability proportional to its weight.
+  /// Unused by the plan (which has its own picker with ±20 % variation),
+  /// kept for API completeness.
   String? pick(Random rng, NightscribePlanState state, double hourMult) {
     final pool = applicable(state, hourMult);
     if (pool.isEmpty) return null;

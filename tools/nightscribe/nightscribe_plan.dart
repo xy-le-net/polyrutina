@@ -1,43 +1,37 @@
 // tools/nightscribe/nightscribe_plan.dart
 // Executor: drives one full generation against the live application
-// layers. Every tunable parameter — picker, completion, scheduling,
-// repeat, text-trace lengths, injection probabilities, checklist
-// group/next-step behaviour, target depth, effective compaction
-// count — is read from NightscribeConfig; the action table is built
-// once from the same config.
+// layers. Every tunable parameter is read from NightscribeConfig.
 //
-// One plan action per step: the plan's own actions either come from the
-// residual queue (see _PendingAction) or from the weighted picker,
-// never both. Infrastructure events — shift transitions, day flush,
-// inline injections, pending checklist ticks — are considered
-// out-of-account and may share a step with the action. Service
-// operations such as duplicateRoutine write several journal rows in a
-// single step by design.
+// The target counts are ceilings, not attractors: the action table
+// gates creation actions on the caps (see nightscribe_actions.dart)
+// and the plan double-checks the caps for queued and auto-created
+// entities, so the counts stay at or below the targets.
 //
-// Fields are the roots. The plan seeds one root and two branches, then
-// creates more roots (up to targetFields) and grows branches under them
-// (up to targetBranches). Roots are created via FieldLayer.createField;
-// branches via FieldLayer.createNode. Reachability is from any root.
-// Orphans produced by detaching a single-parent node are allowed and
-// permanent: they leave the reachable pool and are neither counted nor
-// re-attached.
+// The picker adds a ±20 % random variation to the action weights so the
+// run is not perfectly deterministic.
 //
-// Repeat series replaced the former notice fields: setRepeat sets the
-// period (and optionally an end date), clearRepeat zeroes it;
-// answerTick acknowledges the last tick, snoozeTick re-schedules the
-// reminder for the same unanswered tick.
+// Bort (the "active time" series) accumulates short bursts around user
+// actions — a few taps — instead of the whole step; the shift series
+// still accumulates the step only during the shift phase.
+//
+// Fields are the roots: the plan seeds one root and two branches, then
+// creates more roots (up to targetFields) and branches under them (up
+// to targetBranches). Reachability is from any root. Orphans produced
+// by detaching a single-parent node are allowed and permanent.
+//
+// Repeat series: setRepeat sets the period (and optionally the end
+// date), clearRepeat zeroes it; answerTick acknowledges the last tick,
+// snoozeTick re-schedules the reminder for the same unanswered tick.
 //
 // The schedule horizon moves with the cursor: `windowStart = at`,
-// `windowEnd = at + k*365 days`, so newly scheduled dates always sit
-// ahead of "now" and the horizon walks with the run.
+// `windowEnd = at + k*kDays days`.
 //
 // Sticky incompletes: a small share of newly seen routines (default
-// 3%) is flagged once and never completed, so a portion of open work
-// stays open at any point in the run.
+// 3%) is flagged once and never completed.
 //
 // Compaction callbacks receive the historical cursor time (at), so the
 // dead-letter injection and the compactor's snapshot timestamps are
-// deterministic and do not depend on wall clock.
+// deterministic.
 //
 // Injections are inline and of two kinds: an unknown action (noop,
 // reported by the projection) or a damaged body (pump marks the row
@@ -182,6 +176,13 @@ class NightscribePlan {
     return DateTime(dt.year, dt.month, dt.day).millisecondsSinceEpoch ~/ 1000;
   }
 
+  /// Active-time burst: a short stretch of taps after an action. Bort is
+  /// the time spent actively using the app, so each action contributes a
+  /// few seconds rather than the whole cursor step.
+  void _noteBortBurst() {
+    _bortSecondsOnDay += 3 + rng.nextInt(10);
+  }
+
   Future<void> run() async {
     await mediaDir.create(recursive: true);
 
@@ -190,7 +191,7 @@ class NightscribePlan {
     final startTime = baseTime - config.timeSpanDays * 86400;
 
     // Seed one root and two branches; the plan grows further roots and
-    // branches on its own.
+    // branches on its own (within the caps).
     final root = await layers.fieldLayer.createRootIfNeeded(
       layers.journal,
       name: NightscribeVocab.fieldRoots.first,
@@ -254,8 +255,9 @@ class NightscribePlan {
 
       await _applyPendingChecklistTicks(moment.at);
 
+      // Shift time accumulates only during the shift phase; bort is no
+      // longer a full step — it accumulates short bursts per action.
       final step = moment.at - moment.prevAt;
-      _bortSecondsOnDay += step;
       if (moment.phase == 'shift') _shiftSecondsOnDay += step;
       final currentDayStart = _dayStartOf(moment.at);
       if (currentDayStart > _lastDayStart) {
@@ -334,7 +336,10 @@ class NightscribePlan {
         }
       }
 
-      if (kind != null && succeeded) _creditThread(kind);
+      if (kind != null && succeeded) {
+        _creditThread(kind);
+        _noteBortBurst();
+      }
       if (state.portalOpen) state.portalAgeSteps++;
 
       layers.operationalLayer.pulseBort();
@@ -402,6 +407,7 @@ class NightscribePlan {
         _routineLastTouch[id] = at;
         return;
       case '_q_createRoutine':
+        if (state.routines.length >= state.targetRoutines) return;
         final name = a.params['name'] as String? ?? '';
         final thenStartPrep = a.params['thenStartPrep'] as bool? ?? false;
         final r = await layers.routineLayer.createRoutine(
@@ -485,6 +491,7 @@ class NightscribePlan {
         items,
         at: at,
       );
+      _noteBortBurst();
       final pt = state.traces[traceId];
       if (pt != null && pt.openItems > 0) pt.openItems--;
     }
@@ -495,15 +502,18 @@ class NightscribePlan {
     final dt = DateTime.fromMillisecondsSinceEpoch(_lastDayStart * 1000);
     final atFlush = _lastDayStart + 86400;
     if (_shiftSecondsOnDay > 0) {
+      // Shift may span midnight; the modulo keeps the day value under a
+      // full day and the jitter softens the boundary.
       final released = _shiftSecondsOnDay % 86400 + rng.nextInt(61) - 30;
       layers.operationalLayer.applySeriesMonth('shift', 0, dt.year, dt.month, {
         dt.day: min(86400, released > 0 ? released : 0),
       }, at: atFlush);
     }
     if (_bortSecondsOnDay > 0) {
-      final released = _bortSecondsOnDay % 86400 + rng.nextInt(61) - 30;
+      // Bort is a sum of short active bursts; no modulo is needed (the
+      // value is far below a full day).
       layers.operationalLayer.applySeriesMonth('bort', 0, dt.year, dt.month, {
-        dt.day: min(86400, released > 0 ? released : 0),
+        dt.day: min(86400, _bortSecondsOnDay),
       }, at: atFlush);
     }
     _shiftSecondsOnDay = 0;
@@ -564,7 +574,7 @@ class NightscribePlan {
       'roots=${state.roots}/${state.targetFields} '
       'branches=${state.branches}/${state.targetBranches} '
       'depth=${state.targetDepth} '
-      'routines total=${state.routines.length} '
+      'routines total=${state.routines.length}/${state.targetRoutines} '
       'open=${state.openCount} '
       'done=${state.completedCount} '
       'sched=${state.scheduledCount} '
@@ -574,9 +584,12 @@ class NightscribePlan {
       'run=${state.runningCount} '
       'threads=${state.threads.length}/${state.targetThreads} '
       'others=${state.others.length}/${state.targetOthers} '
-      'media ph=${state.mediaPhotos} au=${state.mediaAudios} '
-      'vi=${state.mediaVideos} ge=${state.mediaGeos} '
-      'fi=${state.mediaFiles} '
+      'traces=${state.totalTraces}/${state.targetTraces} '
+      'media ph=${state.mediaPhotos}/${state.targetPhoto} '
+      'au=${state.mediaAudios}/${state.targetAudio} '
+      'vi=${state.mediaVideos}/${state.targetVideo} '
+      'ge=${state.mediaGeos}/${state.targetGeo} '
+      'fi=${state.mediaFiles}/${state.targetFile} '
       'openChecklist=${state.openChecklistItems} '
       'facts p=${facts['portals']!.length} '
       'l=${facts['licenses']!.length} '
@@ -607,14 +620,19 @@ class NightscribePlan {
         .toList();
     if (pool.isEmpty) return null;
     double total = 0;
+    final weights = <double>[];
     for (final p in pool) {
-      total += p.weight;
+      // ±20 % random variation keeps the run from being perfectly
+      // determined while preserving the base ratios.
+      final w = p.weight * (0.8 + rng.nextDouble() * 0.4);
+      weights.add(w);
+      total += w;
     }
     if (total <= 0) return null;
     var target = rng.nextDouble() * total;
-    for (final p in pool) {
-      target -= p.weight;
-      if (target <= 0) return p.kind;
+    for (var i = 0; i < pool.length; i++) {
+      target -= weights[i];
+      if (target <= 0) return pool[i].kind;
     }
     return pool.last.kind;
   }
@@ -872,10 +890,13 @@ class NightscribePlan {
       const rootNames = NightscribeVocab.fieldRoots;
       final idx = state.roots;
       final base = rootNames[idx % rootNames.length];
-      final name = idx < rootNames.length ? base : '$base ${idx ~/ rootNames.length + 1}';
+      final name = idx < rootNames.length
+          ? base
+          : '$base ${idx ~/ rootNames.length + 1}';
       await layers.fieldLayer.createField(layers.journal, name, at: at);
       return;
     }
+    if (state.branches >= state.targetBranches) return;
     final reachable = _reachableNodeList();
     if (reachable.isEmpty) return;
     final belowDepth = reachable
@@ -951,6 +972,7 @@ class NightscribePlan {
   // ---- Routine ----
 
   Future<void> _createRoutine(int at) async {
+    if (state.routines.length >= state.targetRoutines) return;
     final r = await layers.routineLayer.createRoutine(
       layers.journal,
       fieldParents: _routineFieldParents(),
@@ -997,6 +1019,7 @@ class NightscribePlan {
   }
 
   Future<void> _duplicateRoutine(int at) async {
+    if (state.routines.length >= state.targetRoutines) return;
     final source = state.routines.values.toList();
     if (source.isEmpty) return;
     final pr = source[rng.nextInt(source.length)];
@@ -1519,34 +1542,38 @@ class NightscribePlan {
     final pr = _advanceRoutine();
     if (pr == null) return;
     final place = NightscribeVocab.pickPlace(rng);
-    await layers.traceLayer.attachFile(
-      layers.journal,
-      objectId: pr.id,
-      slot: RoutineBlock.work,
-      file: TraceFile(
-        kind: MediaKind.geo,
-        path: '',
-        name: '',
-        lat: place.lat,
-        lon: place.lon,
-        acc: 10.0,
-      ),
-      at: at,
-    );
-    state.mediaGeos++;
-    final audioPath = await _writeMedia(MediaKind.audio);
-    await layers.traceLayer.attachFile(
-      layers.journal,
-      objectId: pr.id,
-      slot: RoutineBlock.work,
-      file: TraceFile(
-        kind: MediaKind.audio,
-        path: audioPath,
-        name: p.basename(audioPath),
-      ),
-      at: at,
-    );
-    state.mediaAudios++;
+    if (state.mediaGeos < state.targetGeo) {
+      await layers.traceLayer.attachFile(
+        layers.journal,
+        objectId: pr.id,
+        slot: RoutineBlock.work,
+        file: TraceFile(
+          kind: MediaKind.geo,
+          path: '',
+          name: '',
+          lat: place.lat,
+          lon: place.lon,
+          acc: 10.0,
+        ),
+        at: at,
+      );
+      state.mediaGeos++;
+    }
+    if (state.mediaAudios < state.targetAudio) {
+      final audioPath = await _writeMedia(MediaKind.audio);
+      await layers.traceLayer.attachFile(
+        layers.journal,
+        objectId: pr.id,
+        slot: RoutineBlock.work,
+        file: TraceFile(
+          kind: MediaKind.audio,
+          path: audioPath,
+          name: p.basename(audioPath),
+        ),
+        at: at,
+      );
+      state.mediaAudios++;
+    }
     facts['portals']!.add('портал ${place.name}');
     state.totalPortals++;
   }
@@ -1567,17 +1594,20 @@ class NightscribePlan {
         break;
       }
     }
-    _pending.add(
-      _PendingAction(
-        dueStep: _stepCounter + 1,
-        kind: '_q_createRoutine',
-        params: {'name': 'Выезд по вызову', 'thenStartPrep': true},
-        creditKind: ActionKind.createRoutine,
-      ),
-    );
+    if (state.routines.length < state.targetRoutines) {
+      _pending.add(
+        _PendingAction(
+          dueStep: _stepCounter + 1,
+          kind: '_q_createRoutine',
+          params: {'name': 'Выезд по вызову', 'thenStartPrep': true},
+          creditKind: ActionKind.createRoutine,
+        ),
+      );
+    }
   }
 
   void _spawnOther() {
+    if (state.others.length >= state.targetOthers) return;
     final kind = NightscribeVocab
         .otherKinds[rng.nextInt(NightscribeVocab.otherKinds.length)];
     final name = NightscribeVocab.pickOtherName(rng, kind);
@@ -1687,6 +1717,7 @@ class NightscribePlan {
       }
     }
     if (target == null) {
+      if (state.routines.length >= state.targetRoutines) return;
       final name = NightscribeVocab.pickRoutineName(
         rng,
         archetype: thread.archetype,
@@ -1755,14 +1786,16 @@ class NightscribePlan {
 
   void _syncRoutines() {
     final now = _currentAt;
-    // Precompute the set of routines that have at least one trace, in
-    // one pass over the trace layer, instead of scanning traces per
-    // routine (O(routines × traces) → O(traces + routines)).
+    // One pass over the trace layer gives both the per-routine "has
+    // traces" set and the total trace count (used by the cap gate).
     final withTraces = <int>{};
+    var totalTraces = 0;
     for (final t in layers.traceLayer.traces.values) {
       if (t.deleted) continue;
+      totalTraces++;
       withTraces.addAll(t.parents);
     }
+    state.totalTraces = totalTraces;
     for (final r in layers.routineLayer.routines) {
       PlanRoutine? pr = state.routines[r.id];
       if (pr == null) {
@@ -1796,7 +1829,6 @@ class NightscribePlan {
 
   /// Resynchronises field counters and the reachability cache from the
   /// live layer via a BFS from every root (downward along `children`).
-  /// Roots are counted separately from branches (non-root nodes).
   void _syncFields() {
     final queue = <int>[];
     for (final n in layers.fieldLayer.nodes.values) {
