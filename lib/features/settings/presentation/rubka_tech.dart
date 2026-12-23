@@ -1,7 +1,7 @@
 // Rubka technical panel: the list of icon contexts actually in use —
 // one line per context with its current icon or sign, no variants and
-// no candidate names. Routine flags come from routine_flags.dart,
-// everything else from icon_contexts.dart.
+// no candidate names. Everything comes from icon_contexts.dart: flags,
+// tallies, root pult, Rubka, list, plate, block.
 
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/routines/presentation/icon_contexts.dart';
-import 'package:polyrutina/features/routines/presentation/routine_flags.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/widgets/block.dart';
@@ -41,9 +40,12 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
 
-    // One line: context name, its current sign or icon, and the
-    // optional bit position for flags.
-    Widget row(String name, {int? bit, IconData? icon, String? sign}) {
+    // One line: context name (section/name for non-flags, the plain
+    // flag name for flags) and its current icon or sign.
+    Widget row(IconContext ctx) {
+      final label = ctx.section == 'flags'
+          ? ctx.name
+          : '${ctx.section}/${ctx.name}';
       return Padding(
         padding: EdgeInsets.symmetric(vertical: side * 0.08),
         child: Row(
@@ -51,9 +53,9 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             SizedBox(
-              width: side * 4,
+              width: side * 5,
               child: Text(
-                name,
+                label,
                 style: TextStyle(
                   color: bort.fg,
                   fontFamily: 'monospace',
@@ -63,31 +65,18 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            if (bit != null) ...[
-              SizedBox(
-                width: side * 1.2,
-                child: Text(
-                  '1<<$bit',
-                  style: TextStyle(
-                    color: bort.mid,
-                    fontFamily: 'monospace',
-                    fontSize: metrics.smallFontSize,
-                  ),
-                ),
-              ),
-            ],
             SizedBox(width: side * 0.2),
-            if (sign != null)
+            if (ctx.currentSign != null)
               Text(
-                sign,
+                ctx.currentSign!,
                 style: TextStyle(
                   color: bort.fgsignal,
                   fontSize: metrics.smallFontSize * 1.4,
                 ),
               )
-            else if (icon != null)
+            else if (ctx.currentIcon != null)
               Icon(
-                icon,
+                ctx.currentIcon,
                 color: bort.fgsignal,
                 size: metrics.smallFontSize * 1.4,
               )
@@ -104,26 +93,10 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
       );
     }
 
-    // Flags in use: the routine flag sets (routine_flags.dart) — key
-    // next to its icon. Bit positions come from the flag list order.
-    final flagRows = <Widget>[];
-    for (var i = 0; i < kFlagBits.length; i++) {
-      flagRows.add(
-        row(kFlagKeys[i], bit: _bitIndex(kFlagBits[i]), icon: kFlagIcons[i]),
-      );
-    }
-
-    // Other contexts: only the current mark of each.
-    final otherRows = <Widget>[];
+    // Group by section, preserving the catalogue order.
+    final sections = <String, List<IconContext>>{};
     for (final ctx in kIconContexts) {
-      if (ctx.section == 'flags') continue;
-      otherRows.add(
-        row(
-          '${ctx.section}/${ctx.name}',
-          icon: ctx.currentIcon,
-          sign: ctx.currentSign,
-        ),
-      );
+      sections.putIfAbsent(ctx.section, () => []).add(ctx);
     }
 
     return Block(
@@ -145,21 +118,22 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final r in flagRows) r,
-          SizedBox(height: side * 0.2),
-          for (final r in otherRows) r,
+          for (final entry in sections.entries) ...[
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: side * 0.12),
+              child: Text(
+                entry.key,
+                style: TextStyle(
+                  color: bort.mid,
+                  fontFamily: 'monospace',
+                  fontSize: metrics.smallFontSize,
+                ),
+              ),
+            ),
+            for (final ctx in entry.value) row(ctx),
+          ],
         ],
       ),
     );
-  }
-
-  static int _bitIndex(int mask) {
-    var n = 0;
-    var v = mask;
-    while (v > 1) {
-      v >>= 1;
-      n++;
-    }
-    return n;
   }
 }

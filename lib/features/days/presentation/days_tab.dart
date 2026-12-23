@@ -19,8 +19,8 @@ import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
-import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_path.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 
 /// Bumped when the user asks to return to today (back/escape on the
@@ -417,6 +417,8 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     // Routines shown in this month (for flag chips); kept in a set to
     // avoid double counting a routine on several days.
     final monthRoutines = <int, Routine>{};
+    // Tombstones: shown in their own counter, not in the day cells.
+    final deletedRoutines = <Routine>[];
 
     for (final r in ref.read(routineLayerProvider).routines) {
       final day = _dayOf(month, r);
@@ -440,6 +442,10 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       repeatDays.addAll(_repeatDaysInMonth(month, r));
       final todayDayNum = _dayOf(todayMonth, r);
       if (todayDayNum == now.day) todayRoutines.add(r);
+      if (r.deleted) {
+        final d = _dayOf(month, r);
+        if (d != null) deletedRoutines.add(r);
+      }
     }
 
     final int? todayDay = (now.year == month.year && now.month == month.month)
@@ -490,6 +496,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       scheduled: scheduledRoutines,
       unfinished: unfinishedRoutines,
       completed: completedRoutines,
+      deleted: deletedRoutines,
     );
 
     final todaySection = _todaySection(bort, i18n, side, todayRoutines);
@@ -550,6 +557,26 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
     final openRoutine = appActionsOf(context).openRoutine;
 
+    // Group by the same field path: one LinkPath header per group of
+    // routines sharing the path (caption size). Routines without a
+    // field go under the "no field" group.
+    final groups = <String, ({List<({int id, String name})> path, List<Routine> list})>{};
+    for (final r in sorted) {
+      final path = _routineFieldPath(r);
+      final key = path.map((e) => '${e.id}:${e.name}').join('/');
+      final g = groups.putIfAbsent(
+        key,
+        () => (path: path, list: <Routine>[]),
+      );
+      g.list.add(r);
+    }
+
+    void openField(int id) {
+      ref.read(fieldLayerProvider).setActiveField(id);
+      ref.read(selectedTabProvider.notifier).select(0);
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -560,36 +587,35 @@ class _DaysTabState extends ConsumerState<DaysTab> {
             style: TextStyle(color: bort.mid, fontSize: caption),
           ),
         ),
-        for (final r in sorted) ...[
-          _fieldPathRow(r, i18n, bort, caption),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: RoutinePlate(
-              routine: r,
-              onTap: () => openRoutine(r.id),
-              onLongPress: () => openRoutine(r.id),
-              onChanged: () {
-                if (mounted) setState(() {});
-              },
-              onEditSchedule: () => openRoutine(r.id),
+        for (final g in groups.values) ...[
+          if (g.path.isNotEmpty)
+            LinkPath(
+              entries: g.path,
+              onTap: openField,
+              padding: const EdgeInsets.only(top: 4, bottom: 2),
             ),
-          ),
+          for (final r in g.list)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: RoutinePlate(
+                routine: r,
+                onTap: () => openRoutine(r.id),
+                onLongPress: () => openRoutine(r.id),
+                onChanged: () {
+                  if (mounted) setState(() {});
+                },
+                onEditSchedule: () => openRoutine(r.id),
+              ),
+            ),
         ],
       ],
     );
   }
 
-  // Field path above a plate: linkText(root) linkText(branch) ... with
-  // a minimal gap and no separator (same style as the routine list's
-  // path row). A tap switches the active field and lands on the
-  // routine tab.
-  Widget _fieldPathRow(
-    Routine r,
-    I18n i18n,
-    OperationalLayer bort,
-    double fontSize,
-  ) {
-    if (r.fieldParents.isEmpty) return const SizedBox.shrink();
+  // Path of the routine's first field parent up to the root, in
+  // root → branch order. Used to group the today section by path.
+  List<({int id, String name})> _routineFieldPath(Routine r) {
+    if (r.fieldParents.isEmpty) return const [];
     final nodes = ref.read(fieldLayerProvider).nodes;
     final chain = <({int id, String name})>[];
     final visited = <int>{};
@@ -600,31 +626,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       chain.add((id: node.id, name: node.name.isEmpty ? '—' : node.name));
       current = node.parents.isEmpty ? null : node.parents.first;
     }
-    if (chain.isEmpty) return const SizedBox.shrink();
-    final ordered = chain.reversed.toList();
-
-    void openField(int id) {
-      ref.read(fieldLayerProvider).setActiveField(id);
-      ref.read(selectedTabProvider.notifier).select(0);
-      Navigator.of(context).popUntil((route) => route.isFirst);
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 4, bottom: 2),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (var i = 0; i < ordered.length; i++) ...[
-            if (i > 0) const SizedBox(width: 4),
-            LinkText(
-              text: ordered[i].name,
-              fontSize: fontSize,
-              onTap: () => openField(ordered[i].id),
-            ),
-          ],
-        ],
-      ),
-    );
+    return chain.reversed.toList();
   }
 
   // Number row: category marks in the category colours, then flag chips
@@ -639,50 +641,36 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     required List<Routine> scheduled,
     required List<Routine> unfinished,
     required List<Routine> completed,
+    required List<Routine> deleted,
   }) {
     final color = bort.mid;
     final fontSize = BortMetrics.of(context).textSize(BortTextRole.base);
-    final caption = BortMetrics.of(context).textSize(BortTextRole.caption);
     final tile = side * 0.7;
 
-    // Flag chip: pill with a flag icon (like the plate trace chip) and
-    // the count beside it, in signal colour.
-    Widget flagChip(int count, IconData icon, VoidCallback onTap) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: caption * 0.25,
-                vertical: caption * 0.15,
-              ),
-              decoration: BoxDecoration(
-                color: bort.fgsignal,
-                borderRadius: BorderRadius.circular(caption * 0.35),
-              ),
-              child: Icon(icon, size: caption, color: bort.bg),
-            ),
-            SizedBox(width: caption * 0.2),
-            Text(
-              '$count',
-              style: TextStyle(
-                color: bort.fgsignal,
-                fontSize: fontSize,
-                height: 1.0,
-              ),
-            ),
-          ],
+    // Flag chips first (one group), then the type marks (a second
+    // group). When both do not fit on one line, the type group wraps
+    // to the next line; both groups are centred horizontally.
+    final flagChips = <Widget>[];
+    for (var i = 0; i < kFlagBits.length; i++) {
+      final bit = kFlagBits[i];
+      final flagged = [
+        for (final r in allRoutines)
+          if ((r.flags & bit) != 0) r,
+      ];
+      if (flagged.isEmpty) continue;
+      flagChips.add(
+        LinkText(
+          text: '${flagged.length}',
+          icon: kFlagIcons[i],
+          fontSize: fontSize,
+          onTap: () => _showFlaggedSheet(bit, allRoutines),
         ),
       );
     }
 
-    final items = <Widget>[];
+    final typeMarks = <Widget>[];
     if (scheduled.isNotEmpty) {
-      items.add(
+      typeMarks.add(
         _countMark(
           side: side,
           tile: tile,
@@ -695,7 +683,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       );
     }
     if (unfinished.isNotEmpty) {
-      items.add(
+      typeMarks.add(
         _countMark(
           side: side,
           tile: tile,
@@ -708,7 +696,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       );
     }
     if (completed.isNotEmpty) {
-      items.add(
+      typeMarks.add(
         _countMark(
           side: side,
           tile: tile,
@@ -721,29 +709,41 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       );
     }
 
-    for (var i = 0; i < kFlagBits.length; i++) {
-      final bit = kFlagBits[i];
-      final flagged = [
-        for (final r in allRoutines)
-          if ((r.flags & bit) != 0) r,
-      ];
-      if (flagged.isEmpty) continue;
-      items.add(
-        flagChip(
-          flagged.length,
-          kFlagIcons[i],
-          () => _showFlaggedSheet(bit, allRoutines),
+    final deletedMarks = <Widget>[];
+    if (deleted.isNotEmpty) {
+      deletedMarks.add(
+        _countMark(
+          side: side,
+          tile: tile,
+          count: deleted.length,
+          color: color,
+          fontSize: fontSize,
+          onTap: () => _showLegendSheet(deleted),
+          shape: _CountMarkShape.cross,
         ),
       );
     }
 
-    if (items.isEmpty) return const SizedBox.shrink();
+    if (flagChips.isEmpty &&
+        typeMarks.isEmpty &&
+        deletedMarks.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
-    return PultMosaic(
-      tileSize: tile,
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
       spacing: side * 0.25,
-      axis: PultMosaicAxis.row,
-      children: items,
+      runSpacing: side * 0.2,
+      children: [
+        ...flagChips,
+        // Group break: if the type marks do not fit on the flag line
+        // they wrap to the next line as one group.
+        if (flagChips.isNotEmpty && typeMarks.isNotEmpty)
+          SizedBox(width: side * 0.35),
+        ...typeMarks,
+        ...deletedMarks,
+      ],
     );
   }
 
@@ -790,6 +790,11 @@ class _DaysTabState extends ConsumerState<DaysTab> {
             width: tile * 0.6,
             color: color,
           ),
+        );
+        break;
+      case _CountMarkShape.cross:
+        glyph = Positioned.fill(
+          child: Icon(Icons.close, color: color, size: tile * 0.7),
         );
         break;
     }
@@ -971,7 +976,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
 enum _Mark { none, scheduled, unfinished, completed }
 
-enum _CountMarkShape { square, circle, underline }
+enum _CountMarkShape { square, circle, underline, cross }
 
 /// Paints the four corner brackets ("cover") of a repeating routine's
 /// scheduled day: an L-shaped stroke at each corner of the square,

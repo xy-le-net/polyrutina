@@ -23,7 +23,6 @@ import 'package:polyrutina/core/application/providers.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/shared/application/downloads.dart';
-import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
@@ -537,13 +536,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     final afterJournalReset = appActionsOf(context).afterJournalReset;
     final i18n = ref.read(i18nProvider)!;
     FocusManager.instance.primaryFocus?.unfocus();
-    final ok = await showConfirm(
-      context,
-      title: i18n.t('bort.delete_all_confirm'),
-      confirmLabel: i18n.t('bort.delete'),
-      cancelLabel: i18n.t('common.cancel'),
-    );
-    if (!ok || !mounted) return;
+    if (!mounted) return;
     final token = ProgressToken()..setIndeterminate(true);
     showDialog<void>(
       context: context,
@@ -862,15 +855,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   }
 
   Future<void> _clearExports() async {
-    final i18n = ref.read(i18nProvider)!;
     FocusManager.instance.primaryFocus?.unfocus();
-    final ok = await showConfirm(
-      context,
-      title: i18n.t('bort.exports_clear_confirm'),
-      confirmLabel: i18n.t('bort.delete'),
-      cancelLabel: i18n.t('common.cancel'),
-    );
-    if (!ok) return;
     try {
       final dir = await getApplicationDocumentsDirectory();
       final exportsDir = Directory(p.join(dir.path, 'exports'));
@@ -920,13 +905,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     final afterJournalReset = appActionsOf(context).afterJournalReset;
     final i18n = ref.read(i18nProvider)!;
     FocusManager.instance.primaryFocus?.unfocus();
-    final ok = await showConfirm(
-      context,
-      title: i18n.t('bort.reset_confirm'),
-      confirmLabel: i18n.t('bort.reset'),
-      cancelLabel: i18n.t('common.cancel'),
-    );
-    if (!ok || !mounted) return;
+    if (!mounted) return;
     final nav = Navigator.of(context, rootNavigator: true);
     final token = ProgressToken();
     showDialog<void>(
@@ -1119,6 +1098,8 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                 icon: Icons.delete_outline,
                 label: i18n.t('bort.delete'),
                 confirm: true,
+                confirmTitle: i18n.t('bort.delete_all_confirm'),
+                confirmLabel: i18n.t('bort.delete'),
                 onTap: _deleteAll,
               ),
               PultSpec(
@@ -1126,6 +1107,8 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                 icon: Icons.compress,
                 label: i18n.t('bort.compress'),
                 confirm: true,
+                confirmTitle: i18n.t('bort.compress'),
+                confirmLabel: i18n.t('common.ok'),
                 onTap: _compacting ? null : _compress,
               ),
             ],
@@ -1292,6 +1275,8 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
                 icon: Icons.delete_sweep,
                 label: i18n.t('bort.exports_clear'),
                 confirm: true,
+                confirmTitle: i18n.t('bort.exports_clear_confirm'),
+                confirmLabel: i18n.t('bort.delete'),
                 onTap: _clearExports,
               ),
             ],
@@ -1326,6 +1311,8 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
             id: 'reset',
             icon: Icons.restart_alt,
             confirm: true,
+            confirmTitle: i18n.t('bort.reset_confirm'),
+            confirmLabel: i18n.t('bort.reset'),
             onTap: _resetCache,
           ),
           fg: fg,

@@ -8,26 +8,34 @@ class LinkText extends ConsumerWidget {
   final String text;
   final double fontSize;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final EdgeInsets padding;
   final String? fontFamily;
   // Optional leading icon, drawn in the same accent color as the text.
   final IconData? icon;
   // Optional overrides: the plate background and the text/icon color.
-  // When null, the palette defaults (fgsignal plate, bgsignal text)
-  // apply.
   final Color? bgColor;
   final Color? color;
+  // Plain link: no plate, no rim, no inner padding — just the text
+  // (and an optional icon) in the accent color.
+  final bool plain;
+  // Truncate: single line, no soft wrap, ellipsis on overflow. Used in
+  // LinkPath for long branch names.
+  final bool truncate;
 
   const LinkText({
     super.key,
     required this.text,
     required this.fontSize,
     required this.onTap,
+    this.onLongPress,
     this.padding = EdgeInsets.zero,
     this.fontFamily,
     this.icon,
     this.bgColor,
     this.color,
+    this.plain = false,
+    this.truncate = false,
   });
 
   @override
@@ -37,13 +45,12 @@ class LinkText extends ConsumerWidget {
     final iconSize = linkSize * 1.15;
 
     // Resolve the palette once; overrides win.
-    final textColor = color ?? bort.bgsignal;
+    final textColor = color ?? (plain ? bort.fgsignal : bort.bgsignal);
     final plateColor = bgColor ?? bort.fgsignal;
 
-    // Counter-signal border: a plate in fgsignal takes a bgsignal rim
-    // and vice versa, drawn inside the plate (like the middle ring of
-    // a pult), so the size does not change and the signal state stands
-    // out on top of the fill.
+    // Counter-signal rim: a plate in fgsignal takes a bgsignal rim and
+    // vice versa; it is drawn inside the plate, so the size does not
+    // change.
     final Color? rimColor = plateColor == bort.fgsignal
         ? bort.bgsignal
         : plateColor == bort.bgsignal
@@ -61,6 +68,9 @@ class LinkText extends ConsumerWidget {
         decoration: TextDecoration.none,
       ),
       textWidthBasis: TextWidthBasis.longestLine,
+      maxLines: truncate ? 1 : null,
+      softWrap: truncate ? false : null,
+      overflow: truncate ? TextOverflow.ellipsis : null,
     );
 
     final content = icon == null
@@ -75,52 +85,60 @@ class LinkText extends ConsumerWidget {
             ],
           );
 
-    // Inner content: the label, padded inside the plate.
-    final padded = Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: linkSize * 0.3,
-        vertical: linkSize * 0.15,
-      ),
-      child: IntrinsicWidth(child: content),
-    );
-
-    // With a rim, the plate has two layers: the outer fill and an
-    // inset rim around the content. The rim is inset by a small gap so
-    // it reads inside the plate, not on its edge.
-    final Widget plate = rimColor == null
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              color: plateColor,
-              borderRadius: BorderRadius.circular(linkSize * 0.22),
-            ),
-            child: padded,
-          )
-        : DecoratedBox(
-            decoration: BoxDecoration(
-              color: plateColor,
-              borderRadius: BorderRadius.circular(linkSize * 0.22),
-            ),
-            child: Padding(
-              padding: EdgeInsets.all(linkSize * 0.12),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(linkSize * 0.16),
-                  border: Border.all(color: rimColor, width: linkSize * 0.035),
-                ),
-                child: padded,
+    // Plain link: the content alone, no plate, no padding.
+    final Widget plate;
+    if (plain) {
+      plate = IntrinsicWidth(child: content);
+    } else {
+      final padded = Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: linkSize * 0.3,
+          vertical: linkSize * 0.15,
+        ),
+        child: IntrinsicWidth(child: content),
+      );
+      // Rim 1.5x thicker; the gap before it is reduced by the same
+      // difference, so the overall plate size stays the same.
+      final rimWidth = linkSize * 0.0525;
+      final rimGap = linkSize * (0.12 - 0.0175);
+      plate = rimColor == null
+          ? DecoratedBox(
+              decoration: BoxDecoration(
+                color: plateColor,
+                borderRadius: BorderRadius.circular(linkSize * 0.22),
               ),
-            ),
-          );
+              child: padded,
+            )
+          : DecoratedBox(
+              decoration: BoxDecoration(
+                color: plateColor,
+                borderRadius: BorderRadius.circular(linkSize * 0.22),
+              ),
+              child: Padding(
+                padding: EdgeInsets.all(rimGap),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(linkSize * 0.16),
+                    border: Border.all(color: rimColor, width: rimWidth),
+                  ),
+                  child: padded,
+                ),
+              ),
+            );
+    }
 
+    // Link only on the plate (not on the surrounding padding): the
+    // outer Padding stays outside the tap area.
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Padding(
-          padding: padding,
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
+      padding: EdgeInsets.symmetric(horizontal: plain ? 0 : 4),
+      child: Padding(
+        padding: padding,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            onLongPress: onLongPress,
             child: plate,
           ),
         ),

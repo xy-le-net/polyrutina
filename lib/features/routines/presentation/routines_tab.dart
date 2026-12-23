@@ -17,13 +17,13 @@ import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/features/traces/application/trace_layer.dart';
 import 'package:polyrutina/core/application/ticker.dart';
 import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
-import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/action_row.dart';
 import 'package:polyrutina/shared/presentation/widgets/dialog_frame.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+import 'package:polyrutina/shared/presentation/widgets/link_path.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/features/routines/presentation/routine_plate.dart';
 import 'package:polyrutina/features/settings/presentation/shift_row.dart';
@@ -135,6 +135,13 @@ class RoutinesTab extends ConsumerStatefulWidget {
 
 class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   AppTicker? _ticker;
+
+  // Keys of the built routine rows, in display order: the first row
+  // whose top is at or above the viewport top (the first visible one)
+  // determines the path shown under the control row.
+  final List<GlobalKey> _routineRowKeys = [];
+  int? _firstVisibleRoutineId;
+  final ScrollController _listScroll = ScrollController();
 
   final Set<int> _expanded = {};
   final Set<int> _expandedDone = {};
@@ -460,11 +467,13 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         icon: Icons.delete_outline,
         label: i18n.t('bort.delete'),
         confirm: true,
-        onTap: () {
-          readProvider(
+        confirmTitle: i18n.t('bort.delete'),
+        onTap: () async {
+          await readProvider(
             context,
             routineLayerProvider,
           ).deleteRoutine(readProvider(context, journalLayerProvider), r.id);
+          if (mounted) setState(() {});
         },
       ),
     );
@@ -623,16 +632,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           icon: Icons.local_fire_department,
           label: i18n.t('field.burn'),
           confirm: true,
+          confirmTitle: i18n.t('field.burn_confirm'),
+          confirmLabel: i18n.t('bort.delete'),
           onTap: () async {
             final journal = readProvider(context, journalLayerProvider);
             final fields = readProvider(context, fieldLayerProvider);
-            final ok = await showConfirm(
-              context,
-              title: i18n.t('field.burn_confirm'),
-              confirmLabel: i18n.t('bort.delete'),
-              cancelLabel: i18n.t('common.cancel'),
-            );
-            if (!ok || !mounted) return;
             await fields.deleteNode(journal, id, burn: true);
           },
         ),
@@ -1150,13 +1154,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             bottom: 4,
             end: 4,
           ),
-          child: _FieldPlate(
-            title: node.name,
-            expanded: plan.expanded,
-            hasChildren: plan.hasChildren,
-            onTap: () => _toggleExpand(node.id),
-            onLongPress: () => _showNodeActions(node.id),
-          ),
+          child: _branchLink(node, expanded: plan.expanded),
         );
       }
       index--;
@@ -1366,6 +1364,30 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
   }
 
+  // Recomputes the first visible routine from the row keys and the
+  // list scroll position. Called on scroll and after layout.
+  void _syncFirstVisible() {
+    final ctx = context;
+    final render = ctx.findRenderObject();
+    if (render is! RenderBox) return;
+    final listBox = render;
+    final listTop = listBox.localToGlobal(Offset.zero).dy;
+    final viewportTop = listTop + 96; // the list starts below the control row
+    int? visibleId;
+    for (var i = 0; i < _routineRowKeys.length; i++) {
+      final box = _routineRowKeys[i].currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) continue;
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (top + box.size.height > viewportTop) {
+        visibleId = i;
+        break;
+      }
+    }
+    if (visibleId != _firstVisibleRoutineId) {
+      if (mounted) setState(() => _firstVisibleRoutineId = visibleId);
+    }
+  }
+
   // The path of the first visible routine, shown under the control row.
   List<({int id, String name})> _firstVisiblePath(
     List<_RoutineListSection> sections,
@@ -1418,7 +1440,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       walk(activeFieldId, 0, {});
     }
 
-    if (visibleIds.isNotEmpty) {
+    // The visible routine wins: the first row whose top is at or above
+    // the viewport top. Fallback to the first in display order.
+    if (_firstVisibleRoutineId != null) {
+      first = routineLayer.findRoutine(_firstVisibleRoutineId!);
+    }
+    if (first == null && visibleIds.isNotEmpty) {
       first = routineLayer.findRoutine(visibleIds.first);
     }
     if (first == null) return const [];
@@ -1438,34 +1465,16 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
 
   Widget _pathRow(List<({int id, String name})> path) {
     if (path.isEmpty) return const SizedBox.shrink();
-    final fontSize = BortMetrics.of(
-      context,
-      compact: true,
-    ).textSize(BortTextRole.caption);
-
-    void openField(int id) {
-      ref.read(fieldLayerProvider).setActiveField(id);
-      setState(() {});
-    }
-
-    return Padding(
+    return LinkPath(
+      entries: path,
+      onTap: (id) {
+        ref.read(fieldLayerProvider).setActiveField(id);
+        setState(() {});
+      },
       padding: const EdgeInsetsDirectional.only(
         start: 12,
         end: 12,
         bottom: 6,
-      ),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (var i = 0; i < path.length; i++) ...[
-            if (i > 0) const SizedBox(width: 4),
-            LinkText(
-              text: path[i].name,
-              fontSize: fontSize,
-              onTap: () => openField(path[i].id),
-            ),
-          ],
-        ],
       ),
     );
   }
@@ -1480,6 +1489,24 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       },
       onChanged: () => setState(() {}),
       onEditSchedule: () => appActionsOf(context).openRoutine(r.id),
+    );
+  }
+
+  // Branch plate: a plain LinkText with a chevron icon (no plate, no
+  // rim). The icon shows the expand/collapse state; the text is the
+  // branch name. Long-press opens the node actions.
+  Widget _branchLink(FieldNode node, {required bool expanded}) {
+    final i18n = ref.read(i18nProvider)!;
+    return LinkText(
+      text: node.name.isEmpty ? i18n.t('field.root') : node.name,
+      fontSize: BortMetrics.of(context, compact: true).textSize(
+        BortTextRole.header,
+      ),
+      plain: true,
+      icon: expanded ? Icons.expand_more : Icons.chevron_right,
+      onTap: () => _toggleExpand(node.id),
+      onLongPress: () => _showNodeActions(node.id),
+      padding: const EdgeInsets.symmetric(vertical: 4),
     );
   }
 
@@ -1548,10 +1575,29 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             child: Text(i18n.t('routine.none'), style: TextStyle(color: dim)),
           );
         } else {
-          body = ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-            itemCount: listModel.itemCount,
-            itemBuilder: listModel.itemAt,
+          // Fresh row keys on every build: the list builder creates rows
+          // lazily, and the first visible row is computed from them.
+          _routineRowKeys
+            ..clear()
+            ..addAll([
+              for (var i = 0; i < listModel.itemCount; i++) GlobalKey(),
+            ]);
+          body = NotificationListener<ScrollNotification>(
+            onNotification: (_) {
+              _syncFirstVisible();
+              return false;
+            },
+            child: ListView.builder(
+              controller: _listScroll,
+              padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
+              itemCount: listModel.itemCount,
+              itemBuilder: (context, index) {
+                return KeyedSubtree(
+                  key: _routineRowKeys[index],
+                  child: listModel.itemAt(context, index),
+                );
+              },
+            ),
           );
         }
         body = Center(child: body);
@@ -1711,79 +1757,6 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
           ],
         );
       },
-    );
-  }
-}
-
-class _FieldPlate extends ConsumerWidget {
-  final String title;
-  final bool expanded;
-  final bool hasChildren;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-
-  const _FieldPlate({
-    required this.title,
-    required this.expanded,
-    required this.hasChildren,
-    required this.onTap,
-    required this.onLongPress,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final bort = ref.watch(operationalLayerProvider);
-    final side = PultScope.of(context).smallSide;
-    final strokeW = side * bort.kStroke;
-    final radius = side * bort.kRadius;
-    final pad = side * bort.kFramePad * 0.6;
-    final signal = bort.fgsignal;
-    final mid = bort.mid;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Container(
-        decoration: BoxDecoration(
-          color: bort.bg,
-          border: Border.all(color: mid, width: strokeW),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        padding: EdgeInsets.all(pad),
-        child: Row(
-          children: [
-            Container(
-              color: mid,
-              child: hasChildren
-                  ? Icon(
-                      expanded
-                          ? Icons.expand_more
-                          : bort.leftHanded
-                          ? Icons.chevron_left
-                          : Icons.chevron_right,
-                      color: signal,
-                      size: side * 0.5,
-                    )
-                  : SizedBox(width: side * 0.5, height: side * 0.5),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                title,
-                style: TextStyle(
-                  color: bort.fg,
-                  fontSize: BortMetrics.of(
-                    context,
-                  ).textSize(BortTextRole.header),
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

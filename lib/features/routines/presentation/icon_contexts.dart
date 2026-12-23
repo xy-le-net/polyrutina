@@ -49,10 +49,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('priority_high', Icons.priority_high),
       IconCandidate.icon('error_outline', Icons.error_outline),
       IconCandidate.icon('access_time', Icons.access_time),
-      IconCandidate.icon(
-        'notification_important_outlined',
-        Icons.notification_important_outlined,
-      ),
     ],
   ),
   IconContext(
@@ -68,7 +64,6 @@ const List<IconContext> kIconContexts = [
       ),
       IconCandidate.icon('warning_amber', Icons.warning_amber),
       IconCandidate.icon('dangerous_outlined', Icons.dangerous_outlined),
-      IconCandidate.icon('emergency_outlined', Icons.emergency_outlined),
     ],
   ),
   IconContext(
@@ -81,7 +76,6 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('star_border', Icons.star_border),
       IconCandidate.icon('push_pin_outlined', Icons.push_pin_outlined),
       IconCandidate.icon('bookmark_outline', Icons.bookmark_outline),
-      IconCandidate.icon('grade', Icons.grade),
     ],
   ),
   IconContext(
@@ -164,6 +158,46 @@ const List<IconContext> kIconContexts = [
       IconCandidate.icon('architecture', Icons.architecture),
       IconCandidate.icon('nightlight_outlined', Icons.nightlight_outlined),
       IconCandidate.icon('history', Icons.history),
+    ],
+  ),
+
+  // ── tallies (сечки) ───────────────────────────────────────────────
+  IconContext(
+    section: 'tally',
+    name: 'tally_left',
+    currentIcon: Icons.tag,
+    icons: [
+      IconCandidate.icon('tag', Icons.tag),
+      IconCandidate.icon('list_alt', Icons.list_alt),
+      IconCandidate.icon('receipt_long_outlined', Icons.receipt_long_outlined),
+      IconCandidate.icon('format_list_numbered', Icons.format_list_numbered),
+      IconCandidate.icon('checklist', Icons.checklist),
+      IconCandidate.icon('edit_note', Icons.edit_note),
+    ],
+  ),
+  IconContext(
+    section: 'tally',
+    name: 'tally_right',
+    currentIcon: Icons.add,
+    icons: [
+      IconCandidate.icon('add', Icons.add),
+      IconCandidate.icon('add_circle_outline', Icons.add_circle_outline),
+      IconCandidate.icon('tag', Icons.tag),
+      IconCandidate.icon('check', Icons.check),
+      IconCandidate.icon('done', Icons.done),
+      IconCandidate.icon('note_add_outlined', Icons.note_add_outlined),
+      IconCandidate.icon('playlist_add', Icons.playlist_add),
+    ],
+  ),
+  IconContext(
+    section: 'tally',
+    name: 'tally_plate',
+    currentIcon: Icons.tag,
+    icons: [
+      IconCandidate.icon('tag', Icons.tag),
+      IconCandidate.icon('confirmation_number_outlined', Icons.confirmation_number_outlined),
+      IconCandidate.icon('list_alt', Icons.list_alt),
+      IconCandidate.icon('receipt_long_outlined', Icons.receipt_long_outlined),
     ],
   ),
 

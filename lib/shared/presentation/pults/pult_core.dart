@@ -27,10 +27,10 @@ class PultGeometry {
   static double rInner(double side) => side * 0.14;
   // Core fill corner radius.
   static double rCore(double side) => side * 0.10;
-  // Selected icon size.
-  static double iconSelected(double side) => side * 0.80;
-  // Idle icon size.
-  static double iconIdle(double side) => side * 0.60;
+  // Selected icon size: inscribed in the middle ring.
+  static double iconSelected(double side) => side * 0.85;
+  // Idle icon size: inscribed in the middle ring.
+  static double iconIdle(double side) => side * 0.70;
   // Diameter of the small "has children" indicator.
   static double indicator(double side) =>
       (side / 5 < _minDot ? _minDot : side / 5) * 2;
@@ -163,41 +163,53 @@ class Pult extends ConsumerWidget {
     } catch (_) {}
   }
 
-  // Runs the pult action and closes the sheet unless it is stayOpen.
-  void _run(BuildContext context, PultState state) {
-    state.setConfirming(null);
-    spec.onTap?.call();
+  // Closes the sheet before running the action: the sheet lives in an
+  // overlay entry placed above routes, so a dialog opened by the action
+  // would be hidden under it.
+  void _closeSheetIfNeeded(BuildContext context) {
+    if (spec.stayOpen) return;
     final scope = PultSheetScope.maybeOf(context);
-    if (scope != null && !spec.stayOpen) {
-      scope.closeSheet();
-    }
+    scope?.closeSheet();
   }
 
-  // Second tap on a confirm pult: show the confirmation dialog and run
-  // the action only after "ok". "Cancel" (or a dismissed dialog) leaves
-  // the sheet open and just drops the confirming mark.
+  // Runs the pult action. The sheet (if any) is closed first, so the
+  // action can open a dialog or another sheet.
+  void _run(BuildContext context, PultState state) {
+    state.setConfirming(null);
+    _closeSheetIfNeeded(context);
+    spec.onTap?.call();
+  }
+
+  // Second tap on a confirm pult: close the sheet, show the dialog on
+  // the root navigator's context (it survives the sheet removal), and
+  // run the action only after "ok". "Cancel" just drops the confirming
+  // mark; the sheet is not reopened.
   Future<void> _confirm(BuildContext context, PultState state) async {
-    // i18nProvider may be null before localization loads; guard with a
-    // fallback so the confirmation dialog still opens.
-    final i18n = readProvider(context, i18nProvider);
+    final i18n = readProvider(context, i18nProvider)!;
     final ok = await showConfirm(
       context,
-      title: spec.confirmTitle ?? (i18n?.t('common.confirm') ?? ''),
+      title: spec.confirmTitle ?? i18n.t('common.confirm'),
       subtitle: spec.confirmSubtitle,
-      confirmLabel: spec.confirmLabel ?? (i18n?.t('common.ok') ?? ''),
-      cancelLabel: spec.cancelLabel ?? (i18n?.t('common.cancel') ?? ''),
+      confirmLabel: spec.confirmLabel ?? i18n.t('common.ok'),
+      cancelLabel: spec.cancelLabel ?? i18n.t('common.cancel'),
     );
-    if (!context.mounted) return;
+    state.setConfirming(null);
     if (ok) {
-      _run(context, state);
-    } else {
-      state.setConfirming(null);
+      // The action runs once, right after "ok": callers must not wrap
+      // it into a second confirmation of their own.
+      spec.onTap?.call();
     }
   }
 
   void _execute(BuildContext context, PultState state) {
+    state.setConfirming(null);
     if (spec.confirm && spec.onTap != null) {
-      unawaited(_confirm(context, state));
+      final navigatorContext = Navigator.of(
+        context,
+        rootNavigator: true,
+      ).context;
+      _closeSheetIfNeeded(context);
+      unawaited(_confirm(navigatorContext, state));
       return;
     }
     _run(context, state);
@@ -356,6 +368,9 @@ class Pult extends ConsumerWidget {
     );
 
     // Middle ring — bordered, sits between the core and outer ring.
+    // In signal state (selected or confirming) it takes the icon colour
+    // — the counter-signal rim; no extra outer border is added, so the
+    // pult size stays the same.
     core = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(PultGeometry.rInner(side)),
@@ -406,10 +421,6 @@ class Pult extends ConsumerWidget {
         ],
       );
     }
-
-    // Signal state is carried by the middle ring: the rim turns to the
-    // icon colour, which is the counter-signal against the core fill.
-    // No extra outer border is added, so the pult size stays the same.
 
     // Apply scale ONLY to the core, preserving label size and layout.
     Widget scaledCore = AnimatedScale(
