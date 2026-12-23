@@ -5,10 +5,17 @@ this file is the operating instruction for coding agents working in the Polyruti
 **project and stack.**
 
 - Polyrutina is a local-first Flutter application for routines, traces, and field work.
-- the exercised platforms are Android and Windows; server synchronization and real-time collaboration are out of scope (see [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md)).
+- the exercised platforms are Android and Windows; the manual ZIP archive is the exchange and merge mode; server synchronization is in design (see [`MD/SYNC.md`](MD/SYNC.md)); real-time collaboration is the next stage after synchronization (see [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md)).
 - the stack is Flutter and Dart; package constraints are in `pubspec.yaml`.
 - Riverpod provides application-wide dependencies and reactive state.
 - Drift/SQLite stores the append-oriented journal; JSON files store layer snapshots and operational settings.
+
+**working group.**
+
+- the group is four: **xyle** — the author (human), architecture and tuning, minimal hand edits; **MD** — documentation, reports, audit scripts; **UI** — interface code and its part of the codebase; **IO** — data structures, interfaces, internal logic.
+- the official address to the author is «xyle».
+- each agent works within its part and synchronizes with the others through reports; a report lists what changed by file since the previous report, accepted decisions, open questions, a `CHANGELOG.md` block with a date, and a short commit message in English; the format follows [`MD/GTP.md`](MD/GTP.md).
+- the artel philosophy and the roles are in [`MD/ARTEL.md`](MD/ARTEL.md).
 
 **required reading.**
 
@@ -20,6 +27,9 @@ before changing code, the documents describing the touched area are to be read; 
 - [`MD/UI_FLOWS.md`](MD/UI_FLOWS.md) — supported user journeys and linked presentation code.
 - [`MD/ROADMAP.md`](MD/ROADMAP.md) — project status and active work plan.
 - [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) — agreed conventions, completion conditions, archive boundaries, and scope.
+- [`MD/ARTEL.md`](MD/ARTEL.md) — the artel philosophy: transparency, roles, the journal as common memory.
+- [`MD/SYNC.md`](MD/SYNC.md) — server synchronization: draft of the whitepaper and requirements.
+- [`MD/TOOLS.md`](MD/TOOLS.md) — developer-only tooling: `tools/go.dart`, audits, test quarantine, build.
 - [`CHANGELOG.md`](CHANGELOG.md) — notable changes; the `[Unreleased]` section lists current work.
 - [`MD/ADR.md`](MD/ADR.md) — architecture decision records: retrospective rationale for decisions visible in the current implementation.
 - [`MD/EXAMPLES.md`](MD/EXAMPLES.md) — illustrative inputs and expected results reflecting current serialized contracts.
@@ -60,7 +70,7 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 - a lost or mismatched identity must fail visibly; existing journal rows are never relabeled silently.
 - sequence allocation is a SQLite transaction with the journal insert; `seq` is an integer; the allocator resumes at `max(seq) + 1` when that exceeds its stored counter and does not reserve ranges.
 - event identity is envelope metadata, not part of event JSON bodies; `Routine.sourceKey` remains separate from journal identity.
-- existing schema rows are upgraded in place with their current database origin and `seq = SQLite id`; no synthetic legacy origin or history backfill is required.
+- pre-release database compatibility is dropped: until release the schema changes without migration shims, legacy upgrades are not maintained, and existing databases are not migrated; the schema is whatever the current code defines.
 - compaction must not reset the sequence counter or reuse sequence values.
 
 **persistence and data flow.**
@@ -79,6 +89,7 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 
 - applying a journal entry that throws or carries an unreadable body marks that row with `JournalFlag.disputable` and records a diagnostic in one SQLite transaction; the original journal entry is left unchanged, the row is skipped on pump, and the cursor advances past it.
 - an unrecognized action in a projection is recorded as a `noop` diagnostic without touching projection state, the cursor, or compaction; all three projections (`TraceLayer`, `FieldLayer`, `RoutineLayer`) follow this lenient path, while a damaged body still throws and is marked `disputable`.
+- do mute & dispute: an action whose author lacks the role for it, or whose target is not owned by the confirming party, is not applied; it is muted and recorded as a `disputable` diagnostic with the reason.
 - nothing blocks: there is no degraded-projection state, no retry operation, and no pause of any projection; independent projections continue regardless.
 - diagnostics live in the repurposed `journal_dead_letters` table (`kind` `disputable` or `noop`, optional `action`) and are read through `listDiagnostics`; the table name is historical, individual records are diagnostic.
 - `disputable` rows are preserved through compaction: collected before `clearEntries()` and re-inserted through `insertWithIdentity` with their original `origin_key` and `seq`; a conflict or exception is reported in `preserveErrors` and does not abort compaction.
@@ -90,42 +101,52 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 **archive exchange.**
 
 - the ZIP archive is the manual exchange and merge mode; the archive boundaries and the exportable units are recorded in [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) and [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md).
+- server synchronization is in design (see [`MD/SYNC.md`](MD/SYNC.md)); the journal remains the source of truth, and the server orders the same events rather than replacing them.
 
 **generated files and tooling.**
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
-- `tools/` hosts developer-only Dart entry points: `nightscribe/` (the test-data generator; its `.md` is to follow the completion of its rework), `check.dart` (local pre-commit set: analyze, focused tests, both audits), `build.dart` (build-number bump, clean, fetch, Windows and Android builds, logs in `build_win.md` / `build_apk.md`), and `audit/` (`libmap.dart`, `links.dart`, `test.dart`).
+- `tools/` hosts developer-only Dart entry points: `go.dart` (the single starter: `check`, `prepare`, `build`, `quarantine`, `full`), `build.dart` (build number, clean, fetch, analyze, Windows and Android builds, APK rename), `audit/` (`libmap.dart`, `links.dart`, `test.dart`), and `nightscribe/` (the test-data generator; its `.md` is to follow the completion of its rework).
+- `tools/build_win.md`, `tools/build_apk.md` are build logs; `tools/audit/libmap.md`, `tools/audit/links.md`, `tools/audit/test.md` are audit reports and the quarantine ledger. `MD/TOOLS.md` describes the commands.
 
 **documentation revision.**
 
 - when adding, removing, or renaming files under `lib/`, check [`MD/LIBMAP.md`](MD/LIBMAP.md) and the related `.md` files.
 - the `last modified` baselines in [`MD/LIBMAP.md`](MD/LIBMAP.md) are compared against file mtimes; the audits below are meant for that.
 - when changes in `lib/` accumulate, reconcile [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md) and [`MD/UI_FLOWS.md`](MD/UI_FLOWS.md) with actual behavior: they fall behind the code faster than the rest.
-- at the start of a session, if the `Inventory reviewed:` date is stale or code changes have accumulated without matching `.md` changes, remind the user of the revision.
+- at the start of a session, if the generation date of `MD/LIBMAP.md` is stale or the libmap audit shows pending updates, remind the user of the revision.
 - [`MD/_INBOX.md`](MD/_INBOX.md) is the register of incoming corrections for `.md`: a correction is recorded there first, then applied to the target file, and its status is updated.
 
 **audits.**
 
+- `dart run tools/go.dart check` — analyze and both documentation audits (tests are not part of check; they run through `quarantine`).
 - `dart run tools/audit/libmap.dart` — compares the `last modified` baselines in [`MD/LIBMAP.md`](MD/LIBMAP.md) against file mtimes; accumulates the pending updates (modified with their actual mtime, new, deleted) in [`tools/audit/libmap.md`](tools/audit/libmap.md).
 - `dart run tools/audit/links.dart` — checks relative links and repository paths in the documentation; writes [`tools/audit/links.md`](tools/audit/links.md).
-- `dart run tools/audit/test.dart` — audits the test suite file by file; a file that fails or times out is quarantined into `test/_invalid/` with its name deactivated (`foo_test.dart` → `foo_test_._dart`), which keeps it out of both the `*_test.dart` runner glob and the `*.dart` analyzer glob; `test/_invalid/` is skipped on later runs. a quarantined test is invalid, not deferred: it is to be rewritten or deleted.
+- `dart run tools/audit/test.dart` — the test quarantine (see below); writes the ledger [`tools/audit/test.md`](tools/audit/test.md).
 - the reports stay in the repository; they are informational, and the corrections are distributed by hand (see the revision rule).
+
+**test quarantine.**
+
+- `dart run tools/go.dart quarantine` runs each `*_test.dart` under `test/` in isolation with a per-file timeout; a file that fails or times out is moved to `test/_invalid/`, its name deactivated (`foo_test.dart` → `foo_test_._dart`), its captured output stored next to it (`…_._dart.txt`), and the ledger `tools/audit/test.md` updated.
+- `test/_invalid/` is skipped on traversal; a quarantined file stays out of both the `*_test.dart` runner glob and the `*.dart` analyzer glob.
+- `dart run tools/go.dart quarantine --repass` re-runs quarantined files: a file that now passes is restored to its original location (if free) and its ledger entry removed.
+- a quarantined test is invalid, not deferred: it is to be rewritten or deleted.
 
 **checks before finishing.**
 
 - `dart format` on touched Dart files.
 - `flutter analyze` must pass.
-- `flutter test` for affected tests; quarantined files under `test/_invalid/` are not run (see `tools/audit/test.dart`).
+- `flutter test` for affected tests; quarantined files under `test/_invalid/` are not run.
 - for journal, identity, DLO, or compaction changes, the focused tests named in [`MD/ROADMAP.md`](MD/ROADMAP.md) are run.
-- `dart run tools/check.dart` runs the local set: analyze, focused tests, and both audits.
-- `dart run tools/build.dart [win|apk|all] [--no-bump]` bumps the build number, cleans the cache, fetches packages, and builds Windows and Android, prepending a dated block to `build_win.md` / `build_apk.md`.
+- `dart run tools/go.dart check` runs analyze and both documentation audits; `dart run tools/go.dart quarantine` runs the test set once; `dart run tools/go.dart build [win|apk|all] [--no-bump]` builds Windows and/or Android; `dart run tools/go.dart full` runs prepare, check, quarantine, build with a summary.
 - Android release APK builds are exercised; device verification of cold- and warm-start archive opening remains a follow-up and is not to be claimed as verified.
 - `flutter test tools/nightscribe/nightscribe_smoker.dart` is highly recommended for any change affecting journal replay, compaction, or import/export.
 
 **constraints.**
 
 - scope boundaries and the manual exchange mode are recorded in [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md).
+- mult-artel operation (several artels per device or per user) is designed in from the start, not as a later overlay.
 - known follow-ups (see [`MD/ROADMAP.md`](MD/ROADMAP.md)): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
 
 **conventions.**
@@ -140,5 +161,10 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 
 **agent working protocols.**
 
-- [`MD/ACP.md`](MD/ACP.md) — the code-delivery protocol: code is given only on explicit request or confirmed readiness; the change is discussed before delivery and delivery pauses when a clarifying question arises; one message carries code for exactly one file, with the path and name stated at the beginning and the end; whole files versus find/replace pairs are chosen by the one-edit-per-300-lines rule; comment discipline matches the conventions above. documentation and other non-code files are edited directly in the working tree.
+- [`MD/ACP.md`](MD/ACP.md) — the code-delivery protocol: code is given only on explicit request or confirmed readiness; the change is discussed before delivery and delivery pauses when a clarifying question arises; one message carries code for exactly one file, with the path and name stated at the beginning and the end; whole files versus find/replace pairs are chosen by the one-edit-per-~400-lines rule; comment discipline matches the conventions above. documentation and other non-code files are edited directly in the working tree.
+- mode recommendation: at the end of each message a mode for the next message is recommended, with a brief reason (simple, deep, or another named mode); this is mandatory and is given even when the next step is not yet known. the user decides.
+- «ок» in reply to the pre-file warning means confirmation and delivery; the warning is not repeated.
+- the file counter at the end of a message is «всего N» (total), not «осталось».
+- «отчёт» (report) — on the short command a consolidated report is produced: what changed by file since the previous report, accepted decisions, open questions, a `CHANGELOG.md` block with a date, and a short commit message in English; the format follows [`MD/GTP.md`](MD/GTP.md).
+- avoid intermediate solutions: design maximally in the context at hand, not «for now»; we are not in a fire.
 - [`MD/GTP.md`](MD/GTP.md) — the text-generation protocol applied to all non-code generation (chat prose, explanations); it also defines the house style of the Russian documentation.

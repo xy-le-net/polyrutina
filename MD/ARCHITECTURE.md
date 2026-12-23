@@ -3,10 +3,11 @@
 This document describes the implementation currently present in the repository.
 It is not a specification of planned features. Polyrutina is a local-first
 Flutter application for routines, traces, and field work. Android and Windows
-are the currently exercised platforms; server synchronization is not
-implemented. The ZIP archive is the manual exchange and merge mode. Domain
-terms are defined in [`GLOSSARY.md`](GLOSSARY.md); the journal row format is
-in [`JOURNOPS.md`](JOURNOPS.md).
+are the currently exercised platforms. The ZIP archive is the manual exchange
+and merge mode; server synchronization is in design (see [`SYNC.md`](SYNC.md)),
+and real-time collaboration is the next stage after it. Domain terms are
+defined in [`GLOSSARY.md`](GLOSSARY.md); the journal row format is in
+[`JOURNOPS.md`](JOURNOPS.md); the artel philosophy is in [`ARTEL.md`](ARTEL.md).
 
 ## Technology and entry point
 
@@ -29,8 +30,8 @@ in [`JOURNOPS.md`](JOURNOPS.md).
 | `lib/features/<feature>/data/` | Implementations of feature-owned persistence and external-service ports. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Reusable UI, layout, formatting, navigation, and presentation helpers. |
-| `tools/` | Developer-only Dart entry points (e.g., the `nightscribe` test-data generator); not shipped with the app. |
-| `test/` | Unit and widget tests, organized around the source modules. |
+| `tools/` | Developer-only Dart entry points (e.g., the `nightscribe` test-data generator, the `go.dart` starter); not shipped with the app. |
+| `test/` | Unit and widget tests, organized around the source modules; quarantined invalid tests live under `test/_invalid/`. |
 | `MD/` | Project documentation; `MD/_INBOX.md` is the register of incoming corrections for `.md` files. |
 
 For a file-by-file inventory of the current `lib/` tree, see
@@ -72,7 +73,9 @@ counter with the `bumpDataRefresh` helper; the incoming-archive import handler
 (`../lib/features/export_import/presentation/incoming_archive_handler.dart`)
 bumps it after a root-level archive import, and listeners such as the Rubka
 data panel refresh their size and conflict-count views when the tick
-advances, even when off-screen.
+advances, even when off-screen. `calendarTodayTickProvider` is a similar
+signal: it asks the calendar to jump to today's month (back/Escape on the
+calendar tab, month title tap).
 
 ## Journal and persistence
 
@@ -90,8 +93,8 @@ Credential Manager. The database stores a fingerprint to detect a missing or
 changed protected identity, and startup fails explicitly on mismatch rather
 than reassigning existing entries. A new empty database receives a fresh
 origin, even when Windows retains a credential from a removed database.
-Schema upgrades assign existing rows the database's local origin and use
-their SQLite IDs as sequences without changing event bodies.
+Pre-release database compatibility is dropped: until release the schema
+changes without migration shims, and existing databases are not migrated.
 
 The journal is the source of replayable routine, field, and trace changes.
 Feature repositories also persist JSON snapshots to speed up startup:
@@ -131,6 +134,12 @@ changed, the cursor is not paused, and compaction is not blocked. All three
 projections — `TraceLayer`, `FieldLayer`, `RoutineLayer` — follow this lenient
 path; a damaged body still throws and is marked `disputable`.
 
+An action whose author lacks the role for it, or whose target is not owned by
+the confirming party, is muted and disputed: it is not applied and is recorded
+as a `disputable` diagnostic with the reason (do mute & dispute). Roles are
+applied by the projection from signed role events in the journal; the server
+rejects by signature, not by role.
+
 Diagnostics live in the repurposed `journal_dead_letters` table (`kind`,
 `action`, source key and flags, projection, stage, error, failed-at); the
 table name is historical and individual records are diagnostic. They are read
@@ -163,8 +172,8 @@ when there is nothing to report:
 `../lib/features/export_import/application/dlo_archive.dart` defines
 `DloArchive.encode`; `../lib/features/export_import/presentation/dlo_report.dart`
 defines `buildDloCopy`, which writes the JSON into `exports/` and hands it to
-the system share sheet; `RubkaData._exportDlo` calls `buildDloCopy`. The JSON
-is a diagnostic and hand-off artifact, not a sync format.
+the system share sheet; `RubkaData` calls it from the `journal-dlo` pult. The
+JSON is a diagnostic and hand-off artifact, not a sync format.
 
 Import conflicts are reviewed one at a time in
 `../lib/features/export_import/presentation/import_conflict_dialog.dart`, which
@@ -186,13 +195,40 @@ rows with the receiving database's origin. The journal-copy archive preserves
 source event keys for diagnostics and hand-off, not for history
 synchronization. Local secrets and allocator state are never exported.
 
+Field import restores the field tree always when `fields` are present; an
+imported root becomes a regular field, and the application root is neither
+reused nor renamed. Journal-copy import reports layer deltas (routines, fields,
+traces by kind, media by kind) instead of zeros, and import progress is
+reported in 5% sections of the rows.
+
+## Server synchronization (in design)
+
+Server synchronization is in design; the whitepaper, requirements, and open
+decisions are in [`SYNC.md`](SYNC.md). In brief: the server is the source of
+truth for the shared journal and stores an append-only event log; it assigns
+a global sequence while keeping each event's `origin_key.seq`, and clients
+pull by cursor and mark a local event synchronized by the presence of the
+global key. The server has two roles: the archivist (history from birth, raw
+events, month blocks) and the herald (operational projections and snapshots).
+Devices sign events with an Ed25519 key; role changes are signed journal
+events; artels are isolated by `artel_id`; media lives in MinIO. There is no
+LWW and no CRDT: both conflicting facts stay in the journal and are applied in
+server order.
+
 ## Main domain projections
 
 - **Routines** contain named work blocks, timer state, scheduling/completion
-  data, flags, and links to field nodes. `RoutineLayer` maintains lookup
-  indexes, applies routine journal entries, and coordinates notifications.
-  `duplicateRoutine()` accepts an optional `createdAt` to facilitate
-  historical test data generation.
+  data, flags, repeat series, and links to field nodes. `Routine` carries
+  `repeatPeriodSec`, `repeatUntil`, `lastAnsweredTick`, and `snoozeUntil`;
+  ticks are derived from `scheduledAt` and the period (`lastTickAt`,
+  `nextPendingTick`, `missedCountAt`, `isOverdueAt`, `noticeMoment`). The
+  repeat/tick journal events are `set_repeat`, `clear_repeat`, `answer_tick`,
+  and `snooze_tick`; `set_notice`/`clear_notice` are legacy and fall to
+  `reportNoop`. `set_schedule` at `null` clears `lastAnsweredTick` and
+  `snoozeUntil` while keeping the period; at a past moment it answers the tick
+  by `lastTickAt(e.time)`. «Ок» answers the last tick only; snooze re-notifies
+  and does not answer. `duplicateRoutine()` copies neither the period nor the
+  date, and accepts an optional `createdAt`.
 - **Fields** are nodes in a directed acyclic graph. A node may have multiple
   parents; `FieldTree` owns attach/detach and cycle checks. The layer maintains
   the graph and the currently selected field.
@@ -200,15 +236,63 @@ synchronization. Local secrets and allocator state are never exported.
   can link to routines and fields. Media files are referenced by trace metadata
   and stored separately on disk. Like fields and routines, traces follow the
   lenient path: an unrecognized action is a `noop` diagnostic, a damaged body
-  marks the row `disputable`. A tick-list is planned as a new trace kind,
-  embedded in a routine and attached to slots, including the description; it
-  is to allow several named and commentable time-point lists (see `ROADMAP.md`).
+  marks the row `disputable`. A tick-list (сечки) is a planned trace kind,
+  embedded in a routine and attached to slots, including the description; the
+  model, editor, block, plate chip, export, and defaults are agreed as the next
+  commit's plan (see `ROADMAP.md`).
 - **Operational settings** manage appearance, interface options, shift
-  accounting, operational time boundaries, and settings persistence.
+  accounting, operational time boundaries, and settings persistence. The series
+  projection follows the common policy (unknown action → `reportNoop`, damaged
+  body throws); known non-series actor actions are silently skipped.
 
 The routines, fields, and traces layers are separate projections over the
 journal. Their domain models and application operations belong to their
 respective feature.
+
+## Interface infrastructure
+
+- **Root pult and pult sheet.** `RootPult` was removed; the root button is a
+  plain `Pult` (`Icons.dashboard`, `selected` while the tab sheet is open) in
+  `../lib/main.dart`. The sheet is an `OverlayEntry` in the root overlay with an
+  explicit `OverlayState` (`showPultSheet`, `closePultSheet`), a translucent
+  barrier, and a top inset from `smallSide`. A confirm pult closes the sheet
+  before showing the confirmation dialog; `showConfirm` runs on the root
+  navigator context and `onTap` fires only after «ok». `PultSpec` carries
+  `confirmTitle`/`confirmSubtitle`/`confirmLabel`/`cancelLabel`, `disabled`,
+  and `sign`.
+- **Signal borders and glyphs.** A selected or confirming pult takes the
+  counter-signal middle ring; `LinkText` takes an inner counter-signal rim
+  (1.5×, without growing the plate). `icon_contexts.dart` is the catalogue of
+  icon contexts (`kIconContexts`, `currentIcon`, `currentSign`), shown in
+  `rubka_tech.dart` without bit numbers; tally contexts are reserved for the
+  planned tick-lists.
+- **Paths and links.** `LinkText` gained `color`/`bgColor`, `plain`,
+  `onLongPress`, and `truncate`; the tap area is the plate body only.
+  `LinkPath` wraps plain links with ellipsis and a gap of `caption * 0.1`.
+- **Dialog buttons.** `ActionRow` wraps buttons full-width; the dangerous or
+  interrupting action is far from the thumb, the obvious one close, the middle
+  in between; only the dangerous and irreversible action is signalled.
+- **Blocks.** `Block` is a `StatefulWidget` with a `bottomStrip` slot and body
+  measurement; the trailing column is capped to header + body only when that
+  cap is not less than the natural mosaic height (exact measurement via
+  `_trailingKey`/`_trailingNaturalHeight`).
+- **Days and routines tabs.** `days_tab.dart` draws the number row through
+  `PultMosaic` (category marks and flag counters, no labels), repeat corners
+  through `CustomPaint`, flags as `LinkText` chips, the deleted counter as a
+  cross last, the legend as a centred `Wrap`, and the «today» section grouped
+  by field path with `LinkPath`, full-width outside `calendarWidth`. The
+  calendar jumps to today on `calendarTodayTickProvider`.
+  `routines_tab.dart` shows the path to the first visible routine
+  (`LinkPath`), tracks the first visible routine by scroll keys, renders branch
+  plates as plain `LinkText`, and routes «burn» through `PultSpec.confirmTitle`.
+- **Notifications.** `NotificationService` defines `actionAck`,
+  `actionSnooze15`, and `actionSnooze60`; overdue notices carry labels from
+  `i18n`. `main.dart` handles shade actions (`_applyShadeAction`), shows the
+  missed-tick count in the body when `N > 1`, shows the alpha label from
+  `PackageInfo`, and closes the pult sheet on back/Escape.
+- **Tooling.** `tools/go.dart` is the single starter (`check`, `prepare`,
+  `build`, `quarantine`, `full`); audits are under `tools/audit/`; see
+  [`TOOLS.md`](TOOLS.md).
 
 ## Domain model and relationships
 
@@ -225,6 +309,7 @@ flowchart LR
   TraceProjection --> Trace["Trace"]
 
   Routine -->|contains| Blocks["RoutineBlock list"]
+  Routine -->|repeat series| Repeat["period / ticks / snooze"]
   Routine -->|fieldParents IDs| Field
   Field -->|parents and children IDs; DAG| Field
   Trace -->|parents IDs| Routine

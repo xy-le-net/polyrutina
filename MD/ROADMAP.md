@@ -1,6 +1,6 @@
 # Roadmap
 
-Current work plan and overall project state. State reviewed: 2026-12-17.
+Current work plan and overall project state. State reviewed: 2026-12-23.
 
 ## Done
 
@@ -10,32 +10,38 @@ detail of the current state is in `ARCHITECTURE.md` and `LIBMAP.md`.
 - Local journal with routine, field, and trace projections, JSON snapshots, timers, scheduling, completion, media, calendar, and separate shift accounting.
 - Manual ZIP exchange with referenced media and re-import protection by source key; journal compaction preserving field links and disputable rows.
 - Immutable `origin_key.seq` identities with protected origin storage (Android Keystore, Windows Credential Manager) and transactional sequence allocation.
-- Durable projection failures (DLO), isolated recovery, DLO and conflict export, and the import-conflict review dialog.
-- Trace replay from an empty cache; corrections with missing targets; lenient unrecognized trace actions.
-- Piece 3, first and second slices: root pult consolidation and plate pointer chips; basket toggles, filter sub-pult, pult mosaics, `Block.bottomStrip`, Rubka data rows, media viewer and media row corrections.
-- 17.12 rework: four independent routine visibility toggles; sub-pult `stayOpen` instead of global close-on-select; mosaic rework; left-handed layout by control clusters with global LTR; `ActionRow` for dialog buttons; neutral and signal color pairs; `⚒` and `¶` signs; share-failure fix in the copy export.
-- nightscribe, the current test-data generator (ten files under `tools/nightscribe/`): replaced pisar, which replaced argen; inline injections, weighted routine selection, thread archetypes, compaction-preserved disputable rows.
-- Recent UI work: left-handed layout, routine expansion controls, running-routine filter, Rubka and media presentation, haptic and input refinements.
+- No-block diagnostics (`disputable`/`noop`/`busted`): blocking model replaced; `disputable` rows marked and skipped; unknown actions in all three projections are `noop` diagnostics; unauthorized actions muted and disputed; flags reordered (`busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8; `fromServer` and `serviceMask` dropped); schema v7; DLO version 2 (three sections); Rubka diagnostics pult; `insertWithIdentity`; self-sufficient import conflicts.
+- Repeat series: `set_repeat`, `clear_repeat`, `answer_tick`, `snooze_tick`; `set_schedule` in the past answers the tick; notice events fall to `noop`; overdue notifications with three actions (ok / 15 min / hour) and a missed-tick counter.
+- Piece 3, first and second slices; 17.12 rework (four visibility toggles, `stayOpen`, mosaic rework, cluster-handedness, `ActionRow`, neutral/signal colours, `⚒` and `¶` signs).
+- UI rework: root pult is a plain `Pult` (`Icons.dashboard`); `root_pult.dart` removed; pult sheet on `OverlayEntry` with an explicit `OverlayState` and `closePultSheet`; confirmation dialog on the second tap (`confirm*`), sheet closes before the dialog; `disabled`/`sign`; inner counter-signal rims; `LinkText` (`plain`, `onLongPress`, `truncate`, tap area = plate body); `LinkPath`; `Block` exact measurement; `days_tab` number row via `PultMosaic`, repeat corners (`CustomPaint`), flags as `LinkText`, deleted counter last, today grouped by field path; `routines_tab` path to the first visible routine and branch plates; `rubka_tech` + `icon_contexts` (`kIconContexts`); `time_log_dialog` month spelled out; `media_viewer` on `LinkText`; import progress 5 %; `package_info_plus` alpha label (`draft`).
+- Field import fixed: the field tree is restored always; an imported root becomes a regular field; journal-copy layer deltas instead of zeros.
+- `tools/go.dart` single starter (`check`, `prepare`, `build`, `quarantine`, `full`), APK rename (`polyx-<version>.apk`), test quarantine with ledger (`tools/audit/test.md`), `--repass`; `MD/TOOLS.md`; `MD/LIBMAP.md` renamed from `LIBRARY_MAP.md`.
+- nightscribe, the current test-data generator (ten files under `tools/nightscribe/`): replaced pisar, which replaced argen; inline injections, weighted routine selection, thread archetypes, compaction-preserved disputable rows, year horizon, conflict satellite, trial write.
+- Artel philosophy recorded (`MD/ARTEL.md`, `MD/ARTEL_RU.md`); server synchronization draft (`MD/SYNC.md`).
 - Media ghosts deferred: replacing the date stub with a «no date» group, finding the owner among fields, marking a missing file.
-- No-block diagnostics (disputable/noop/busted): blocking model replaced; `disputable` rows marked and skipped; unknown actions in all three projections are `noop` diagnostics; flags reordered (`busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8; `fromServer` and `serviceMask` dropped); schema v7; DLO version 2 (three sections); Rubka three counters; `insertWithIdentity`; self-sufficient import conflicts. Tests for the old blocking model were removed and are to be rewritten.
 
 ## In progress
 
-- nightscribe: checks passed; tuning and elaboration continue.
+- **Server synchronization (design).** The server is the source of truth for the shared journal: append-only event log, server-assigned global sequence while keeping `origin_key.seq`, archivist + herald, full projections and snapshots (midnight or threshold), Ed25519 device signatures, role events in the journal, do mute & dispute, per-artel isolation, MinIO for media. Open decisions: DB per artel vs `artel_id`; Go projections vs shared Dart logic; snapshot format; archivist retention (all rows vs hot tail + month blocks); role keys (`keeper`/`master`/`journeyman`/`apprentice`); signatures per device or per user; server rejects by signature only. Infrastructure: Synology `noch-server`, `polyx.home-ass.space` DNS-only (Cloudflare proxying off), Container Manager, reverse proxy + TLS, MinIO; deployment steps are to be written. The draft whitepaper and requirements are in [`SYNC.md`](SYNC.md).
+- **Tick-lists (сечки) — agreed plan, next commit.** Model `TraceKind.tally` and `TraceItem.at`; events `create`/`correction`/`delete`; sorting by `max(items.at)`; reset/delete; editor following `ChecklistScreen` with a one-line comment and time in a frame; a separate collapsible `Block`; the right pult: a short tap stamps a tally, a long press opens the comment; plate chip `Icons.tag` first among traces; `ReportJson`/`_writeRoutine`/import; `tally` in defaults for an empty block; tally icon contexts are already reserved in `icon_contexts.dart`.
+- **Repeat, part 2.** Weekdays in the schedule block (`[*|пн|вт|ср|чт|пт|сб|вс]`, default `*`); multiple times with plus/minus and a 2em reset; several schedule blocks with chronological sorting; even/odd toggle.
+- **Dictionary, wave 2.** Decide on `flag.local`/`flag.synced` (kept alive); multi-word labels; `tech.hidden`; `flag.disputable` lives.
+- **Filter of flagged routines** in the routines list; **language flags** (Latin — 🇻🇦); **device permission toggles** in Rubka (do not call the API when off, do not revoke); **Windows notice labels** (`_armWindowsNotice` uses placeholders `ok`/`15`/`60`); **import statistics**; **time/underline**, **name indent**, **slot logs from totals**, **cycled** (one tick, `mid`), **sheet title by type**.
 - Export of individual fields and branches: planned alongside the existing export of individual routines and the full state; the ZIP archive is the manual exchange and merge mode.
-- Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Incoming paths are consumed by the app-root handler regardless of whether Rubka's data section is expanded. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully. The current APK still needs to be installed and checked for both cold and warm start on a device.
+- Android: opening an exported ZIP from a file provider or share target and routing it into the current import flow. Cold-start opening was confirmed on an earlier build; the release APK now builds successfully and is renamed. The current APK still needs to be installed and checked for both cold and warm start on a device.
 - Serializing `reclaimSpace` against an active `JournalLayer` pump and a concurrent transaction. `DriftJournalRepository.reclaimSpace` runs `wal_checkpoint(TRUNCATE)`, `VACUUM`, and `PRAGMA optimize` directly; `JournalLayer.reclaimSpace` delegates without a maintenance lock. A `_maintenance` flag or an operation queue in `JournalLayer` is intended.
-- Reverse chronology in other `.md` files where chronology exists.
+- nightscribe: checks passed; tuning and elaboration continue.
+- Quarantined tests (`test/_invalid/`, ledger `tools/audit/test.md`): to be rewritten or deleted; the `--repass` command restores fixed ones.
 
 ## Planned UI and routine work
 
-Combined from working notes: 2026-12-06; wording expresses intent, not specification. Piece 2 is partly delivered; pieces 3 first and second slices are delivered; pieces 4–5 are unstarted.
+Combined from working notes: 2026-12-06; wording expresses intent, not specification. Piece 2 is partly delivered; pieces 3 first and second slices are delivered; pieces 4–5 are partly delivered.
 
 **Routine card and checklist.**
 
 - In the checklist, show the routine name at the top in `header` font size, and below it the slot name in `caption` font size.
 - Merge the description block with the summary block.
-- Turn the checklist into a tick-list; scope still to be clarified, since editing currently goes through the separate `ChecklistScreen`.
+- Turn the checklist into a tick-list; scope is now the agreed plan above (not the separate `ChecklistScreen` only).
 - When a routine is created and then closed without actions, delete it.
 
 **Text input fields.**
@@ -46,17 +52,17 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 
 **Root pult.**
 
-- Bring the root pult size to the standard pult size.
+- Bring the root pult size to the standard pult size — done as a plain `Pult`; size decisions on the sheet tiles remain open.
 
 **Piece 2 — defaults and small items (partly delivered).**
 
 - Long tap on a field name in the divider when all fields are shown opens that field.
 - Refresh the Rubka data tab after an import.
-- The journal-copy import dialog shows zeros for routines and traces; compute the layer diff before and after the import and show the real counts.
+- The journal-copy import dialog shows zeros for routines and traces — fixed (layer deltas).
 
 **Piece 3 — layout and pults (first and second slices delivered).**
 
-- Left-handed mode fixes — delivered as a cluster-only flip with global LTR; `RubkaColumns` is to be refreshed under the wrapper.
+- Left-handed mode fixes — cluster-only flip with global LTR; `RubkaColumns` refreshed under the wrapper.
 - Pult rows in routine slots are placed vertically on the right.
 - Pult groups become mosaics tending to a column or row.
 - Checklist edits align to the slot pults.
@@ -64,33 +70,28 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - Trace display pults become `LinkText` of the form «icon number».
 - Media indication on the plate mirrors the plate pointer but opens the panel as when viewing media in Rubka.
 
-**Piece 4 — routine list (unstarted).**
+**Piece 4 — routine list (partly delivered).**
 
 - Routine view toggles: completed, scheduled, possibly further views.
-- Remove the «disputable» flag from routine flag controls; the journal bit remains for DLO and nightscribe.
+- Remove the «disputable» flag from routine flag controls; the journal bit remains for DLO and nightscribe — done.
 - A «running only» pult in the bottom-right corner when running routines exist: shows fields (in «all» mode) and parent branches of running routines, ordered by last action.
 - Five-group sorting in `routines_tab.dart` — running, scheduled for today, overdue, other, completed — with `BortTime.dayStartBefore(now)` as the operational day boundary and separators between non-empty groups.
 - Open questions: whether «today» is operational or calendar, and where running-and-overdue belongs.
 
-**Piece 5 — notices and calendar (unstarted).**
+**Piece 5 — notices and calendar (partly delivered).**
 
-- The routine notice pult becomes a periodicity pult: the nearest notification is computed from the configured interval and shown in the calendar.
+- The routine notice pult became a repeat pult (period + end date) — done.
 - Crash when showing a notification; the notification appears at launch.
 - When the app is not running or is minimized, «application stopped» appears instead of the notification.
 - Tapping «stop» stops neither the routine nor the shift.
 
 **Calendar.**
 
-- The calendar shows the current day's routine list.
-- The calendar in `DaysTab` opens on the current month, so historical data stays invisible without manual scrolling; anchor it to the month of the last routine activity.
-- Under the routine name, show the field and branches down to the routine in `caption` font size.
+- The calendar shows the current day's routine list — done (today section grouped by field path).
+- The calendar in `DaysTab` opens on the current month; anchor it to the month of the last routine activity.
+- Under the routine name, show the field and branches down to the routine in `caption` font size — done.
 - Month name lowercase, `caption` font size, vertically pinned to the year-and-month row; month-switch pults fixed to the width of the longest month name.
 - Date assignment in `wheel_picker` brought to the general calendar look: one `caption` font size, smooth scrolling, fixed cells, fixed pult, pinned month name.
-
-**Tick-lists (planned).**
-
-- A tick-list is a new trace kind, embedded in a routine and attached to slots, including the description; it allows several named and commentable time-point lists (stumbles, smoke breaks, anomalous noise, and other uses).
-- Open questions: storage (a separate journal type or a trace kind), the link to blocks and slots, the timestamp and comment, participation in export and compaction.
 
 **Other prior notes.**
 
@@ -99,7 +100,6 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 
 **Suggested by the usage scenarios.**
 
-- A «repeat» flag with an interval, replacing the manual duplication-plus-uncheck workaround.
 - A routine template preset: one set of blocks and checklists for installer, gardener, and tutor work.
 - Grouped checklist items: shopping lists and installation checklists have no sub-category grouping.
 - A routine-to-trace link in the calendar: days show routines but not traces, while photo dating needs the day of the shot.
@@ -110,7 +110,6 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - `⚠︎` signs on the body and ancestors by `affectedByDisputable`.
 - `⚒` propagation to field and trace ancestors.
 - «Needs attention» filters in the routines list.
-- Returning `routine_flags.dart` to `JournalFlag.complex`.
 - Mirroring the root pult in `main.dart` after the left-hand check.
 
 ## Next: verify before changing
@@ -118,7 +117,7 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - `deleteAnchored` in `journal_repository.dart` counts resolved conflicts (without `resolved_at IS NULL`); the path is currently dead, and the fix is deferred until synchronization is introduced.
 - `_reloadI18n` recreates `NotificationManager` and `_scheduler` without cancelling queued tasks; check the race under active notifications.
 - Exercise the real `JournalCompactor.compact` with live layers in the test harness (the current CLI path uses only `reclaimSpace`).
-- `_wasFirstLaunch` in `OperationalLayer`: the transient flag selects the initial tab (Rubka on the first launch, the calendar afterwards); decide whether the rule is final, whether a cache reset should also re-select the tab, and whether the transient getter stays or the choice derives from `firstRunDone`.
+- `_wasFirstLaunch` in `OperationalLayer`: the transient flag selects the initial tab; decide whether the rule is final, whether a cache reset should also re-select the tab, and whether the transient getter stays or the choice derives from `firstRunDone`.
 - Verify function memory state on save failure:
   - inject journal-insert failures into operations that mutate first, including routine rename, flags, and delete, field rename and link changes, and trace edits.
   - after each failure, compare the live model, indexes, cache, and journal.
@@ -133,7 +132,7 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 - Establish performance baselines before optimization:
   - measure cold replay, cache and index rebuild, routine-list rebuild, and compaction on repeatable small, typical, and large journals.
   - record entry and object counts and elapsed time; determine an acceptable startup and interaction budget before setting thresholds.
-- Investigate the deferred `routine_plate_test.dart` hang as a separate follow-up; it is deliberately excluded from focused runs, but its existing tests are preserved.
+- Rewrite the quarantined tests (`tools/audit/test.md`); `--repass` restores fixed ones.
 
 ## Accessibility plan
 
@@ -149,7 +148,7 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 
 ## Future architecture, not commitments
 
-- Server synchronization and real-time collaboration.
+- Real-time collaboration — the next stage after synchronization.
 - Universal identifiers, delivery, retry, and idempotency rules, conflict resolution, tombstones, identity and permissions, and compatibility rules for compacted journals.
 - Server-side dead-letter handling for entries that cannot be replayed.
 - Offline map caching as a separate concern from journal synchronization.
@@ -157,16 +156,17 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 ## Conventions and boundaries
 
 Agreed conventions, completion conditions, and archive boundaries live in
-[`CONVENTIONS.md`](CONVENTIONS.md).
+[`CONVENTIONS.md`](CONVENTIONS.md). The artel philosophy is in
+[`ARTEL.md`](ARTEL.md); server synchronization design is in
+[`SYNC.md`](SYNC.md); developer tooling is in [`TOOLS.md`](TOOLS.md).
 
 ## Estimate and scope
 
-Initial estimate: **7–13 engineering days** for local identity, DLO, recovery, tests, and archive-boundary work. The estimate is revised if portable journal history or collaborative synchronization is added. Server synchronization, concurrent-edit merging, and collaborative conflict resolution are out of scope.
+Initial estimate: **7–13 engineering days** for local identity, DLO, recovery, tests, and archive-boundary work. The estimate is revised if portable journal history or collaborative synchronization is added. Server synchronization is in design ([`SYNC.md`](SYNC.md)); real-time collaboration is the next stage after it.
 
 ## Verification note
 
-- `flutter analyze` passes after the DLO and conflict-dialog additions.
+- `flutter analyze` passes.
 - Focused compaction, trace-replay, field-replay, and journal-rollback tests passed.
-- The trace-strip test in `routine_plate_test.dart` passes separately in about four seconds. The whole file, and the run that pairs it with the preceding timer-state test, hang at `pumpWidget`; the cause is not yet known, and the file is deliberately deferred.
-- A full `flutter test` run also hung in that suite after more than three minutes without progress and was stopped.
-- The Android release APK now builds successfully with the app-root archive handler. Cold- and warm-start opening checks on a device remain.
+- Quarantined tests live under `test/_invalid/` and are recorded in `tools/audit/test.md`; they are to be rewritten or deleted; `dart run tools/go.dart quarantine --repass` restores fixed ones.
+- The Android release APK builds successfully and is renamed to `polyx-<version>.apk`. Cold- and warm-start opening checks on a device remain.

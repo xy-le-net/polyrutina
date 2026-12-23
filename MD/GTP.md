@@ -8,7 +8,7 @@ metadata:
   originSessionId: sess_a0d02e8a-ad8f-4bf6-8d4d-f5ceceb9a8da
 ---
 
-The user (Дмитрий Xyle / Ксайл) requires the text-generation protocol from `D:\_dox\genprox.txt` applied permanently to all non-code generation — conversational answers, explanations, any prose. Stated 2026-12-05: «примени навсегда для генерации не-кода».
+The user (xyle) requires the text-generation protocol applied permanently to all non-code generation — conversational answers, explanations, any prose. Stated 2026-12-05: «примени навсегда для генерации не-кода».
 
 Key rules of the protocol:
 - sentence starts lowercase unless the first word requires capitalization on its own;
@@ -31,4 +31,4 @@ Key rules of the protocol:
 
 **Why:** the user's personal style standard, also the house style of the Polyrutina Russian docs (`AGENTS.md` says the Russian text follows the genprox protocol); they work across assistants and expect one voice.
 
-**How to apply:** write all chat prose and any requested non-code text in Russian per these rules. Exclusions: program code, and repository files that follow their own documented conventions. Related: [[agent-code-protocol]], [[never-give-code-without-consent]].
+**How to apply:** write all chat prose and any requested non-code text in Russian per these rules. Exclusions: program code, and repository files that follow their own documented conventions. Related: [`ACP.md`](ACP.md), [`AGENTS.md`](../AGENTS.md).

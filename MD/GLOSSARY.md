@@ -4,17 +4,19 @@
 
 | Term | Meaning in this project |
 | --- | --- |
-| **Рутина / routine** | A repeatable work item with named timer blocks, scheduling/completion state, flags, and links to fields. |
+| **Рутина / routine** | A repeatable work item with named timer blocks, scheduling/completion state, repeat series, flags, and links to fields. |
 | **Блок / block** | A timed stage within a routine. Current kinds include `prep`, `transit`, `work`, `idle`, and `closeout`; stages are not an enforced workflow. |
 | **Поле / field** | A named context node used to group routines and traces. Fields may have multiple parents and form a directed acyclic graph. |
 | **След / trace** | A note, checklist, or media-bearing record linked to a routine, a field, or both. |
-| **Тик-лист / tick-list** | A planned trace kind embedded in a routine and attached to slots, including the description; it allows several named and commentable time-point lists (stumbles, smoke breaks, anomalous noise, and other uses). |
+| **Сечки / tick-list** | A planned trace kind embedded in a routine and attached to slots, including the description; it allows several named and commentable time-point lists (stumbles, smoke breaks, anomalous noise, and other uses). agreed as the next commit's plan. |
 | **Слот / slot** | A named position or category used to associate a trace with a routine block or description area. It is not itself a timer block. |
 | **Шифт / shift** | Operational work-time accounting, separate from the elapsed time of individual routine blocks. |
 | **Флаг / flag** | A bit in a journal entry or routine state that marks circumstances such as urgency, importance, complexity, emergency, or maintenance need. |
+| **Повтор / repeat series** | A routine schedule with a period (`repeatPeriodSec`), an optional end date (`repeatUntil`), and derived ticks (`scheduledAt` + period). Ticks are answered (`answer_tick`), snoozed (`snooze_tick`), or missed; «ок» answers the last tick only; snooze re-notifies and does not answer. |
+| **Пропущено / missed** | The count of unreturned ticks at the moment (`missedCountAt`); shown in an overdue notice body as «пропущено: N.» when more than one. |
 | **Журнал / journal** | The local SQLite stream of typed, timestamped JSON entries; the replay source for routine, field, and trace projections. See [`JOURNOPS.md`](JOURNOPS.md) for the row format and [`ARCHITECTURE.md`](ARCHITECTURE.md) for the flow. |
-| **Диагностика / dead letter (DLO)** | A durable diagnostic record in the repurposed `journal_dead_letters` table for a journal entry that failed in one projection (`kind = disputable`) or carried an unrecognized action (`kind = noop`); the source entry is preserved, and nothing is degraded, paused, or blocked. The table name is historical; individual records are diagnostic. See [`ARCHITECTURE.md`](ARCHITECTURE.md). |
-| **Спорная строка / disputed row** | A journal row marked with `JournalFlag.disputable` because its body is unreadable or its projection threw. It is recorded as a diagnostic and skipped on pump; the cursor advances past it. Nothing blocks. |
+| **Диагностика / dead letter (DLO)** | A durable diagnostic record in the repurposed `journal_dead_letters` table for a journal entry that failed in one projection (`kind = disputable`), carried an unrecognized action (`kind = noop`), or was unauthorized by role or target (muted and disputed); the source entry is preserved, and nothing is degraded, paused, or blocked. The table name is historical; individual records are diagnostic. See [`ARCHITECTURE.md`](ARCHITECTURE.md). |
+| **Спорная строка / disputed row** | A journal row marked with `JournalFlag.disputable` because its body is unreadable, its projection threw, or the action was unauthorized. It is recorded as a diagnostic and skipped on pump; the cursor advances past it. Nothing blocks. |
 | **Мягкий путь / no-op** | The policy, applied to all three projections (`TraceLayer`, `FieldLayer`, `RoutineLayer`), of recording an unrecognized action as a `noop` diagnostic instead of throwing; a damaged body still throws and is marked `disputable`. Nothing is degraded, paused, or blocked. See [`ARCHITECTURE.md`](ARCHITECTURE.md). |
 | **Ключ origin / origin key** | An opaque installation UUID protected by the platform and owned by one database lineage; distinct from a routine source key. |
 | **Последовательность / sequence (`seq`)** | A monotonically increasing integer within one origin. Its external representation is 20 decimal digits; with the origin key it forms the immutable event key. |
@@ -24,8 +26,16 @@
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
 | **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `nightscribe`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
 | **Найтскрайб / nightscribe** | The deterministic test-data generator and harness under `tools/nightscribe/`; it replaced pisar, which replaced argen. See [`ROADMAP.md`](ROADMAP.md) and `CHANGELOG.md`. |
-| **Рубка / Rubka** | The settings and data interface, including appearance/interface controls and export/import functions. |
+| **Рубка / Rubka** | The settings and data interface, including appearance/interface controls, the icon catalogue, and export/import functions. |
 | **Борт / Bort** | The operational-settings layer and its persisted preferences/state. This is an implementation term, not a separate user account or server. |
+| **Проба / draft label** | The alpha label shown at the bottom of the screen, `draft x.y.z(build)` (formerly `trial`), read from package info; it is an alpha marker, not a release claim. |
+| **Обслуживание / maintenance (`busted`)** | An object mark (routine, field, trace): the tool needs servicing or repair, the material is substandard, or replenishment is due. Sign ⚒ U+2692. |
+| **Артель / artel** | A voluntary association of equals: everything is visible, not everything is editable. See [`ARTEL.md`](ARTEL.md). |
+| **Роли артели / artel roles** | `keeper` (хранитель, `user_id = 0`), `master` (мастер), `journeyman` (подмастерье), `apprentice` (ученик). A role is a measure of participation and trust, not a rank; the role belongs to the user, a device may act for several users. |
+| **Архивариус / archivist** | The server-side append-only history from birth: raw events and month blocks; the source of truth. |
+| **Вестник / herald** | The server-side operational module: full projections and snapshots for fast access. |
+| **Подпись и ключ устройства / device key** | An Ed25519 key pair per device; the private key is in OS-protected storage, the public key is registered on the server at `register`. Events are signed; the server rejects by signature, not by role. |
+| **Mute & dispute** | The rule for an unauthorized action (wrong role or target): the record is not applied and is recorded as a `disputable` diagnostic with the reason. |
 
 ## Naming conventions
 
@@ -42,8 +52,9 @@
   and imported, and conflicts are reviewed one at a time. This is the manual
   exchange and merge mode; it is not server synchronization and does not merge
   simultaneous edits.
-- Keep documentation under `MD/`; the overview and the change log stay at the
-  root; incoming corrections for `.md` files are recorded in `MD/_INBOX.md`.
+- Keep documentation under `MD/`; the overview, the change log, and the agent
+  operating instruction stay at the root; incoming corrections for `.md` files
+  are recorded in `MD/_INBOX.md`.
 
 ## Repository map
 
@@ -55,10 +66,9 @@
 | `lib/features/<feature>/data/` | Repository implementations and integrations. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Cross-feature UI and helpers. |
-| `tools/` | Developer-only entry points and test harnesses (e.g., `nightscribe`); not shipped with the app. |
-| `test/` | Tests following the source feature/module structure. |
+| `tools/` | Developer-only entry points and test harnesses (e.g., `nightscribe`, `go.dart`); not shipped with the app. |
+| `test/` | Tests following the source feature/module structure; quarantined invalid tests live under `test/_invalid/`. |
 | `MD/` | Project documentation; `MD/_INBOX.md` is the register of incoming corrections for `.md` files. |
-| `_polyx/` | Private product notes, drafts, and work plans; consult as context, but verify claims against code before treating them as current behavior. |
 
 ## Important distinctions
 
@@ -69,7 +79,8 @@
 - A journal origin key identifies a database lineage; it is not a routine
   source key or a mutable device/user display name.
 - A *disputed* row is marked and skipped; a `noop` action is recorded and
-  ignored. Nothing blocks, degrades, or pauses a projection.
+  ignored; an unauthorized action is muted and disputed. Nothing blocks,
+  degrades, or pauses a projection.
 - All three projections follow the lenient path: an unrecognized action is a
   `noop` diagnostic, and a damaged body marks the row `disputable`.
 - The *wall clock* is the real current time used in production. The
@@ -77,6 +88,10 @@
   long-term flows.
 - The ZIP archive is the manual exchange and merge mode, not server
   synchronization: it does not transfer installation identity or merge
-  simultaneous edits.
+  simultaneous edits. server synchronization is in design
+  ([`SYNC.md`](SYNC.md)); real-time collaboration is the next stage after it.
+- Pre-release database compatibility is dropped: the schema is whatever the
+  current code defines.
 - The role/competency/server collaboration ideas in product notes are not
-  implemented merely because they are described there.
+  implemented merely because they are described there; the artel philosophy
+  is recorded in [`ARTEL.md`](ARTEL.md).

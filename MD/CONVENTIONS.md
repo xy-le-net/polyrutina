@@ -6,9 +6,12 @@ plan, and open questions. The roadmap links here.
 
 ## Scope
 
-- Server synchronization, concurrent edit merging, and collaborative conflict
-  resolution are out of scope; the ZIP archive is the manual exchange and merge
-  mode (see the archive boundaries below).
+- Server synchronization is in design (see [`SYNC.md`](SYNC.md)); real-time
+  collaboration is the next stage after synchronization. Until then the ZIP
+  archive is the manual exchange and merge mode (see the archive boundaries
+  below).
+- Concurrent edit merging and collaborative conflict resolution are not
+  implemented yet; the design of the journal exchange is in [`SYNC.md`](SYNC.md).
 - Local secrets and allocator state are never exported.
 
 ## Agreed conventions (journal identity and DLO)
@@ -36,29 +39,37 @@ plan, and open questions. The roadmap links here.
 - The current state ZIP remains a state transfer and manual exchange; import
   creates local journal rows with the receiving database's origin. It does
   not transfer the source installation identity or its allocator.
-- Existing schema rows are upgraded in place with the current database origin
-  and `seq = SQLite id`; synthetic origin or universal history backfill is not
-  required. The agreed test-data order is: export state, install clean, import
-  state, and produce a fresh export.
+- Pre-release database compatibility is dropped: until release the schema
+  changes without migration shims, legacy upgrades are not maintained, and
+  existing databases are not migrated. The agreed test-data order is: export
+  state, install clean, import state, and produce a fresh export.
 - Replay failures and unknown actions are stored as diagnostics without
   changing source rows: a throwing row or damaged body is marked `disputable`
   and skipped, an unknown action is recorded as `noop`; nothing blocks,
-  degrades, or pauses a projection. Failure to save diagnostic information is
-  reported visibly. The `journal_dead_letters` table name is historical;
-  individual records are diagnostic.
+  degrades, or pauses a projection. An unauthorized action (role or target) is
+  muted and disputed: not applied, recorded as a `disputable` diagnostic with
+  the reason. Failure to save diagnostic information is reported visibly. The
+  `journal_dead_letters` table name is historical; individual records are
+  diagnostic.
 
 ## Test quarantine
 
-- `dart run tools/audit/test.dart` runs each `*_test.dart` file under `test/`
-  in isolation with a per-file timeout; a file that fails or times out is
-  quarantined.
+- `dart run tools/go.dart quarantine` (or `dart run tools/audit/test.dart`) runs
+  each `*_test.dart` file under `test/` in isolation with a per-file timeout; a
+  file that fails or times out is quarantined.
 - a quarantined file moves to `test/_invalid/`, preserving its relative path,
   and its name is deactivated: `foo_test.dart` becomes `foo_test_._dart`. the
   trailing `_` keeps the file out of both the test runner's `*_test.dart` glob
-  and the analyzer's `*.dart` glob.
+  and the analyzer's `*.dart` glob. the captured output is stored next to it
+  (`…_._dart.txt`), and the ledger `tools/audit/test.md` records the original
+  path, reason, date, and quarantined path.
 - `test/_invalid/` is skipped on traversal, so a second run does not touch what
   has already been quarantined; on a name collision a numeric postfix is
   inserted (`foo_test_2_._dart`, then `_3`, and so on).
+- `dart run tools/go.dart quarantine --repass` re-runs quarantined files: a
+  file that now passes is restored to its original location (if free) and its
+  ledger entry removed; a file that still fails stays quarantined with reason,
+  date, and output refreshed.
 - a quarantined test is invalid, not deferred: it is to be rewritten or
   deleted, not left to rot. the quarantine is a holding pen, not an archive.
 
@@ -66,13 +77,12 @@ plan, and open questions. The roadmap links here.
 
 - New entries receive unique, immutable `origin_key.seq` identities; values
   are not reused after restart, failed appends, or compaction.
-- Upgrades of an existing database preserve rows and bodies; identity mismatch
-  never silently reassigns origin.
+- Identity mismatch never silently reassigns origin.
 - Diagnostics (`disputable` and `noop`) are stored durably without changing
   source rows; nothing blocks, degrades, or pauses a projection.
 - A throwing row or damaged body is marked `disputable` and skipped; an
-  unknown action is recorded as a `noop` diagnostic; `disputable` rows are
-  preserved through compaction.
+  unknown action is recorded as a `noop` diagnostic; an unauthorized action is
+  muted and disputed; `disputable` rows are preserved through compaction.
 - Rubka shows three diagnostic counters (disputable, import conflicts, noop),
   each opening a list dialog; there is no retry control.
 - DLO (version 2) and import conflicts export as one JSON document with three
@@ -96,6 +106,10 @@ plan, and open questions. The roadmap links here.
   synchronization: import creates local journal rows with the receiving
   database's origin and does not transfer the source installation identity or
   its allocator.
+- Server synchronization is in design ([`SYNC.md`](SYNC.md)): the server is the
+  source of truth for the shared journal, keeps the append-only event log, and
+  orders the same events rather than replacing them; real-time collaboration is
+  the next stage after synchronization.
 - If portable journal history is introduced later, version its archive
   contract, preserve source event keys, and assign new local keys only to new
   local events. Never export local secrets or allocator state.

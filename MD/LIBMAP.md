@@ -1,18 +1,17 @@
 # `lib/` source map
 
-Inventory reviewed: 2026-12-14. This guide describes each current file
-under `lib/`: its purpose, then its role, main types, and key members.
-It is a navigation aid, not a substitute for reading implementation and
-tests. When adding, removing, or moving source files, update the relevant
-section.
+Generated: — (manual; `MD/libmap/` migration pending). This guide describes
+each current file under `lib/`: its purpose, then its role, main types, and
+key members. It is a navigation aid, not a substitute for reading
+implementation and tests. When adding, removing, or moving source files,
+update the relevant section.
 
-Every entry carries a `last modified` baseline — the file's working-tree
-mtime recorded at review. A change-tracking run compares these baselines
-against current mtimes; a checkout or clone resets mtimes, so a baseline
-is meaningful only within one working tree. `tools/audit/libmap.dart` parses
-these baselines, walks `lib/`, and accumulates the pending updates
-(modified with their actual mtime, new, deleted) in `tools/audit/libmap.md`
-next to the script; a separate tool applies that file to this map.
+Every entry carries a `last modified` baseline — the file's working-tree mtime
+recorded at review. A change-tracking run compares these baselines against
+current mtimes; `tools/audit/libmap.dart` parses these baselines, walks `lib/`,
+and accumulates the pending updates (modified with their actual mtime, new,
+deleted) in `tools/audit/libmap.md`. The plan is to make `MD/libmap/` the
+source of truth and generate this file.
 
 ## At a glance
 
@@ -22,20 +21,20 @@ next to the script; a separate tool applies that file to this map.
 | [`../lib/core/`](../lib/core) | Infrastructure used across features: journal/database, shared providers, ticker, localization, and notifications. |
 | [`../lib/features/`](../lib/features) | Product capabilities organized by feature and layer. |
 | [`../lib/shared/`](../lib/shared) | Reusable application helpers and UI components that are not owned by one feature. |
-| [`../tools/`](../tools) | Developer-only Dart entry points; not shipped with the app. |
 | [`../lib/.gitignore`](../lib/.gitignore) | Ignore rules for files created under `lib/`. |
 
-Most feature directories use `domain/` for models and rules, `application/`
-for feature operations/state/ports, `data/` for persistence or integration
-adapters, and `presentation/` for screens and widgets. A feature may omit
-layers it does not need; for example, `days` currently has presentation code
-that reads other features' application state.
+Developer tooling under `tools/` is described in [`TOOLS.md`](TOOLS.md), not in
+this map. Most feature directories use `domain/` for models and rules,
+`application/` for feature operations/state/ports, `data/` for persistence or
+integration adapters, and `presentation/` for screens and widgets. A feature
+may omit layers it does not need; for example, `days` currently has
+presentation code that reads other features' application state.
 
 ## App entry point
 
 **[`../lib/main.dart`](../lib/main.dart)** — Starts Flutter and Riverpod, initializes core and feature layers, handles the three root tabs, routes into routine cards, and coordinates notifications and incoming archives.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-22 14:27.
 
 Application composition and root shell.
 
@@ -46,17 +45,28 @@ Application composition and root shell.
 - Owns lifecycle: on pause saves all layers and pauses the ticker; on resume
   restores the ticker, system brightness, and pending notification actions.
 - Routes root tabs (routines / days / rubka), pushes `RoutineCard` onto a nested
-  navigator, and wires back/Escape/right-click to the same back handler.
+  navigator, and wires back/Escape/right-click to the same back handler. The
+  root button is a plain `Pult` (`Icons.dashboard`) — `RootPult` was removed;
+  its `selected` state follows the open tab sheet (`_tabsSheetOpen`);
+  `_openTabsSheet` passes the navigator overlay state to `showPultSheet`, and
+  closing goes through `closePultSheet`.
 - Applies theme from the operational layer via a palette signature
-  (`_computeBortSignature`), reloads `I18n` on language change, and supports
-  left-handed layout through a global `Directionality` flip.
+  (`_computeBortSignature`), reloads `I18n` on language change; handedness is
+  applied to control clusters only, not by a global `Directionality` flip.
 - Listens to the `polyrutina/incoming_archives` EventChannel (Android share
   target) and routes paths to `incomingArchivePathsProvider`.
-- `RootPult` + `showPultSheet` render the root tab switcher; `_waitingScreen`
-  shows icon and a random localized slogan during startup.
+- `_waitingScreen` shows icon and a random localized slogan during startup;
+  the alpha label at the bottom is built from `PackageInfo` (`draft x.y.z(build)`)
+  with `TextDecoration.none`.
 - `_OverdueSchedulerImpl` — implements `OverdueScheduler` over
-  `NotificationService`; serializes notification updates through a future tail
-  so stale alarms cannot interleave.
+  `NotificationService`; serializes notification updates through a future tail;
+  passes ack/snooze labels; body reads «срочно: дата» and «пропущено: N.» when
+  more than one tick was missed.
+- `_applyShadeAction` handles `ack_tick`, `snooze_15`, `snooze_60`, and the
+  stop actions; `_handleBack`/`_handleEscape` close the pult sheet first and
+  signal `calendarTodayTickProvider` on the calendar tab.
+- `_AlwaysScrollbarBehavior` no longer draws global scrollbars (artifacts in
+  input fields removed).
 - Boot ends by selecting the root tab: Rubka on the first launch
   (`OperationalLayer.wasFirstLaunch`), the calendar on later launches.
 
@@ -66,20 +76,21 @@ Application composition and root shell.
 
 **[`../lib/core/application/notification_service.dart`](../lib/core/application/notification_service.dart)** — Platform notification initialization, scheduling, and notification action/payload access.
 
-last modified: 2026-12-02 21:16.
+last modified: 2026-12-22 18:43.
 
 Static bridge to platform notifications (`flutter_local_notifications` on
 Android, `win_toast` on Windows). Two channels: silent `ongoing` (running
 routine/shift) and audible `overdue`. Key members: `init()`,
 `showOverdue`/`scheduleOverdueNotice`/`cancelOverdueNotice` (per-routine, ID
-range `200000+`), ongoing routine/shift notifications, `payloadNotifier` (tap
-payload for the app to consume), `consumePendingAction()` (notification action
-buttons, e.g. `stop_shift`/`stop_routine`), `cancelShift`/`cancelRoutine`.
-Windows uses timers and signature dedup because toasts are not persistent.
+range `200000+`, with ack/snooze labels), ongoing routine/shift notifications,
+`payloadNotifier` (tap payload for the app to consume),
+`consumePendingAction()`, `cancelShift`/`cancelRoutine`. Overdue actions:
+`actionAck`, `actionSnooze15`, `actionSnooze60`. Windows uses timers and
+signature dedup because toasts are not persistent.
 
-**[`../lib/core/application/providers.dart`](../lib/core/application/providers.dart)** — App-wide providers for the database, journal repository/layer, and ticker; also `dataRefreshTickProvider` with `bumpDataRefresh`, signaling journal-backed data changes outside the layer-listener path.
+**[`../lib/core/application/providers.dart`](../lib/core/application/providers.dart)** — App-wide providers for the database, journal repository/layer, and ticker; also `dataRefreshTickProvider` with `bumpDataRefresh`.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-08 21:21.
 
 Core Riverpod providers: `appDbProvider` (Drift `AppDb`),
 `journalRepositoryProvider` (`DriftJournalRepository`),
@@ -105,7 +116,7 @@ target file through a per-path future tail.
 
 **[`../lib/core/data/database.dart`](../lib/core/data/database.dart)** — Drift schema and database setup for the SQLite journal.
 
-last modified: 2026-12-03 09:15.
+last modified: 2026-12-22 17:34.
 
 Drift schema (`schemaVersion` 7): tables `Journal` (append-only entries with
 immutable `originKey` + zero-padded `seq` identity, `type`, `body`, `flags`,
@@ -114,24 +125,24 @@ optional `sourceId`), `JournalOrigins` (local origin registry),
 nullable `action`, source key and flags, projection, stage, error, failed-at,
 attempts), `JournalImportConflicts` (with optional `resolvedAt` and
 self-sufficient `existing_*` columns), `JournalMediaMappings` (source media
-path → local path per origin). `JournalProjectionHealth` is dropped; the
-dead-letter table is rebuilt in the migration. `AppDb` opens SQLite lazily,
-creates type and identity indexes, and runs in-place migrations.
+path → local path per origin). `JournalProjectionHealth` is dropped.
+Pre-release database compatibility is dropped: legacy upgrade branches and
+pre-v7 fallbacks are not maintained. `AppDb` opens SQLite lazily, creates type
+and identity indexes, and runs in-place migrations for the current schema.
 `database.g.dart` is the generated companion, not edited by hand.
 
 **[`../lib/core/data/database.g.dart`](../lib/core/data/database.g.dart)** — Generated Drift database code; regenerate from `database.dart`, do not edit by hand.
 
-last modified: 2026-12-03 09:17.
+last modified: 2026-12-18 22:11.
 
 Generated by Drift from `database.dart` (`schemaVersion` 7): the `_$AppDb`
 base class, the table classes (`Journal`, `JournalOrigins`,
 `JournalDeadLetters`, `JournalImportConflicts`, `JournalMediaMappings`), their
-row and companion classes, and the queries used by the repository. Regenerate
-it with `build_runner`; never edit it by hand.
+row and companion classes, and the queries used by the repository.
 
 **[`../lib/core/data/installation_identity_store.dart`](../lib/core/data/installation_identity_store.dart)** — Platform channel port for protected journal-origin UUID storage on Android and Windows.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-08 21:21.
 
 `InstallationIdentityStore` interface — `getOrCreateOriginKey()`,
 `replaceOriginKey()` for the durable local origin.
@@ -140,7 +151,7 @@ Keystore, Windows Credential Manager.
 
 **[`../lib/core/data/journal_layer.dart`](../lib/core/data/journal_layer.dart)** — Appends journal entries, dispatches them to registered projections, and coordinates cursors, diagnostics, and transaction-time pumping.
 
-last modified: 2026-12-05 21:25.
+last modified: 2026-12-17 21:54.
 
 `JournalLayer extends ChangeNotifier` — the journal pump and projection
 registry. `log()` allocates `seq` in one transaction and appends; a passed
@@ -165,21 +176,21 @@ scheduling, and `deleteAnchored`/`countAnchored`/`markAnchored`.
 
 **[`../lib/core/data/journal_repository.dart`](../lib/core/data/journal_repository.dart)** — Journal persistence interface and Drift adapter; initializes origin identity, allocates sequence values atomically with inserts, and stores diagnostics and conflicts.
 
-last modified: 2026-12-05 20:51.
+last modified: 2026-12-21 19:54.
 
 `JournalRepository` port + `DriftJournalRepository`. Transactional sequence
 allocation (counter resumes at `max(seq)+1`), `insert()` with flags,
 `insertWithIdentity()` with identity dedup producing `JournalImportResult`
 (`inserted`/`duplicate`/`conflict`) and `JournalImportConflict` records built
-from self-sufficient `existing_*` columns (fallback to the journal row for
-pre-v7 conflicts); `recordDiagnostic(entry, projection, kind, stage, error,
-{action})`, `listDiagnostics`, `markDisputable`; `JournalDiagnostic` fields
-(`id`, `sourceJournalId`, `sourceKey`, `projection`, `kind`, `stage`, `error`,
-`failedAt`, `attempts`, `type`, `body`, `action`, `flags`) and
-`JournalDiagnosticKind` (`disputable`, `noop`); `resolveImportConflict` writes
-`resolved_by` and flags the resolution with `JournalFlag.correction`;
-maintenance (`clearEntries` no longer refuses, `deleteAnchored`,
-`reclaimSpace` = checkpoint + VACUUM + optimize), `watchLastEntryId()` stream.
+from self-sufficient `existing_*` columns; `recordDiagnostic(entry, projection,
+kind, stage, error, {action})`, `listDiagnostics`, `markDisputable`;
+`JournalDiagnostic` fields and `JournalDiagnosticKind` (`disputable`, `noop`);
+`resolveImportConflict` writes `resolved_by` and flags the resolution with
+`JournalFlag.correction`; `localEntryAtOffset(offset)` returns one local row
+without `source_id` for conflict injection; `deleteMediaPathMapping` for
+journal-copy rollback; maintenance (`clearEntries` no longer refuses,
+`deleteAnchored`, `reclaimSpace` = checkpoint + VACUUM + optimize),
+`watchLastEntryId()` stream.
 
 **[`../lib/core/data/json_io.dart`](../lib/core/data/json_io.dart)** — Shared JSON file read/write helpers used by local persistence.
 
@@ -191,7 +202,7 @@ Compatibility re-export of `atomicWriteJson` for feature repositories.
 
 **[`../lib/core/domain/journal_entry.dart`](../lib/core/domain/journal_entry.dart)** — Typed in-memory representation of a journal row and its `origin_key.seq` identity.
 
-last modified: 2026-12-03 09:08.
+last modified: 2026-12-08 21:21.
 
 `JournalEntry` — immutable journal row: `id` (SQLite rowid, local order and
 object link), `originKey` + `seq` (portable identity), `type`, `body` (JSON
@@ -199,7 +210,7 @@ string), `flags`, `createdAt`. `copyWith` changes the body only.
 
 **[`../lib/core/domain/journal_types.dart`](../lib/core/domain/journal_types.dart)** — Stable journal event type identifiers and entry flags.
 
-last modified: 2026-12-03 09:58.
+last modified: 2026-12-18 22:14.
 
 `JournalType` — stable numeric event IDs (trace 0, routine 1, timer 2, actor 3,
 bort 4, fieldNode 5, template 6, importResolution 7) with `active`/`all` lists.
@@ -229,18 +240,21 @@ dictionary; `update()` swaps it on language change.
 
 ### `features/days/`
 
-**[`../lib/features/days/presentation/days_tab.dart`](../lib/features/days/presentation/days_tab.dart)** — Calendar tab: month navigation, routine date/status marks, and opening routines associated with a day.
+**[`../lib/features/days/presentation/days_tab.dart`](../lib/features/days/presentation/days_tab.dart)** — Calendar tab: month navigation, routine date/status marks, repeat corners, and opening routines associated with a day.
 
-last modified: 2026-12-02 17:17.
+last modified: 2026-12-23 07:54.
 
 `DaysTab` — calendar tab over routines read through other features' providers
-(no own layer): horizontally paged months (`_monthOf`, `_onScroll`), day cells
-with `_Mark` status (scheduled/unfinished/completed from `scheduledAt`,
-`completedAt`, running blocks), legend sheet, `_openDay` detail sheet,
-`_createOnDay` creates a routine scheduled on the cell.
-
-The calendar consumes routine and operational state; it does not define a
-separate calendar data repository.
+(no own layer): horizontally paged months, day cells with status marks
+(scheduled/unfinished/completed from `scheduledAt`, `completedAt`, running
+blocks), repeat corners (`_RepeatCornersPainter`, a `CustomPaint`), legend as a
+centred `Wrap` with flag counters as `LinkText` chips, categories via
+`_countMark`, deleted counter as a cross last; the number row is a `PultMosaic`
+without labels. The «today» section is full-width outside `calendarWidth` and
+grouped by field path with `LinkPath`; `calendarTodayTickProvider` drives the
+jump to today's month (month title tap, back/Escape). `_createOnDay` creates a
+routine scheduled on the cell. The calendar consumes routine and operational
+state; it does not define a separate calendar data repository.
 
 ### `features/export_import/`
 
@@ -248,7 +262,7 @@ separate calendar data repository.
 
 **[`../lib/features/export_import/application/dlo_archive.dart`](../lib/features/export_import/application/dlo_archive.dart)** — Serializes diagnostics and unresolved import conflicts into one JSON document.
 
-last modified: 2026-12-03 14:56.
+last modified: 2026-12-17 21:32.
 
 `DloArchive.encode(diagnostics:, conflicts:)` — version 2, three always-present
 sections: `disputable`, `conflicts`, `noop`; `action` only on `noop`;
@@ -277,21 +291,25 @@ last modified: 2026-12-02 17:15.
 
 **[`../lib/features/export_import/application/import_service.dart`](../lib/features/export_import/application/import_service.dart)** — Parses archive data, maps imported objects, applies journal changes, and handles imported media/rollback.
 
-last modified: 2026-12-04 13:53.
+last modified: 2026-12-21 19:48.
 
 `ArchiveImportService` — the import engine. `importArchives()` dispatches per
 file: `_importZip` (state ZIP: manifest → routines/fields/traces/series applied
-in one journal transaction with media extraction and rollback `_rollback`) and
+in one journal transaction with media extraction and rollback) and
 `_importJournalCopy` (journal.ndjson archive: identity-preserving copy through
-`JournalLayer.importEntry`, conflicts recorded for review). Rollback deletes
+`JournalLayer.importEntry`, conflicts recorded for review). The field tree is
+restored always when `fields` are present; an imported root becomes a regular
+field and the application root is neither reused nor renamed. Rollback deletes
 saved media and their mappings through `deleteImportedMediaMapping`. Conflicts
-are resolved through `resolveImportConflict` with `resolvedBy`. `ImportResult`
-counters with `merge`. `_applyParsed` writes parsed entities as journal
-entries.
+are resolved through `resolveImportConflict` with `resolvedBy`. Layer deltas
+(routines, fields, traces by kind, media by kind) are reported for the
+journal-copy import instead of zeros. Import progress is reported in 5%
+sections of the rows (`onProgress` local and global). `_applyParsed` writes
+parsed entities as journal entries and carries repeat fields.
 
 **[`../lib/features/export_import/application/journal_archive_format.dart`](../lib/features/export_import/application/journal_archive_format.dart)** — Defines the versioned full-history ZIP manifest and immutable event records.
 
-last modified: 2026-12-03 09:33.
+last modified: 2026-12-13 23:55.
 
 `JournalArchiveFormat` — the journal-copy archive contract: `encodeManifest`,
 `encodeEvents` (one JSON per line with position/origin/seq),
@@ -300,15 +318,17 @@ last modified: 2026-12-03 09:33.
 
 **[`../lib/features/export_import/application/journal_compactor.dart`](../lib/features/export_import/application/journal_compactor.dart)** — Rebuilds compact journal state from current feature projections.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-21 20:25.
 
-`JournalCompactor.compact(...)` — user-invoked compaction: snapshots current
-state, rebuilds the journal from feature layers; not blocked by diagnostics or
-by unresolved import conflicts (`clearEntries()` no longer refuses); rows
-flagged `disputable` are collected before `clearEntries()` and re-inserted
-through `insertWithIdentity` with their original `origin_key` and `seq`, with
-failures reported in `preserveErrors`; `CompactResult` with sizes, idempotency,
-`preservedEntries`, and `preserveErrors`.
+`JournalCompactor.compact(...)` — user-invoked compaction with an optional `at`
+threaded as `time: at`; snapshots current state, rebuilds the journal from
+feature layers; not blocked by diagnostics or by unresolved import conflicts
+(`clearEntries()` no longer refuses); rows flagged `disputable` are collected
+before `clearEntries()` and re-inserted through `insertWithIdentity` with
+their original `origin_key` and `seq`, with failures reported in
+`preserveErrors`; first trace pass omits children, second pass checks
+parents/children; `CompactResult` with sizes, idempotency, `preservedEntries`,
+and `preserveErrors`.
 
 **[`../lib/features/export_import/application/providers.dart`](../lib/features/export_import/application/providers.dart)** — Providers for archive import ports/service and the queue of incoming archive paths.
 
@@ -321,10 +341,11 @@ Android share target).
 
 **[`../lib/features/export_import/application/report_json.dart`](../lib/features/export_import/application/report_json.dart)** — Converts fields, routines, traces, and time series into the versioned export manifest.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-19 23:10.
 
 `ReportJson` — builds the export manifest body: `buildFields`, `buildSeries`,
-`buildRoutine` (blocks, traces with files, field links) from live layers.
+`buildRoutine` (blocks, traces with files, field links, repeat fields) from
+live layers.
 
 #### `data/`
 
@@ -345,18 +366,18 @@ last modified: 2026-12-02 17:15.
 
 **[`../lib/features/export_import/domain/import_manifest.dart`](../lib/features/export_import/domain/import_manifest.dart)** — Parses and validates versioned routine and time-series manifest data.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-19 23:11.
 
 Parsing of the exported state manifest into plain records: `ImportManifest` —
-`parseRoutine`, `parseSeries`; `ParsedRoutine`/`ParsedBlock`,
-`ParsedTrace`/`ParsedItem`/`ParsedFile`, `ParsedMonth`. Validation lives here so
-the service stays transport-focused.
+`parseRoutine` (repeat fields instead of notice), `parseSeries`;
+`ParsedRoutine`/`ParsedBlock`, `ParsedTrace`/`ParsedItem`/`ParsedFile`,
+`ParsedMonth`. Validation lives here so the service stays transport-focused.
 
 #### `presentation/`
 
 **[`../lib/features/export_import/presentation/dlo_report.dart`](../lib/features/export_import/presentation/dlo_report.dart)** — Builds and shares the DLO/conflict JSON export; called from Rubka's data panel.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-17 21:47.
 
 `buildDloCopy(journal)` — collects diagnostics (`journal.diagnostics`) and
 unresolved import conflicts, encodes via `DloArchive`, saves to Downloads for
@@ -364,7 +385,7 @@ hand-off.
 
 **[`../lib/features/export_import/presentation/import_conflict_dialog.dart`](../lib/features/export_import/presentation/import_conflict_dialog.dart)** — Shows a single import conflict and returns the chosen resolution.
 
-last modified: 2026-12-03 14:59.
+last modified: 2026-12-17 21:22.
 
 `ImportConflictDialog` — shows existing vs incoming entry bodies;
 `ImportConflictChoice(resolution)` returns `keep_existing` / `choose_new` /
@@ -372,47 +393,47 @@ last modified: 2026-12-03 14:59.
 
 **[`../lib/features/export_import/presentation/report.dart`](../lib/features/export_import/presentation/report.dart)** — Builds archive/report output and presents export results/actions.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-20 21:38.
 
 `ReportBuilder` — export entry points: `build` (state ZIP), `buildFullCopy`
 (journal-copy ZIP), `buildSingle`/`buildSelected` (single routine or selection)
-→ `_buildAndShare` (share sheet / Downloads). Heavy work runs in isolates
-(`_buildArchiveIsolate`, `_buildJournalCopyIsolate`). The share call in the
-copy export is wrapped in `try/catch`, as in the slice export, so a surfaced
-share error does not become an unhandled exception.
+→ `_buildAndShare` (share sheet / Downloads). Heavy work runs in isolates.
+The share call in the copy export is wrapped in `try/catch`, as in the slice
+export. Repeat fields (`repeat_period_sec`, `repeat_until`) are written instead
+of notice fields.
 
 **[`../lib/features/export_import/presentation/incoming_archive_handler.dart`](../lib/features/export_import/presentation/incoming_archive_handler.dart)** — Consumes incoming archive paths at the app root, confirms acceptance, and runs the shared import flow independently of Rubka's collapsible data section.
 
-last modified: 2026-12-03 09:32.
+last modified: 2026-12-08 21:21.
 
 `IncomingArchiveHandler` — app-root widget that drains
-`incomingArchivePathsProvider` (files opened from outside) and runs
-`runArchiveImport(context, ref, paths)` — runs the import behind a progress
-dialog (`ProgressDialog`/`ProgressToken`, with indeterminate phases) and then
-bumps `bumpDataRefresh(ref)`, so the Rubka data panel refreshes its sizes
-and its conflict count even when it is off-screen.
+`incomingArchivePathsProvider` and runs `runArchiveImport(context, ref, paths)`
+behind a progress dialog (`ProgressDialog`/`ProgressToken`, indeterminate
+phases), then bumps `bumpDataRefresh(ref)` so the Rubka data panel refreshes
+size and conflict-count views even off-screen.
 
-**[`../lib/features/export_import/presentation/rubka_data.dart`](../lib/features/export_import/presentation/rubka_data.dart)** — Rubka data controls: manual import/export, compaction, diagnostics, DLO export, and local storage/media views; listens to `dataRefreshTickProvider` to refresh size and conflict-count views.
+**[`../lib/features/export_import/presentation/rubka_data.dart`](../lib/features/export_import/presentation/rubka_data.dart)** — Rubka data controls: manual import/export, compaction, diagnostics, DLO export, and local storage/media views; listens to `dataRefreshTickProvider`.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-23 12:43.
 
-`RubkaData` — Rubka's data panel: DB/media size, media list, export/import
-actions, journal compaction (`_compress` surfaces errors), diagnostics row with
-three counters (`⚠︎ N` disputable, `⇄ N` import conflicts, `∅ N` noop), shown
-only when non-zero, each opening a list dialog (`_showDiagnostics(kind)`), and
-import-conflict review (`_reviewImportConflicts` passes `resolvedBy`). No
-`retryProjection` and no inline failure list. Subscribes to `journalLayerProvider`
-in `didChangeDependencies` to refresh the counters on notification. Largest
-file of the feature. The «journal» row carries the «reread» pult whose
-sub-pults are delete and compress; the «media» row has the same form; the media
-list is a grid of one to three columns with a `LinkText` «ok» at the bottom.
+`RubkaData` — Rubka's data panel: DB/media size, media list (mosaic columns by
+scale: `(3.6 / scale).round().clamp(1, 4)`), export/import actions, journal
+compaction (`_compress` surfaces errors), a single `journal-dlo` pult
+(`Icons.bug_report_outlined`) with a sub-pult of four (disputable, noop,
+conflicts, export), counters shown in brackets only when non-zero, disabled at
+zero, each opening a list dialog (`_showDiagnostics(kind)`), and import-conflict
+review (`_reviewImportConflicts` passes `resolvedBy`). No `retryProjection`, no
+inline failure list. Subscribes to `journalLayerProvider` for counters and to
+`dataRefreshTickProvider` for sizes. Confirmation dialogs use
+`PultSpec.confirmTitle`.
 
 **[`../lib/features/export_import/presentation/rubka_tab.dart`](../lib/features/export_import/presentation/rubka_tab.dart)** — Composes the Rubka settings and data sections into the root tab.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-19 15:44.
 
 `RubkaTab` — root tab assembling Rubka panels (control, data, appearance,
-columns, permissions) behind `ScreenHeader`.
+columns, permissions, technical) behind `ScreenHeader`; the technical block
+`RubkaTech` is inserted as the sixth block.
 
 ### `features/fields/`
 
@@ -427,7 +448,7 @@ field id, root id).
 
 **[`../lib/features/fields/application/field_layer.dart`](../lib/features/fields/application/field_layer.dart)** — Loads the field graph, applies journal events, manages active field and graph mutations.
 
-last modified: 2026-12-05 06:58.
+last modified: 2026-12-17 21:29.
 
 `FieldLayer extends ChangeNotifier implements FieldAccess` — journal projection
 for field nodes (type `fieldNode`). `init()` registers with the journal;
@@ -499,14 +520,15 @@ other feature providers.
 
 **[`../lib/features/routines/application/routine_access.dart`](../lib/features/routines/application/routine_access.dart)** — Consumer-facing routine state and operation interface.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-19 22:50.
 
 `RoutineAccess` interface (extends `Listenable`) — the read/write contract other
 features call: `findRoutine`, `findRoutineBySourceKey`, `createRoutine`,
 `duplicateRoutine`, `writeSnapshot`, `renameRoutine`, `deleteRoutine`,
-`setFlags`, `setSchedule`, `setNotice`/`clearNotice`, `attachToField` /
-`detachFromField`, `setCompleted`, `setBlockTime`, `toggleBlock`, `pauseBlock`.
-Every mutator takes the `JournalLayer` and appends its journal entry.
+`setFlags`, `setSchedule`, `setRepeat`/`clearRepeat`, `answerTick`/`snoozeTick`,
+`attachToField` / `detachFromField`, `setCompleted`, `setBlockTime`,
+`toggleBlock`, `pauseBlock`. Notice methods are removed. Every mutator takes
+the `JournalLayer` and appends its journal entry.
 
 **[`../lib/features/routines/application/routine_commands.dart`](../lib/features/routines/application/routine_commands.dart)** — Coordinates timer commands and their journal/operational side effects.
 
@@ -526,18 +548,21 @@ import: `RoutineFieldContext(Reader)` (active field/root), `RoutineFieldNameRead
 
 **[`../lib/features/routines/application/routine_layer.dart`](../lib/features/routines/application/routine_layer.dart)** — Routine projection, journal event application, routine operations, and list indexes.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-19 23:37.
 
 `RoutineLayer extends ChangeNotifier implements RoutineAccess` — the journal
 projection for routines (type `routine`). Registers with `JournalLayer.init`;
-`_applyEntry` replays create/rename/flags/schedule/block/field-attach bodies;
-an unrecognized action calls `reportNoop`, a damaged body throws and the
-journal marks the row `disputable`. Maintains indexes (`_rebuildIndices`,
-field-parent index) and `migrateFieldParents`. Snapshot persistence to
-`routine_layer.json` (deferred `_scheduleSave` / `saveNow`). `OverdueScheduler`
-abstract (`refresh`/`cancel`) is invoked on schedule changes;
-`duplicateRoutine` copies traces through the injected copier. Journal writes
-use `time: at` while the body still carries the timestamp.
+`_applyEntry` replays create/rename/flags/schedule/block/field-attach bodies and
+the repeat/tick actions (`set_repeat`, `clear_repeat`, `answer_tick`,
+`snooze_tick`); `set_notice`/`clear_notice` fall to `reportNoop`; `set_schedule`
+at `null` clears `lastAnsweredTick`/`snoozeUntil` and at a past moment answers
+the tick by `lastTickAt(e.time)`; an unrecognized action calls `reportNoop`, a
+damaged body throws and the journal marks the row `disputable`. Maintains
+indexes and `migrateFieldParents`. Snapshot persistence to `routine_layer.json`
+(deferred save). `OverdueScheduler` (`refresh`/`cancel`) is invoked on schedule
+changes; `duplicateRoutine` copies traces through the injected copier and copies
+neither the period nor the date. Journal writes use `time: at` while the body
+still carries the timestamp.
 
 **[`../lib/features/routines/application/routine_repository.dart`](../lib/features/routines/application/routine_repository.dart)** — Routine snapshot/cache model and persistence interface.
 
@@ -553,74 +578,91 @@ last modified: 2026-12-02 17:15.
 
 `JsonRoutineRepository` — loads/saves `routine_layer.json` via atomic write;
 records the journal position the snapshot represents; malformed file → empty
-cache with a debug log (`_invalidCache`, `_logMalformedRoutine`).
+cache with a debug log.
 
 #### `domain/`
 
-**[`../lib/features/routines/domain/routine.dart`](../lib/features/routines/domain/routine.dart)** — Routine and timer-block models, timer transitions, scheduling, and completion rules.
+**[`../lib/features/routines/domain/routine.dart`](../lib/features/routines/domain/routine.dart)** — Routine and timer-block models, timer transitions, scheduling, completion rules, and repeat series.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-21 19:52.
 
 Pure domain model (no Flutter import). `RoutineBlock` — one timer phase
-(`prep`/`transit`/`work`/`idle`/`closeout`, `kinds` list): accumulator seconds,
-optional `startedAt`, `timeEdited` mark; `secondsNowAt`, `start`, `pause`,
-`setEditedTime` (zero clears the mark). `Routine` — id, name, `createdAt`,
-blocks, `scheduledAt` due date, notice settings (`noticeBeforeSec`+`noticeSet`),
-`flags`, `completed`, `sourceKey` (portable identity for export),
-`fieldParents`, `lastBlockKind`; rules: `blockOf`, `startBlockAt`,
-`pauseBlockAt`, `pauseRunningBlocksAt`, `completeAt`, `reopenAt`,
-`isOverdueAt`, `noticeMoment()`. JSON round-trip both classes.
+(`prep`/`transit`/`work`/`idle`/`closeout`): accumulator seconds, optional
+`startedAt`, `timeEdited` mark; `secondsNowAt`, `start`, `pause`,
+`setEditedTime`. `Routine` — id, name, `createdAt`, blocks, `scheduledAt` due
+date, `repeatPeriodSec`, `repeatUntil`, `lastAnsweredTick`, `snoozeUntil`,
+`flags`, `completed`, `sourceKey`, `fieldParents`, `lastBlockKind`; rules:
+`blockOf`, `startBlockAt`, `pauseBlockAt`, `pauseRunningBlocksAt`, `completeAt`,
+`reopenAt`, `isOverdueAt`, `noticeMoment`, `lastTickAt`, `answerTickAt`,
+`snoozeTickUntil`, `nextPendingTick`, `missedCountAt`. Notice fields are
+removed. JSON round-trip both classes.
 
 #### `presentation/`
 
 **[`../lib/features/routines/presentation/routines_tab.dart`](../lib/features/routines/presentation/routines_tab.dart)** — Field-oriented routine list, tree controls, running-only mode, and create/open actions.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-23 12:42.
 
 `RoutinesTab` — the main tab: builds `_RoutineListModel`/`_RoutineListSection`
 grouping routines by field ancestry, filters running routines, orders by recent
-action; `_FieldPlate` renders the field navigation pult. Basket visibility is
-split into independent toggles; the collapse toggle sits in the bottom-right
-corner; filters became a sub-pult on long press with labels, rebuilt on layer
-notification (`rebuildOn`, `subsBuilder`). Largest presentation file of the
-feature.
+action. The path to the first visible routine is shown above the list
+(`LinkPath`), tracked by scroll keys (`_routineRowKeys`, `_syncFirstVisible`);
+branch plates are plain `LinkText`. Basket visibility is split into independent
+toggles; the collapse toggle sits in the bottom-right corner; filters are a
+sub-pult on long press rebuilt on layer notification. «burn» uses
+`PultSpec.confirmTitle`. Largest presentation file of the feature.
 
 **[`../lib/features/routines/presentation/routine_block_view.dart`](../lib/features/routines/presentation/routine_block_view.dart)** — Presentation of one routine block, its timer, trace inputs, and controls.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-20 23:31.
 
 `RoutineBlockView` — one timer block row: live timer text, start/pause control,
-editable time, edited-mark. Mosaic assembly order fixed (the cause of
-disappearing slot pults); vertical mosaic in `bodyTrailing`; horizontal mosaic
-of summary pults after the text trace; trace actions laid out as separate
-tiles.
+editable time, edited-mark; repeat pult instead of notice (`Icons.repeat`,
+`selected: routine.hasRepeat`, long subs clear repeat); `onToggleShowAll` is
+optional; the description block shows totals via `RichText` (slot `mid`,
+number `fg`, units and period `mid`, `¶` signal); the slot log repeats no
+slot name; trace actions laid out as separate tiles.
 
 **[`../lib/features/routines/presentation/routine_card.dart`](../lib/features/routines/presentation/routine_card.dart)** — Routine detail screen: name, field links, blocks, schedule, summary, and actions.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-21 21:57.
 
-`RoutineCard` — routine detail screen: name edit, flags pult, schedule and
-notice pickers, block views, traces section, delete/duplicate actions. Pushed
-by `AppActions.openRoutine`.
+`RoutineCard` — routine detail screen: name edit (height matches the root pult
+at `side`), flags pult, repeat pult (period wheel + end-date wheel; zero period
+clears), block views, traces section, delete/duplicate actions; the show-all
+toggle is an overlay in the screen corner; `onPickRepeat`/`onClearRepeat` are
+passed to the block. Pushed by `AppActions.openRoutine`.
 
 **[`../lib/features/routines/presentation/routine_flags.dart`](../lib/features/routines/presentation/routine_flags.dart)** — UI for displaying and changing routine flags.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-19 22:28.
 
-`buildFlagSubs()` — builds the pult sub-controls for routine flags
-(urgent/emergency/important, `complex`, `busted`; `disputable` is a journal
-mark and does not enter the pult).
+`buildFlagSubs()` — builds the pult sub-controls for routine flags: `urgent` →
+`Icons.flag`, `emergency` → `Icons.local_fire_department`, `important` →
+`Icons.star`, `complex` → `Icons.fitness_center`; `kFlagBits` — four bits;
+`busted` is not in the routine menu; `disputable` is a journal mark and does not
+enter the pult.
 
 **[`../lib/features/routines/presentation/routine_plate.dart`](../lib/features/routines/presentation/routine_plate.dart)** — Compact routine row/plate used in lists and selection views.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-20 23:31.
 
 `RoutinePlate` — compact routine tile for the routines list (name, running
-block, quick start/stop pult). Pointer chips (`_chip`: an icon and a count) —
-one per present trace kind in one row, the checklist icon aligned with the slot
-pult and its color reflecting the checklist state, and one per media kind,
-opening `MediaViewer` at the last file of its kind; the ticker time is
-positioned relative to the pult by handedness.
+block, quick start/stop pult, flag icons). A repeat mark `↻︎` (U+21BB U+FE0E)
+precedes the date when a repeat is set and taps through `onEditSchedule`; the
+checklist chip opens the last open checklist (`ChecklistScreen`) or the card;
+media chips open `MediaViewer` at the last file of their kind; the ticker time
+is positioned by handedness.
+
+**[`../lib/features/routines/presentation/icon_contexts.dart`](../lib/features/routines/presentation/icon_contexts.dart)** — Catalogue of icon contexts: flags, root pult, Rubka, list, plate, block, tally.
+
+last modified: 2026-12-23 12:45.
+
+`kIconContexts` — the single source of context → icon/sign pairs (`IconContext`,
+`currentIcon`, `currentSign`); all nine flag icons; tally contexts
+(`tally_left`, `tally_right`, `tally_plate`) reserved for the planned
+tick-lists; `Icons.zip` → `folder_zip`, `Icons.unknown_document_outlined` →
+`insert_drive_file_outlined`. Read by `rubka_tech.dart`.
 
 **[`../lib/features/routines/presentation/timer_text.dart`](../lib/features/routines/presentation/timer_text.dart)** — Formats and renders the timer value in routine UI.
 
@@ -634,14 +676,14 @@ last modified: 2026-12-02 17:15.
 
 **[`../lib/features/settings/application/operational_access.dart`](../lib/features/settings/application/operational_access.dart)** — Interface for settings, shift state, and operational preferences.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-08 21:21.
 
 `OperationalAccess` interface — what other features need: `nextMediaIndex`,
 `nextExportIndex`, `applySeriesMonth`, `setLastExportId`, `setLastRereadId`.
 
 **[`../lib/features/settings/application/operational_layer.dart`](../lib/features/settings/application/operational_layer.dart)** — Operational settings/state, including theme/UI preferences and shift timer behavior.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-22 18:41.
 
 `OperationalLayer extends ChangeNotifier implements OperationalAccess` — the
 central settings/operational store (`operational_layer.json`). Composes
@@ -649,17 +691,12 @@ central settings/operational store (`operational_layer.json`). Composes
 `InstallStore`, `ThemeStore`. Exposes palette getters (`bg`, `fg`, `mid`,
 signals), language, scale, left-handed flag, night/auto theme, button-label and
 shift settings. Journal-backed parts: `attachJournal` + `_applySeriesEntry`
-replay series-month entries (`JournalType.actor/bort`); `_applySeriesEntry`
-follows the common policy: an unrecognized action calls `reportNoop`, a damaged
-body throws, known non-series actor actions (`shift_start`, `shift_stop`,
-`first_launch`) are silently skipped; `startShift`/`stopShift` accept an
-optional `at` threaded to the journal. `tickBort()` per ticker tick; shift
-start/stop (`stopShift`, day-boundary recording
-`_recordShiftDay`/`_recordBortDay`); `pulseBort`. Not a full projection — most
-settings persist outside the journal. First-run layout: `firstRunDone`
-(persisted), `wasFirstLaunch` (transient), and `_applyFirstLaunchLayout()` —
-called from `init()` and `resetCache()` — expand the control and interface
-sections once per installation; a cache reset restores the first-run layout.
+replay series-month entries; `_applySeriesEntry` follows the common policy
+(unknown action → `reportNoop`, damaged body throws, known non-series actor
+actions silently skipped); `startShift`/`stopShift` accept an optional `at`.
+`tickBort()` per ticker tick; day-boundary recording; `pulseBort`. Not a full
+projection — most settings persist outside the journal. First-run layout:
+`firstRunDone`, `wasFirstLaunch`, `_applyFirstLaunchLayout()`.
 
 **[`../lib/features/settings/application/providers.dart`](../lib/features/settings/application/providers.dart)** — Provider for the operational layer.
 
@@ -687,9 +724,9 @@ persisted separately from journal-backed traces.
 
 last modified: 2026-12-02 17:15.
 
-`InstallStore` — device identity (`deviceId` via device_info_plus, `firstRunUnixSec`)
-and monotonic counters (`nextMediaIndex`, `nextExportIndex`) used by export and
-attachment naming.
+`InstallStore` — device identity (`deviceId`, `firstRunUnixSec`) and monotonic
+counters (`nextMediaIndex`, `nextExportIndex`) used by export and attachment
+naming.
 
 **[`../lib/features/settings/data/json_time_series_repository.dart`](../lib/features/settings/data/json_time_series_repository.dart)** — JSON persistence adapter for time-series totals.
 
@@ -746,57 +783,72 @@ last modified: 2026-12-02 17:15.
 
 **[`../lib/features/settings/presentation/action_dialog.dart`](../lib/features/settings/presentation/action_dialog.dart)** — Displays and edits operational time-history/series actions.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-13 23:57.
 
 `showTimeHistory()` — dialog of time-accounting history: per-month day grids
 from `TimeSeries` (`_SeriesUi`), live shift/bort values.
 
 **[`../lib/features/settings/presentation/rubka_appearance.dart`](../lib/features/settings/presentation/rubka_appearance.dart)** — Theme and scale controls.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-19 15:07.
 
-`RubkaAppearance` — appearance panel: theme choice, custom colors, scale slider,
-night/auto switches, language selection.
+`RubkaAppearance` — appearance panel: theme choice, custom colors, scale slider
+(tooltip `fg`/`bg`), night/auto switches, language selection; `ActionRow` in
+color choice.
 
 **[`../lib/features/settings/presentation/rubka_columns.dart`](../lib/features/settings/presentation/rubka_columns.dart)** — Shared layout helpers for Rubka settings sections and columns.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-17 21:22.
 
 `RubkaColumns` / `RubkaSectionDivider` — two-column layout scaffold for Rubka
-panels.
+panels (flipped by handedness).
 
 **[`../lib/features/settings/presentation/rubka_control.dart`](../lib/features/settings/presentation/rubka_control.dart)** — Timer, shift, and other operational behavior controls.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-13 23:57.
 
 `RubkaControl` — main control panel: shift row, journal actions, links to other
 Rubka panels.
 
 **[`../lib/features/settings/presentation/rubka_interface.dart`](../lib/features/settings/presentation/rubka_interface.dart)** — Language and interface/layout preferences.
 
-last modified: 2026-12-02 20:49.
+last modified: 2026-12-17 21:22.
 
-`RubkaInterface` — a `ConsumerWidget` rendering the interface section of
-Rubka; every choice is written back through the `onSet(key, value)`
-callback. It contains the language selector (`ru`, `en`), the default-slot
-ticks (`prep`, `transit`, `work`, `idle`, `closeout`), the haptic intensity
-picker, and one row per interface setting declared by
-`OperationalLayer.settingTypes` (a text field for `string` values, a picker
-for the rest). Rows use `RubkaColumns`, `HelpLabel`, `Pult`, and `PultTick`
-and follow the left-handed layout.
+`RubkaInterface` — a `ConsumerWidget` rendering the interface section: language
+short labels (`РУ`/`EN`/`LA`/`中文`), default-slot ticks, haptic intensity
+picker, hand switch («правая рука»), serial-actions section, one row per
+interface setting. Rows use `RubkaColumns`, `HelpLabel`, `Pult`, `PultTick`.
 
 **[`../lib/features/settings/presentation/rubka_permissions.dart`](../lib/features/settings/presentation/rubka_permissions.dart)** — Permission status and permission-management controls.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-22 18:45.
 
 `RubkaPermissions` — platform permission status and request UI (notifications,
 location), `_PermEntry` rows.
 
+**[`../lib/features/settings/presentation/rubka_tech.dart`](../lib/features/settings/presentation/rubka_tech.dart)** — Technical block of Rubka: the icon catalogue.
+
+last modified: 2026-12-23 12:46.
+
+`RubkaTech` — lists the used key → icon/sign pairs from `kIconContexts` (all
+nine flags and the rest), without bit numbers; sections are labelled.
+
 **[`../lib/features/settings/presentation/shift_row.dart`](../lib/features/settings/presentation/shift_row.dart)** — Shift timer row and its start/stop/time controls.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-13 23:57.
 
 `ShiftRow` — live shift timer row with start/stop control and manual edit.
+
+**[`../lib/features/settings/presentation/time_log_dialog.dart`](../lib/features/settings/presentation/time_log_dialog.dart)** — Unified log viewer: a routine's slot timings and the shift/bort series in one dialog, with share and save.
+
+last modified: 2026-12-20 23:08.
+
+`TimeLogRow(time, title)` — one row of the unified log; `showRoutineLog(context,
+routine)` opens collapsed start/stop intervals without repeating the slot name;
+`showSeriesLog(context, kind)` opens per-day totals of the selected month with
+month navigation; the month is spelled out in the title and the file name; the
+report text mirrors the row layout; share and save pults; `_seriesRows` skips
+zero-total days.
 
 ### `features/traces/`
 
@@ -811,27 +863,23 @@ last modified: 2026-12-02 17:15.
 
 **[`../lib/features/traces/application/trace_access.dart`](../lib/features/traces/application/trace_access.dart)** — Consumer-facing trace state and operation interface.
 
-last modified: 2026-12-03 20:42.
+last modified: 2026-12-09 21:11.
 
 `TraceAccess` interface — create/update contract: `createText`,
 `createChecklist`, `updateItems`, `attachFile` (each appends a journal entry).
 
 **[`../lib/features/traces/application/trace_layer.dart`](../lib/features/traces/application/trace_layer.dart)** — Trace projection, journal updates, trace/item edits, and object/field links.
 
-last modified: 2026-12-05 21:00.
+last modified: 2026-12-17 21:29.
 
 `TraceLayer extends ChangeNotifier implements TraceAccess` — journal projection
 for traces (type `trace`). `_applyEntry` replays create/attach_file/update_items;
 an unrecognized action calls `reportNoop` (a `noop` diagnostic), and a damaged
-body throws so the journal marks the row `disputable`. Indexes: by object
-(`attachedTo`), by field (`attachedToField`, `traceCountForField`), by slot
-(`findFirstBySlot`, `findFirstByKindSlot`), media names
-(`attachedMediaNames`). Mutators: `createText`, `createChecklist`,
-`updateText`, `updateItems`, `attachFile` (media file saved through repository,
-mapping registered in journal), `removeFile`, `copyForParent` (used by routine
-duplicate). Snapshot `trace_layer.json`; media content itself lives as files,
-never in journal payloads. A tick-list is planned as a new trace kind, embedded
-in a routine and attached to slots including the description (see `ROADMAP.md`).
+body throws so the journal marks the row `disputable`. Indexes by object, by
+field, by slot, media names. Mutators: `createText`, `createChecklist`,
+`updateText`, `updateItems`, `attachFile`, `removeFile`, `copyForParent`.
+Snapshot `trace_layer.json`; media content lives as files. A tick-list is the
+agreed next-commit plan (see `ROADMAP.md`).
 
 **[`../lib/features/traces/application/trace_repository.dart`](../lib/features/traces/application/trace_repository.dart)** — Trace snapshot/cache model and persistence interface.
 
@@ -868,28 +916,27 @@ last modified: 2026-12-02 17:18.
 
 last modified: 2026-12-02 17:15.
 
-Trace models. `TraceKind` — `text`/`checklist`. `MediaKind` — `audio`, `photo`,
-`video`, `geo`, `file` (`all`). `Trace` — id, kind, `slot` (named attachment
-point on an object, e.g. a routine block), text, `items` (checklist rows),
-`parents`/`children` (object links), `files` (media records), `fieldParents`,
-`deleted` tombstone. `TraceItem` — checklist line with done mark and its own
-parent/child links. `TraceFile` — one stored media file (path, media kind,
-optional geo coordinates/address). JSON round-trip for all.
+Trace models. `TraceKind` — `text`/`checklist` (`tally` planned). `MediaKind` —
+`audio`, `photo`, `video`, `geo`, `file` (`all`). `Trace` — id, kind, `slot`,
+text, `items`, `parents`/`children`, `files`, `fieldParents`, `deleted`
+tombstone. `TraceItem` — checklist line with done mark and parent/child links.
+`TraceFile` — one stored media file (path, media kind, optional geo). JSON
+round-trip for all.
 
 #### `presentation/`
 
 **[`../lib/features/traces/presentation/trace_field.dart`](../lib/features/traces/presentation/trace_field.dart)** — Text/checklist/media input area and actions embedded in routine views.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-15 20:44.
 
 `TraceField` — the trace section attached to a routine/card: lists traces by
 slot, opens checklist/media/text editors. `TraceFieldActionsController` — the
-pult cluster for adding traces (photo, video, audio, geo, file, text,
-checklist); the former `TraceFieldActions` widget was removed.
+pult cluster for adding traces; the former `TraceFieldActions` widget was
+removed.
 
 **[`../lib/features/traces/presentation/trace_media_row.dart`](../lib/features/traces/presentation/trace_media_row.dart)** — Inline display and opening of trace attachments.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-15 22:13.
 
 `TraceMediaRow` — horizontal strip of a trace's media thumbnails; grouping by
 effective kind (by extension), consistent with the viewer.
@@ -898,26 +945,27 @@ effective kind (by extension), consistent with the viewer.
 
 **[`../lib/features/traces/presentation/screens/checklist_screen.dart`](../lib/features/traces/presentation/screens/checklist_screen.dart)** — Checklist editing screen.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-13 23:57.
 
 `ChecklistScreen` — full-screen checklist editor: add/edit/toggle/delete items,
 nested item relations, saves through `updateItems`.
 
 **[`../lib/features/traces/presentation/screens/geo_picker.dart`](../lib/features/traces/presentation/screens/geo_picker.dart)** — Map-based location selection and geo attachment creation.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-22 18:48.
 
 `showGeoPicker()` — map screen for geo traces: live position via
-`GeoRepository`, tile sources (`_TileSource`, switchable), pan/zoom map
-(`GeoMapPreview`), address search, saves a `geo` media file.
+`GeoRepository`, tile sources, pan/zoom map (`GeoMapPreview`), address search,
+saves a `geo` media file.
 
 **[`../lib/features/traces/presentation/screens/media_viewer.dart`](../lib/features/traces/presentation/screens/media_viewer.dart)** — Viewing or playing trace media.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-20 23:03.
 
 `MediaViewer` — full-screen viewer for trace media (photo/video/audio/geo) with
 navigation across a trace's files; single-file index limit, audio duration
-update, file name color, and the correct source index on delete.
+update, file name color, correct source index on delete; the coordinate chip and
+the «скопировано» notice use `LinkText`.
 
 **[`../lib/features/traces/presentation/screens/windows_camera_capture.dart`](../lib/features/traces/presentation/screens/windows_camera_capture.dart)** — Windows-specific camera capture UI/adapter.
 
@@ -931,14 +979,14 @@ mobile pickers are absent.
 
 **[`../lib/features/traces/presentation/services/audio_dialog.dart`](../lib/features/traces/presentation/services/audio_dialog.dart)** — Audio recording controls used by the media picker.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-22 18:46.
 
 `showAudioDialog()` — record audio (record plugin) with level meter, then attach
 as an `audio` trace file.
 
 **[`../lib/features/traces/presentation/services/media_picker.dart`](../lib/features/traces/presentation/services/media_picker.dart)** — Presents media choices and attaches selected/captured content to a trace.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-22 18:46.
 
 `showMediaPicker()` — unified pick-and-attach entry: photo/video loops
 (multi-pick), file pick, camera routing; each picked file goes through
@@ -954,23 +1002,23 @@ last modified: 2026-12-02 17:15.
 
 `AppActions` — bundle of app-level callbacks published by `main.dart`:
 `refresh`, `reloadI18n`, `openRoutine`, `exportRoutine`, `afterJournalReset`.
-`appActionsProvider` — nullable `StateProvider` widgets call through to.
+`appActionsProvider` — nullable `StateProvider`.
 
 **[`../lib/shared/application/downloads.dart`](../lib/shared/application/downloads.dart)** — Saves generated files/text to the platform's downloads location.
 
 last modified: 2026-12-02 17:18.
 
 Saves export artifacts to a `Downloads/polyrutina` directory:
-`saveFileToDownloads(File)`, `saveTextToDownloads(name, text)`, both returning
-`SavedDownload(name, location)`; `_availableTarget` picks a non-colliding name.
+`saveFileToDownloads(File)`, `saveTextToDownloads(name, text)`; `_availableTarget`
+picks a non-colliding name.
 
 **[`../lib/shared/application/format.dart`](../lib/shared/application/format.dart)** — Shared formatting types/helpers used by presentation code.
 
 last modified: 2026-12-02 17:18.
 
-Locale-aware formatters taking a `Translate` function: `fmtDate`,
-`fmtDateFull`, `fmtTime`, `fmtEditable`/`parseEditable` (editable date-time
-text), `fmtNoticeTime`/`parseNoticeTime` (reminder lead time), `weekdayKey`.
+Locale-aware formatters taking a `Translate` function: `fmtDate`, `fmtDateFull`,
+`fmtTime`, `fmtEditable`/`parseEditable`, `fmtNoticeTime`/`parseNoticeTime`,
+`weekdayKey`.
 
 **[`../lib/shared/application/haptics.dart`](../lib/shared/application/haptics.dart)** — Triggers the configured haptic feedback intensity through Flutter platform APIs.
 
@@ -1004,31 +1052,29 @@ last modified: 2026-12-02 17:15.
 
 last modified: 2026-12-02 18:11.
 
-Scale system. `BortTextRole` enum (per-role font factor) and `BortMetrics`:
-`calculateSide()` derives the base square side from platform and app scale;
-`fontSizeForSide()`, `textScaleForSide()`, `unit(factor)`;
-`normalizeTextTheme()` rewrites a Material text theme to one font size.
+Scale system. `BortTextRole` enum and `BortMetrics`: `calculateSide()`,
+`fontSizeForSide()`, `textScaleForSide()`, `unit(factor)`,
+`normalizeTextTheme()`.
 
 **[`../lib/shared/presentation/control_row.dart`](../lib/shared/presentation/control_row.dart)** — Layout wrapper for rows of pult controls.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-17 21:22.
 
 `ControlRow` — horizontal row of round pult controls with enlargement;
-`ControlRow.reserve()` computes the space a control claims at the screen edge
-(used to inset headers).
+`ControlRow.reserve()` computes the space a control claims at the screen edge.
 
 **[`../lib/shared/presentation/frame.dart`](../lib/shared/presentation/frame.dart)** — Shared frame/style definitions.
 
 last modified: 2026-12-02 17:15.
 
-`FrameStyle(color, width)` — the shared bordered-frame style resolved from the
-current palette.
+`FrameStyle(color, width)` — shared bordered-frame style from the palette.
 
 **[`../lib/shared/presentation/help_label.dart`](../lib/shared/presentation/help_label.dart)** — Help/information label presentation.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-17 21:22.
 
-`HelpLabel` — inline label that opens a help notice dialog.
+`HelpLabel` — inline label that opens a help notice dialog; `wrap: true` by
+default.
 
 **[`../lib/shared/presentation/stub_tab.dart`](../lib/shared/presentation/stub_tab.dart)** — Placeholder tab widget for incomplete/unused tab surfaces.
 
@@ -1046,17 +1092,21 @@ last modified: 2026-12-02 17:18.
 
 **[`../lib/shared/presentation/pults/pult_core.dart`](../lib/shared/presentation/pults/pult_core.dart)** — Pult model, state/scope, and base control widget/behavior.
 
-last modified: 2026-12-02 19:20.
+last modified: 2026-12-23 12:40.
 
-The pult (round radial control) model: `PultSpec` — one control descriptor
-(icon, label, tap, optional `subs`/`subsBuilder`/`longSubs` children, selected
-state); `PultState extends ChangeNotifier` — shared layout state (base side,
-confirming control id via `setConfirming`); `PultScope` InheritedNotifier to
-expose it; `PultSheetScope` for sheet-local state.
+The pult model: `PultSpec` — control descriptor (icon, `sign`, label, `selected`,
+`disabled`, `confirm`, `confirmTitle`/`confirmSubtitle`/`confirmLabel`/
+`cancelLabel`, `subs`/`subsBuilder`/`longSubs`, `stayOpen`, `onTap`, `onLongPress`,
+`indent`); `PultState extends ChangeNotifier` — shared layout state (base side,
+confirming id); `PultScope` InheritedNotifier; `PultSheetScope`. `Pult` —
+`ConsumerWidget`: a confirm pult closes the sheet before showing `showConfirm`
+(on the root navigator context) and runs `onTap` only after «ok»; `disabled`
+is drawn in `mid` and ignores taps; a selected/confirming pult takes the
+counter-signal middle ring; icon sizes `iconSelected 0.85` / `iconIdle 0.70`.
 
 **[`../lib/shared/presentation/pults/pult_mosaic.dart`](../lib/shared/presentation/pults/pult_mosaic.dart)** — Pult group layout: folding by free space along the chosen orientation.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-17 21:22.
 
 `PultMosaic` — lays out a group of pult tiles by free space, without
 `stackLimit`; on overflow the continuation goes in the orientation direction
@@ -1064,12 +1114,14 @@ last modified: 2026-12-14 12:00.
 
 **[`../lib/shared/presentation/pults/pult_sheet.dart`](../lib/shared/presentation/pults/pult_sheet.dart)** — Sheet presentation for pult action groups.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-21 21:41.
 
-`showPultSheet()` — presents a set of `PultSpec` controls as a floating sheet
-with its own radial layout; guards against double-open. The `closeOnSelect`
-parameter controls whether a selection closes the sheet: by default the sheet
-does not close on select and closes on a tap outside the sub-pult.
+`showPultSheet({context, subs, subsBuilder, fg, bg, signal, side, overlay, rebuildOn, leftHanded})`
+— presents controls as a floating sheet in an explicit `OverlayState`
+(`OverlayEntry`, not a route), replaces a previously open sheet, returns a
+future completed on close. `closePultSheet()` closes from outside (back/Escape).
+A translucent barrier closes on tap outside; `PultSheetScope` exposes
+`closeSheet` to `Pult` children; top inset from `smallSide`.
 
 **[`../lib/shared/presentation/pults/pult_tick.dart`](../lib/shared/presentation/pults/pult_tick.dart)** — Compact pult control for tick/timer actions.
 
@@ -1077,26 +1129,30 @@ last modified: 2026-12-02 17:18.
 
 `PultTick` — compact pult control for shift/timer start-stop actions.
 
-**[`../lib/shared/presentation/pults/root_pult.dart`](../lib/shared/presentation/pults/root_pult.dart)** — Root navigation pult and tab-item model.
-
-last modified: 2026-12-02 17:18.
-
-`RootTabItem` (icon + label key) and `RootPult` — the corner radial button that
-opens the root tab sheet.
-
 #### `shared/presentation/widgets/`
+
+**[`../lib/shared/presentation/widgets/action_row.dart`](../lib/shared/presentation/widgets/action_row.dart)** — Dialog button row following handedness and danger order.
+
+last modified: 2026-12-19 14:32.
+
+`ActionRow` — full-width `Wrap` of buttons: the dangerous or interrupting
+action is far from the thumb, the obvious one close, the middle in between;
+only the dangerous/irreversible action is signalled (`dangerous`); safe and
+dangerous colouring.
 
 **[`../lib/shared/presentation/widgets/block.dart`](../lib/shared/presentation/widgets/block.dart)** — Collapsible section/block used by feature screens.
 
-last modified: 2026-12-14 12:00.
+last modified: 2026-12-21 21:52.
 
-`Block` — framed titled content block used across screens (header, padding,
-palette-aware); now a `StatefulWidget` with a `bottomStrip` slot, body height
-measurement, and a side column height limit.
+`Block` — framed titled content block (header, padding, palette-aware);
+a `StatefulWidget` with a `bottomStrip` slot, body height measurement, and a
+side column height limit. The trailing column is capped to header + body only
+when that cap is not less than the natural mosaic height (`_trailingKey`,
+`_trailingNaturalHeight`).
 
 **[`../lib/shared/presentation/widgets/bort_field.dart`](../lib/shared/presentation/widgets/bort_field.dart)** — Styled editable/read-only text field following Bort metrics.
 
-last modified: 2026-12-02 17:15.
+last modified: 2026-12-13 23:57.
 
 `BortField` — themed text field with deferred commit: `onChanged` live callback,
 `onCommit` persists on focus loss/submit, `onSubmitted` for explicit submit;
@@ -1104,67 +1160,63 @@ handles external value updates via `didUpdateWidget`.
 
 **[`../lib/shared/presentation/widgets/confirm_dialog.dart`](../lib/shared/presentation/widgets/confirm_dialog.dart)** — Shared confirmation dialog helper.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-17 21:22.
 
-`showConfirm()` — yes/no dialog returning `Future<bool>`.
+`showConfirm()` — yes/no dialog returning `Future<bool>`; buttons on `ActionRow`
+with `dangerous: true`.
 
 **[`../lib/shared/presentation/widgets/dialog_frame.dart`](../lib/shared/presentation/widgets/dialog_frame.dart)** — Shared dialog frame, title, and fixed-list viewport.
 
 last modified: 2026-12-02 17:18.
 
-`DialogFrame` — the shared dialog shell (title, framed body, palette);
-`DialogTitle` header; `FixedListViewport` for non-scrolling list sizing inside
-dialogs.
+`DialogFrame` — dialog shell; `DialogTitle` header; `FixedListViewport` for
+non-scrolling list sizing inside dialogs.
 
 **[`../lib/shared/presentation/widgets/link_text.dart`](../lib/shared/presentation/widgets/link_text.dart)** — Styled link text component.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-23 12:38.
 
-`LinkText` — tappable styled text link.
+`LinkText` — tappable styled text link: `color`/`bgColor`, `plain` (no plate,
+rim, or padding), `onLongPress`, `truncate` (`maxLines: 1`, `softWrap: false`,
+ellipsis); an inner counter-signal rim (1.5×) without growing the plate; the
+tap area is the plate body only.
+
+**[`../lib/shared/presentation/widgets/link_path.dart`](../lib/shared/presentation/widgets/link_path.dart)** — Path of plain links with ellipsis.
+
+last modified: 2026-12-23 12:39.
+
+`LinkPath` — a `Wrap` of plain `LinkText` segments (`truncate: true`) with a gap
+of `caption * 0.1`; `padding` is an `EdgeInsetsGeometry`. Used for field paths
+in the routines tab and the calendar «today» section.
 
 **[`../lib/shared/presentation/widgets/notice_dialog.dart`](../lib/shared/presentation/widgets/notice_dialog.dart)** — Shared informational notice dialog helper.
 
-last modified: 2026-12-02 18:11.
+last modified: 2026-12-17 21:22.
 
 `showNotice()` — informational dialog.
 
 **[`../lib/shared/presentation/widgets/progress_dialog.dart`](../lib/shared/presentation/widgets/progress_dialog.dart)** — Progress dialog and progress token/state.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-08 21:21.
 
 `ProgressToken extends ChangeNotifier` — worker reports `report(0..1)` and
-`cancel()`; `ProgressDialog` renders it. Used by export/import and compaction.
-`setIndeterminate(bool)` switches the dialog to a spinner while the total is
-unknown (archive import phases, delete-all).
+`cancel()`; `ProgressDialog` renders it. `setIndeterminate(bool)` switches to a
+spinner while the total is unknown.
 
 **[`../lib/shared/presentation/widgets/screen_header.dart`](../lib/shared/presentation/widgets/screen_header.dart)** — Reusable screen header widget.
 
-last modified: 2026-12-02 17:18.
+last modified: 2026-12-21 21:54.
 
 `ScreenHeader` — screen title row with a pult cluster (including optional
-`exitLongSubs`), reserving space for the root pult.
+`exitLongSubs`), reserving space for the root pult (`ControlRow(rootSide: side)`).
 
 **[`../lib/shared/presentation/widgets/wheel_picker.dart`](../lib/shared/presentation/widgets/wheel_picker.dart)** — Reusable wheel-based picker, including duration/date-time selection columns.
 
-last modified: 2026-12-02 17:18.
-
-Wheel pickers: `WheelValuePicker` (generic), `WheelColumn` (values + optional
-formatter), static `WheelValuePicker.showDurationWheelPicker` and
-`showDateWheelPicker` dialogs, plus the dialog scaffolding.
-
-**[`../lib/features/settings/presentation/time_log_dialog.dart`](../lib/features/settings/presentation/time_log_dialog.dart)** — Unified log viewer: a routine's slot timings and the shift/bort series in one dialog, with share and save.
-
 last modified: 2026-12-13 23:57.
 
-`TimeLogRow(time, title)` — one row of the unified log; `showRoutineLog(context, routine)` opens the collapsed start/stop intervals of the routine slots (no month navigation); `showSeriesLog(context, kind)` opens the per-day totals of the selected month (shift or bort) with month navigation matching the calendar; `_TimeLogDialog` renders the two-column list (time right, name left), the month pult row for series, share and save pults, and an `OK` link; the report text mirrors the row layout so share and save yield the same content the user sees; `_seriesRows` skips zero-total days.
-
-## `tools/`
-
-Developer-only Dart entry points; not shipped with the app. Hosts the
-`nightscribe` test-data generator and the documentation audit script
-(`audit/libmap.dart`, with its result in `audit/libmap.md`). The generator's
-own `.md` is to follow the completion of its rework; the per-file breakdown,
-action weights, and open caveats live in `CHANGELOG.md` and `MD/ROADMAP.md`.
+Wheel pickers: `WheelValuePicker` (generic), `WheelColumn` (values + optional
+formatter), static `showDurationWheelPicker` and `showDateWheelPicker`, plus
+the dialog scaffolding.
 
 ## Where to start
 
@@ -1178,6 +1230,8 @@ action weights, and open caveats live in `CHANGELOG.md` and `MD/ROADMAP.md`.
   presentation screen.
 - For overall boundaries and journal/data flow, use
   [`ARCHITECTURE.md`](ARCHITECTURE.md).
+- For developer tooling (`go.dart`, audits, quarantine, builds), use
+  [`TOOLS.md`](TOOLS.md).
 - To generate a test journal for manual validation, run
   [`../tools/nightscribe/nightscribe_smoker.dart`](../tools/nightscribe/nightscribe_smoker.dart);
   see its header for parameters.

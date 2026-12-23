@@ -11,6 +11,113 @@ time mark; older entries are never reordered below newer ones.
 
 ## [Unreleased]
 
+### 2026-12-23 12:00 — linkPath, confirmations without a second dialog, icon and pult calibration; docs wave
+
+Documentation is synchronized with the accumulated reports (2026-12-20…23):
+rules, artel philosophy, tooling, repeat series, field import, the libmap
+rename, and the server synchronization draft.
+
+- `AGENTS.md` — working group xyle/MD/UI/IO and the official address «xyle»;
+  required reading extended with `ARTEL.md`, `SYNC.md`, `TOOLS.md`; pre-release
+  database compatibility dropped; do mute & dispute; multi-artel operation
+  designed in from the start; tools moved to `tools/go.dart`; test quarantine
+  section; `routine_plate_test` and `Inventory reviewed` removed; protocols
+  updated (one edit per ~400 lines, mandatory mode recommendation, «ок»
+  semantics, «всего N» counter, report command, no intermediate solutions).
+- `MD/ACP.md` — 300 → ~400 lines; «ок» semantics, mode recommendation,
+  «всего N», pre-file warning; xyle; links to `GTP.md` and `AGENTS.md`.
+- `MD/CONVENTIONS.md` — scope (sync in design, real-time next); pre-release DB
+  compatibility dropped; do mute & dispute; test quarantine with ledger and
+  `--repass`; completion conditions aligned.
+- `README.md`, `MD/README_RU.md` — rewritten: artel philosophy, repeat series,
+  overdue actions, server synchronization draft, `tools/go.dart` and
+  quarantine, updated status/follow-ups, and an expanded documentation list
+  with a summary for every `.md`.
+- `MD/ARTEL.md`, `MD/ARTEL_RU.md` — artel philosophy: transparency and bounded
+  editing, roles (`keeper`/`master`/`journeyman`/`apprentice`), device
+  signature, do mute & dispute, multi-artel operation, archivist and herald,
+  rejected approaches.
+- `MD/TOOLS.md` — synchronized with `go.dart` (`check`, `prepare`, `build`,
+  `quarantine`, `full`), APK rename, quarantine ledger, `--repass`; build logs
+  under `tools/`.
+- `MD/ARCHITECTURE.md` — repeat series and ticks; overdue notices with three
+  actions; `OverlayEntry` sheet and «sheet → dialog» order; `confirm*`,
+  `disabled`, `sign`; inner counter-signal rims; `LinkPath`; days/routines
+  tabs; `rubka_tech`/`icon_contexts`; field import; `compactor at:`; drop of
+  pre-release compatibility; server synchronization section (draft).
+- `MD/UI_FLOWS.md` — root `Pult`, repeat controls and `↻︎`, overdue notices,
+  calendar today/grouping, diagnostics pult, technical block, import progress.
+- `MD/JOURNOPS.md` — repeat/tick events; `set_schedule` semantics; notice
+  events → `noop`; `attach_file` carries a `files` list; field import; do mute &
+  dispute; `set_role`; pre-release drop.
+- `MD/GLOSSARY.md` — new terms (repeat, missed, draft label, busted, artel,
+  roles, archivist, herald, device key, mute & dispute); `_polyx` removed;
+  `LIBMAP.md` and `test/_invalid/`.
+- `MD/LIBMAP.md` — renamed from `LIBRARY_MAP.md`; `tools/` section removed
+  (link to `MD/TOOLS.md`); `Generated:` instead of `Inventory reviewed:`;
+  `root_pult.dart` removed; `action_row.dart`, `link_path.dart`,
+  `icon_contexts.dart`, `rubka_tech.dart` added; entries updated for repeat,
+  ticks, `localEntryAtOffset`, `compactor at:`, `OverlayEntry`, `LinkText`,
+  `Block`, `days_tab`, `routines_tab`, `rubka_data`, and the pre-release drop.
+- `MD/ROADMAP.md` — state reviewed; Done/In progress updated (repeat, UI
+  rework, tools, field import, artel, SYNC draft; tick-lists as the next-commit
+  plan; repeat part 2; dictionary wave 2; quarantined tests); obsolete items
+  removed.
+- `MD/ADR.md` — entries ordered newest first; ADR-010 added (drop pre-release
+  database compatibility); ADR-006 consequences corrected; ADR-009 extended
+  with mute & dispute; server sync noted in ADR-001/005.
+- `MD/EXAMPLES.md` — repeat fields instead of notice; repeat events; DLO
+  version 2 example; trace correction with `files`; field import note.
+- `MD/_INBOX.md` — cleared after distributing the accumulated entries; header
+  gains the newest-first rule.
+- `tools/go.dart`, `tools/build.dart`, `tools/audit/libmap.dart`,
+  `tools/audit/links.dart`, `tools/audit/test.dart` — the tooling described in
+  `MD/TOOLS.md`; APK renamed to `polyx-<version>.apk`; quarantine ledger
+  `tools/audit/test.md`; `tools/check.dart` retired.
+
+### 2026-12-22 12:00 — repeat series, field import fixes, nightscribe roots/orphans/determinism
+
+- `routine_layer` — `setRepeat`/`clearRepeat`/`answerTick`/`snoozeTick`; repeat/tick journal events; `set_schedule` past answers tick; notice events → `noop`.
+- `report` — notice → repeat fields.
+- `import` — field tree restored always; root created as a regular field; journal-copy layer deltas; 5 % row progress.
+- `repository` — `localEntryAtOffset`; `insertWithIdentity` allows null `sourceId`.
+- `compactor` — `at:` parameter; `time: at`; children omitted in the first trace pass.
+- `nightscribe` — roots/branches by formulas; BFS reachability cache; orphans allowed; `onCompaction(int at)`; conflict satellite; trial write; config formulas; weights; coefficients removed.
+- `tools/audit/test.dart` — per-file test audit, quarantine to `test/_invalid/`.
+- UI: notice → repeat pult in the card and block; repeat mark `↻︎`; checklist chip; overdue actions; calendar today/repeat corners; overlay sub-pult; `ActionRow`; `LinkText`/`LinkPath`; `rubka_tech`/`icon_contexts`; `package_info_plus`.
+- tests for the old blocking model removed (to be rewritten).
+
+### 2026-12-21 12:00 — root pult, confirmations, overlay sub-pult, technical block
+
+- `main` — root pult on `smallSide`; `_openTabsSheet` passes the navigator overlay; `_sheetOpen` dropped; `closePultSheet` on back; `calendarTodayTick` on calendar; global scrollbars removed; alpha label via `PackageInfo`.
+- `pult_sheet` — `OverlayEntry` with explicit `OverlayState`, translucent barrier, `closePultSheet`; top inset from `smallSide`.
+- `pult_core` — `confirmTitle`/`confirmSubtitle`/`confirmLabel`/`cancelLabel` + confirm dialog on second tap; `disabled`; `sign`; external signal border removed.
+- `link_text` — `color`/`bgColor`, inner counter-signal border.
+- `root_pult` — removed; the root button is a plain `Pult` (`Icons.dashboard`).
+- `routines_tab` — `ActionRow` import; path to the first visible routine; icon updates; dead locals removed.
+- `days_tab` — flag chips like trace chips; category marks; path without separator; repeat corners via `CustomPaint`; `rootSide`/`markStroke` removed.
+- `routine_card`/`routine_block_view`/`screen_header` — `side = smallSide`; repeat pult; description totals via `RichText`; optional `onToggleShowAll`.
+- `routine_plate` — repeat mark + `onEditSchedule`; checklist chip to last open.
+- `block` — trailing cap measured against natural mosaic height.
+- `rubka_tech` + `icon_contexts` — used pairs only.
+- `import_service` — 5 % row progress.
+- `time_log_dialog` — month spelled out; slot log without repeated names.
+- `i18n` — confirm/snooze/missed/repeat keys; short states with periods; condensed confirmations; `common.wait` → «в процессе.».
+- `pubspec` — `package_info_plus`.
+
+### 2026-12-20 12:00 — no-block diagnostics, repeat series, year horizon
+
+- flags reordered (`busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8; `fromServer`/`serviceMask` dropped).
+- journal layer: no blocking, no health, no `retryProjection`; `disputable` rows skipped on pump; unknown actions → `noop` diagnostic; diagnostics access.
+- repository: `insertImported` → `insertWithIdentity` (null `sourceId`); `recordDiagnostic`/`listDiagnostics`/`markDisputable`; self-sufficient import conflicts; `resolvedBy`; `deleteMediaPathMapping`; anchored renames.
+- schema v7: `journal_dead_letters(kind, action)`, no `resolved_at`; `projection_health` dropped; `import_conflicts(existing_*)`; regenerate `database.g.dart`.
+- projections: unified lenient path; routine repeat/tick events; operational shifts take `at`.
+- DLO v2: three sections (`disputable`, `conflicts`, `noop`).
+- import: media mapping rollback; layer deltas for journal copy; repeat on import; field tree always restored; imported root as a regular field.
+- Rubka: diagnostics counters, no `retryProjection`, DLO export on the pult itself.
+- nightscribe: two-mode injections, repeat actions, year horizon, cursor-based schedule window, sticky 3% incompletes, conflict satellite ZIP, conflict-resolution step in verifier, trial write checks the sequence allocator.
+- tests for the old blocking model removed (to be rewritten).
+
 ### 2026-12-19 12:00 — inbox distributed: no-block diagnostics, schema v7, DLO v2
 
 The `MD/_INBOX.md` entry on the no-block journal rework is applied to the
@@ -38,9 +145,9 @@ sections; all three projections follow the lenient path.
   documentation list.
 - `MD/JOURNOPS.md` — diagnostic records, flag handling, and compaction rules
   rewritten.
-- `MD/LIBMAP.md` — database, journal layer/repository, types, DLO,
-  Rubka, and projections corrected; the stale audit link fixed (content only;
-  baselines await the audit).
+- `MD/LIBMAP.md` — database, journal layer/repository, types, DLO, Rubka, and
+  projections corrected; the stale audit link fixed (content only; baselines
+  await the audit).
 - `MD/UI_FLOWS.md` — DLO export and diagnostics counters updated.
 - `MD/ROADMAP.md` — no-block diagnostics moved to Done; delivered items
   removed from deferred lists; obsolete verification items dropped.
