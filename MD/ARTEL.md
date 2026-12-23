@@ -1,5 +1,7 @@
 # Artel philosophy
 
+[русская версия](ARTEL_RU.md)
+
 The ideological slice of Polyrutina. Not a specification and not an
 implementation plan; the document records where the decisions on
 synchronization, roles, and transparency come from, so that new participants
