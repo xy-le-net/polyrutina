@@ -179,7 +179,7 @@ Import conflicts are reviewed one at a time in
 `../lib/features/export_import/presentation/import_conflict_dialog.dart`, which
 returns an `ImportConflictChoice` with one of `keep_existing`, `choose_new`,
 `merge`, or `dead_letter`. `JournalLayer.resolveImportConflict` writes an
-`importResolution` journal event with `resolvedBy` and the `JournalFlag.correction`
+`import` journal event with `resolvedBy` and the `JournalFlag.correction`
 flag and reloads resolution overrides; a `dead_letter` resolution leaves
 `resolved_at` NULL so the conflict stays visible. The `merge` resolution
 requires a caller-supplied merged body.
@@ -291,8 +291,9 @@ respective feature.
   missed-tick count in the body when `N > 1`, shows the alpha label from
   `PackageInfo`, and closes the pult sheet on back/Escape.
 - **Tooling.** `tools/go.dart` is the single starter (`check`, `prepare`,
-  `build`, `quarantine`, `full`); audits are under `tools/audit/`; see
-  [`TOOLS.md`](TOOLS.md).
+  `build`, `quarantine`, `full`); audits are under `tools/audit/`; nightscribe
+  under `tools/nightscribe/`; see [`../tools/TOOLS.md`](../tools/TOOLS.md) and
+  [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md).
 
 ## Domain model and relationships
 
@@ -305,7 +306,7 @@ flowchart LR
   Journal --> FieldProjection["FieldLayer projection"]
   Journal --> TraceProjection["TraceLayer projection"]
   RoutineProjection --> Routine["Routine"]
-  FieldProjection --> Field["FieldNode"]
+  FieldProjection --> Field["field"]
   TraceProjection --> Trace["Trace"]
 
   Routine -->|contains| Blocks["RoutineBlock list"]

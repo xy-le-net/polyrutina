@@ -2,12 +2,12 @@
 // Single entry point for local tooling: check, prepare, build, quarantine,
 // and the `full` run of every tool.
 // Run from the repository root: `dart run tools/go.dart <command> [args]`.
-// Every run appends a human-readable report to go.md.
+// Every run appends a human-readable report to tools/go.md.
 
 import 'dart:io';
 
-/// The human-readable run log, appended at the repository root.
-const _logPath = 'go.md';
+/// The human-readable run log, appended next to the tool itself.
+const _logPath = 'tools/go.md';
 
 /// Open handle for the run; null when the file could not be opened.
 RandomAccessFile? _log;
@@ -20,11 +20,12 @@ void main(List<String> args) {
   } else {
     switch (args.first) {
       case 'check':
-        ok = _check();
+        ok = _stage('check', _check);
       case 'prepare':
         ok = _prepare();
       case 'build':
-        ok = _delegate('tools/build.dart', args.sublist(1));
+        final (targets, rest) = _splitBuildArgs(args.sublist(1));
+        ok = _build(targets, rest);
       case 'quarantine':
         ok = _delegate('tools/audit/test.dart', args.sublist(1));
       case 'full':
@@ -68,12 +69,6 @@ void _out(String line) {
   _log?.writeStringSync('$line\n');
 }
 
-/// One line to stdout, its own markdown rendering to the log.
-void _outMd(String stdoutLine, String mdLine) {
-  stdout.writeln(stdoutLine);
-  _log?.writeStringSync('$mdLine\n');
-}
-
 /// stderr goes to the terminal and, as a blockquote, into the log.
 void _err(String line) {
   stderr.writeln(line);
@@ -86,6 +81,23 @@ void _heading(String title) {
   _log?.writeStringSync('\n## $title\n\n');
 }
 
+/// Runs a named stage: heading, body, result line. When [summary] is
+/// given, records the verdict there. A thrown error counts as FAIL.
+bool _stage(String name, bool Function() body, [Map<String, String>? summary]) {
+  _heading(name);
+  bool ok;
+  try {
+    ok = body();
+  } catch (e) {
+    _err('$name threw: $e');
+    ok = false;
+  }
+  summary?[name] = ok ? 'ok' : 'FAIL';
+  stdout.writeln();
+  _log?.writeStringSync('\n');
+  return ok;
+}
+
 /// Runs analyze and both documentation audits. Tests are not part of
 /// check: they run once, through the quarantine audit (see full).
 bool _check() {
@@ -96,12 +108,84 @@ bool _check() {
   return ok;
 }
 
-/// Cleans the build cache, fetches packages, and runs analyze.
-bool _prepare() {
+/// Cleans the build cache, fetches packages, and runs analyze —
+/// each as its own stage.
+bool _prepare([Map<String, String>? summary]) {
   var ok = true;
-  ok = _run(_exe('flutter'), ['clean']) && ok;
-  ok = _run(_exe('flutter'), ['pub', 'get']) && ok;
-  ok = _run(_exe('flutter'), ['analyze']) && ok;
+  ok = _stage(
+    'prepare: clean',
+    () => _run(_exe('flutter'), ['clean']),
+    summary,
+  ) && ok;
+  ok = _stage(
+    'prepare: pub get',
+    () => _run(_exe('flutter'), ['pub', 'get']),
+    summary,
+  ) && ok;
+  ok = _stage(
+    'prepare: analyze',
+    () => _run(_exe('flutter'), ['analyze']),
+    summary,
+  ) && ok;
+  return ok;
+}
+
+/// Splits build args into a platform and the rest: the first non-flag
+/// token selects win/apk/all (default all), flags and other tokens are
+/// forwarded to tools/build.dart.
+(String, List<String>) _splitBuildArgs(List<String> args) {
+  final target = args.where((a) => !a.startsWith('--')).firstOrNull;
+  switch (target) {
+    case null:
+      return ('all', args);
+    case 'win' || 'windows':
+      return ('win', _dropFirst(args, target));
+    case 'apk' || 'android':
+      return ('apk', _dropFirst(args, target));
+    case 'all':
+      return ('all', _dropFirst(args, target));
+    default:
+      // Not a platform token — treat it as an argument for build.dart.
+      return ('all', args);
+  }
+}
+
+/// Returns [args] without the first occurrence of [token].
+List<String> _dropFirst(List<String> args, String token) {
+  final i = args.indexOf(token);
+  return [...args.sublist(0, i), ...args.sublist(i + 1)];
+}
+
+/// Builds each platform as its own stage. [targets] is 'win', 'apk' or
+/// 'all'; [rest] holds flags and extra args for tools/build.dart.
+/// When both targets run, the second reuses the first call's prep:
+/// another clean would wipe the fresh Windows build, and a second
+/// bump would raise the build number twice.
+bool _build(
+  String targets,
+  List<String> rest, [
+  Map<String, String>? summary,
+]) {
+  final both = targets == 'all';
+  final firstPrep = <String>[];
+  final secondPrep = both ? const ['--no-prep'] : <String>[];
+  final secondBump = both ? const ['--no-bump'] : <String>[];
+
+  var ok = true;
+  if (both || targets == 'win') {
+    ok = _stage(
+      'build: windows',
+      () => _delegate('tools/build.dart', ['win', ...firstPrep, ...rest]),
+      summary,
+    ) && ok;
+  }
+  if (both || targets == 'apk') {
+    ok = _stage(
+      'build: android',
+      () => _delegate('tools/build.dart', ['apk', ...secondPrep, ...secondBump, ...rest]),
+      summary,
+    ) && ok;
+  }
   return ok;
 }
 
@@ -140,31 +224,16 @@ bool _run(String exe, List<String> args) {
 bool _full() {
   // Order: environment first (prepare), then audits and the test
   // quarantine, and the heavy build last.
-  final steps = <String, bool Function()>{
-    'prepare': _prepare,
-    'check': _check,
-    'quarantine': () => _delegate('tools/audit/test.dart', const []),
-    'build': () => _delegate('tools/build.dart', const []),
-  };
   final summary = <String, String>{};
-  for (final entry in steps.entries) {
-    _heading('full: ${entry.key}');
-    bool ok;
-    try {
-      ok = entry.value();
-    } catch (e) {
-      _err('${entry.key} threw: $e');
-      ok = false;
-    }
-    summary[entry.key] = ok ? 'ok' : 'FAIL';
-    stdout.writeln();
-    _log?.writeStringSync('\n');
-  }
+  _prepare(summary);
+  _stage('check', _check, summary);
+  _stage('quarantine', () => _delegate('tools/audit/test.dart', const []), summary);
+  _build('all', const [], summary);
   _heading('full summary');
   for (final e in summary.entries) {
-    _outMd(
-      '  ${e.key}: ${e.value}',
-      '- **${e.key}**: ${e.value == 'ok' ? 'ok' : '**FAIL**'}',
+    stdout.writeln('  ${e.key}: ${e.value}');
+    _log?.writeStringSync(
+      '- **${e.key}**: ${e.value == 'ok' ? 'ok' : '**FAIL**'}\n',
     );
   }
   return summary.values.every((v) => v == 'ok');
@@ -174,8 +243,12 @@ bool _full() {
 void _usage() {
   _out('usage: dart run tools/go.dart <command> [args]');
   _out('  check       analyze, both documentation audits');
-  _out('  prepare     clean, pub get, analyze');
-  _out('  build       build Windows/Android (delegates to tools/build.dart)');
+  _out('  prepare     clean, pub get, analyze — each as a stage');
+  _out(
+    '  build       build Windows and/or Android as separate stages '
+    '(delegates to tools/build.dart)',
+  );
+  _out('              target: win | apk | all (default all)');
   _out(
     '  quarantine  run every test once; failed files are moved to '
     'test/_invalid/ (delegates to tools/audit/test.dart)',

@@ -1,7 +1,7 @@
 // Bumps the build number in pubspec.yaml, cleans the cache, fetches packages,
 // runs analyze, and builds Windows and Android, writing logs to tools/build_win.md
 // and tools/build_apk.md.
-// Usage: dart run tools/build.dart [win|apk|all] [--no-bump]
+// Usage: dart run tools/build.dart [win|apk|all] [--no-bump] [--no-prep]
 
 import 'dart:io';
 
@@ -18,10 +18,11 @@ void main(List<String> args) {
     positional.isEmpty ? 'all' : positional.first,
   );
   final doBump = !flags.contains('--no-bump');
+  final doPrep = !flags.contains('--no-prep');
 
   if (target.isEmpty) {
     stderr.writeln(
-      ' • usage: dart run tools/build.dart [win|apk|all] [--no-bump]',
+      ' • usage: dart run tools/build.dart [win|apk|all] [--no-bump] [--no-prep]',
     );
     exitCode = 2;
     return;
@@ -49,19 +50,27 @@ void main(List<String> args) {
   }
 
   // Prep: clean the cache, fetch packages, and run analyze once for every
-  // target. A failed prep skips the build but still writes the log entry.
-  final prepBuf = StringBuffer();
-  final (cleanCode, cleanOut) = _run(_exe('flutter'), ['clean']);
-  _appendStep(prepBuf, 'flutter clean', cleanOut);
+  // target. Skipped with --no-prep — used when the caller (go.dart) has
+  // already run the same steps.
+  final String prepText;
+  final bool prepFailed;
+  if (doPrep) {
+    final prepBuf = StringBuffer();
+    final (cleanCode, cleanOut) = _run(_exe('flutter'), ['clean']);
+    _appendStep(prepBuf, 'flutter clean', cleanOut);
 
-  final (getCode, getOut) = _run(_exe('flutter'), ['pub', 'get']);
-  _appendStep(prepBuf, 'flutter pub get', getOut);
+    final (getCode, getOut) = _run(_exe('flutter'), ['pub', 'get']);
+    _appendStep(prepBuf, 'flutter pub get', getOut);
 
-  final (analyzeCode, analyzeOut) = _run(_exe('flutter'), ['analyze']);
-  _appendStep(prepBuf, 'flutter analyze', analyzeOut);
+    final (analyzeCode, analyzeOut) = _run(_exe('flutter'), ['analyze']);
+    _appendStep(prepBuf, 'flutter analyze', analyzeOut);
 
-  final prepFailed = cleanCode != 0 || getCode != 0 || analyzeCode != 0;
-  final prepText = prepBuf.toString();
+    prepFailed = cleanCode != 0 || getCode != 0 || analyzeCode != 0;
+    prepText = prepBuf.toString();
+  } else {
+    prepFailed = false;
+    prepText = '';
+  }
 
   // Build each requested target; prep failure is recorded but does not
   // prevent the log entry.

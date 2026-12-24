@@ -202,7 +202,7 @@ string), `flags`, `createdAt`. `copyWith` changes the body only.
 last modified: 2026-12-03 09:58.
 
 `JournalType` — stable numeric event IDs (trace 0, routine 1, timer 2, actor 3,
-bort 4, fieldNode 5, template 6, importResolution 7) with `active`/`all` lists.
+bort 4, field 5, template 6, import 7) with `active`/`all` lists.
 `JournalFlag` — bit flags in order: `urgent` 0, `emergency` 1, `important` 2,
 `busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7,
 `nightscribe` 8; `fromServer` and `serviceMask` are gone, `synced` is merged
@@ -430,7 +430,7 @@ field id, root id).
 last modified: 2026-12-05 06:58.
 
 `FieldLayer extends ChangeNotifier implements FieldAccess` — journal projection
-for field nodes (type `fieldNode`). `init()` registers with the journal;
+for field nodes (type `field`). `init()` registers with the journal;
 `_applyEntry` replays create/rename/attach/detach/delete, recording an
 unrecognized action as a `noop` diagnostic (`reportNoop`); a damaged body
 throws and the journal marks the row `disputable`. `setActiveField` tracks
@@ -466,14 +466,14 @@ position; malformed → empty cache + debug log.
 
 last modified: 2026-12-02 17:18.
 
-`FieldNode` — one field-tree node: id, name, parent ids (multi-parent),
+`field` — one field-tree node: id, name, parent ids (multi-parent),
 `createdAt`, `sourceKey`; JSON round-trip.
 
 **[`../lib/features/fields/domain/field_tree.dart`](../lib/features/fields/domain/field_tree.dart)** — DAG link operations and cycle/consistency checks.
 
 last modified: 2026-12-02 17:18.
 
-`FieldTree` — pure static tree rules over a `Map<int, FieldNode>`: `canAttach`
+`FieldTree` — pure static tree rules over a `Map<int, field>`: `canAttach`
 (cycle check), `attach`, `detach`, `remove`, `isDescendant`.
 
 ### `features/routines/`

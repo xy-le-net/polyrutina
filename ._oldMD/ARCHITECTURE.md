@@ -170,7 +170,7 @@ Import conflicts are reviewed one at a time in
 `../lib/features/export_import/presentation/import_conflict_dialog.dart`, which
 returns an `ImportConflictChoice` with one of `keep_existing`, `choose_new`,
 `merge`, or `dead_letter`. `JournalLayer.resolveImportConflict` writes an
-`importResolution` journal event with `resolvedBy` and the `JournalFlag.correction`
+`import` journal event with `resolvedBy` and the `JournalFlag.correction`
 flag and reloads resolution overrides; a `dead_letter` resolution leaves
 `resolved_at` NULL so the conflict stays visible. The `merge` resolution
 requires a caller-supplied merged body.
@@ -221,7 +221,7 @@ flowchart LR
   Journal --> FieldProjection["FieldLayer projection"]
   Journal --> TraceProjection["TraceLayer projection"]
   RoutineProjection --> Routine["Routine"]
-  FieldProjection --> Field["FieldNode"]
+  FieldProjection --> Field["field"]
   TraceProjection --> Trace["Trace"]
 
   Routine -->|contains| Blocks["RoutineBlock list"]

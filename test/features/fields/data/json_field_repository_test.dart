@@ -31,7 +31,7 @@ void main() {
   test('round trips the existing field cache shape', () async {
     final file = File(p.join(directory.path, 'field_layer.json'));
     final repository = JsonFieldRepository(file: file);
-    final node = FieldNode(id: 8, name: 'Root', children: [9], isRoot: true);
+    final node = field(id: 8, name: 'Root', children: [9], isRoot: true);
 
     await repository.save(activeFieldId: 8, nodes: [node], lastJournalId: 17);
     final raw = jsonDecode(await file.readAsString()) as Map<String, dynamic>;

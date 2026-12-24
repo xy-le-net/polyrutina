@@ -174,14 +174,14 @@ class NightscribeConfig {
     'detachNode': 1,
     'deleteNode': 4,
     // -- Routine --
-    'createRoutine': 100, //qq 30>> 100
+    'createRoutine': 30,
     'renameRoutine': 8,
     'deleteRoutine': 3,
     'duplicateRoutine': 0.5,
     'completeRoutine': 20,
     'reopenRoutine': 0.5,
     // -- Schedule and flags --
-    'scheduleRoutine': 20, //200>> 20
+    'scheduleRoutine': 200,
     'scheduleNightCall': 8,
     'clearSchedule': 3,
     'setRepeat': 6,
@@ -393,9 +393,9 @@ class NightscribeConfig {
   int get scheduleWindowDepthDays => timeSpanDays;
   int get completionNearSec => completionNearDays * 86400;
 
-  /// Actual number of mid-run compactions: `compactions · d· k`; plus one
+  /// Actual number of mid-run compactions: `compactions · k`; plus one
   /// final at the end.
-  int get effectiveCompactions => compactions * d * k;
+  int get effectiveCompactions => compactions * k;
 
   /// Expected routines per day from the share distribution (before the
   /// k factor).
@@ -597,8 +597,8 @@ class NightscribeConfig {
     final ckPicked = _dbl(json, 'checklist_items_picked_min_share', 0.7);
 
     final timeSpanDays = k * kDays;
-    final expPerDay =
-        (s1 * 1 + s2 * 2 + s3 * 3 + s4 * 4 + s5 * 5 + s6 * 6 + s7 * 7);
+    final expPerDay = (s1 * 1 + s2 * 2 + s3 * 3 + s4 * 4 +
+        s5 * 5 + s6 * 6 + s7 * 7);
     final targetRoutines = (expPerDay * k * timeSpanDays).round();
     final avgTraces = (traceMin + traceMax) / 2;
     final targetTraces = (targetRoutines * avgTraces).round();

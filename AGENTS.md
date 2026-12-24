@@ -29,7 +29,8 @@ before changing code, the documents describing the touched area are to be read; 
 - [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) — agreed conventions, completion conditions, archive boundaries, and scope.
 - [`MD/ARTEL.md`](MD/ARTEL.md) — the artel philosophy: transparency, roles, the journal as common memory.
 - [`MD/SYNC.md`](MD/SYNC.md) — server synchronization: draft of the whitepaper and requirements.
-- [`MD/TOOLS.md`](MD/TOOLS.md) — developer-only tooling: `tools/go.dart`, audits, test quarantine, build.
+- [`tools/TOOLS.md`](tools/TOOLS.md) — developer-only tooling: `tools/go.dart`, audits, test quarantine, build, nightscribe.
+- [`tools/nightscribe/NIGHTSCRIBE.md`](tools/nightscribe/NIGHTSCRIBE.md) — the deterministic test-data generator (draft).
 - [`CHANGELOG.md`](CHANGELOG.md) — notable changes; the `[Unreleased]` section lists current work.
 - [`MD/ADR.md`](MD/ADR.md) — architecture decision records: retrospective rationale for decisions visible in the current implementation.
 - [`MD/EXAMPLES.md`](MD/EXAMPLES.md) — illustrative inputs and expected results reflecting current serialized contracts.
@@ -107,8 +108,8 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 
 - `lib/core/data/database.g.dart` is generated from `database.dart`; it is regenerated, not edited by hand.
 - build artifacts and local exports are not committed.
-- `tools/` hosts developer-only Dart entry points: `go.dart` (the single starter: `check`, `prepare`, `build`, `quarantine`, `full`), `build.dart` (build number, clean, fetch, analyze, Windows and Android builds, APK rename), `audit/` (`libmap.dart`, `links.dart`, `test.dart`), and `nightscribe/` (the test-data generator; its `.md` is to follow the completion of its rework).
-- `tools/build_win.md`, `tools/build_apk.md` are build logs; `tools/audit/libmap.md`, `tools/audit/links.md`, `tools/audit/test.md` are audit reports and the quarantine ledger. `MD/TOOLS.md` describes the commands.
+- `tools/` hosts developer-only Dart entry points: `go.dart` (the single starter: `check`, `prepare`, `build`, `quarantine`, `full`), `build.dart` (build number, clean, fetch, analyze, Windows and Android builds, APK rename), `audit/` (`libmap.dart`, `links.dart`, `test.dart`), and `nightscribe/` (the test-data generator; its documentation is in [`tools/nightscribe/NIGHTSCRIBE.md`](tools/nightscribe/NIGHTSCRIBE.md)).
+- `tools/build_win.md`, `tools/build_apk.md` are build logs; `tools/audit/libmap.md`, `tools/audit/links.md`, `tools/audit/test.md` are audit reports and the quarantine ledger. [`tools/TOOLS.md`](tools/TOOLS.md) describes the commands.
 
 **documentation revision.**
 
@@ -154,7 +155,7 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 - functions, procedures, variables, and parameters: all code is commented concisely in English, and a comment always starts on its own line.
 - [`README.md`](README.md) is bilingual: the English half links to [`MD/README_RU.md`](MD/README_RU.md) from under the heading, and the Russian half links back; every other document is English only.
 - the Russian text is primary and follows the genprox protocol ([`MD/GTP.md`](MD/GTP.md)); the English text strives to keep stylistic similarity.
-- journal-like files ([`CHANGELOG.md`](CHANGELOG.md) and comparable logs) receive updates prepended at the top, each block carrying a date and time mark; older entries are never reordered below newer ones.
+- journal-like files ([`CHANGELOG.md`](CHANGELOG.md), [`MD/ADR.md`](MD/ADR.md), [`MD/_INBOX.md`](MD/_INBOX.md) and comparable logs) are ordered newest first: new entries are prepended at the top, older entries are never reordered below newer ones; the ADR number is a stable identifier, not a date. files whose order is logical rather than chronological (`MD/JOURNOPS.md`, `MD/LIBMAP.md`, `tools/TOOLS.md`) keep their logical order.
 - handedness is applied to control clusters only — pults, mosaics, dialog button rows, Rubka columns; the global layout stays LTR.
 - dialog button rows follow `ActionRow`: the dangerous or interrupting action is far from the thumb, the obvious one close, the middle in between; only the dangerous and irreversible action is signaled; the row wraps, and the number of buttons does not matter.
 - after a commit, a follow-up test-refactoring task is filed.

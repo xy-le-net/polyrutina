@@ -549,10 +549,7 @@ class DriftJournalRepository implements JournalRepository {
     return conflicts;
   }
 
-  JournalEntry _existingFromConflictRow(
-    QueryRow row,
-    String originKey,
-  ) {
+  JournalEntry _existingFromConflictRow(QueryRow row, String originKey) {
     // Conflicts always carry the existing entry inline (schema v7+);
     // there is no fallback to the journal row.
     final body = row.read<String>('existing_body');
@@ -637,7 +634,7 @@ class DriftJournalRepository implements JournalRepository {
       };
       // Resolution records are marked correction so the UI can show them.
       await insert(
-        type: JournalType.importResolution,
+        type: JournalType.import,
         body: jsonEncode(bodyMap),
         flags: JournalFlag.correction,
       );
@@ -949,18 +946,19 @@ class DriftJournalRepository implements JournalRepository {
   @override
   Future<JournalEntry?> localEntryAtOffset(int offset) async {
     await initialize();
-    final query = _db.select(_db.journal).join([
-      innerJoin(
-        _db.journalOrigins,
-        _db.journalOrigins.id.equalsExp(_db.journal.originId),
-      ),
-    ])
-      ..where(
-        _db.journal.sourceId.isNull() &
-            _db.journalOrigins.isLocal.equals(true),
-      )
-      ..orderBy([OrderingTerm.asc(_db.journal.id)])
-      ..limit(1, offset: offset);
+    final query =
+        _db.select(_db.journal).join([
+            innerJoin(
+              _db.journalOrigins,
+              _db.journalOrigins.id.equalsExp(_db.journal.originId),
+            ),
+          ])
+          ..where(
+            _db.journal.sourceId.isNull() &
+                _db.journalOrigins.isLocal.equals(true),
+          )
+          ..orderBy([OrderingTerm.asc(_db.journal.id)])
+          ..limit(1, offset: offset);
     final rows = await query.get();
     return rows.isEmpty ? null : _toEntry(rows.first);
   }

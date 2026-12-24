@@ -56,7 +56,8 @@ plan, and open questions. The roadmap links here.
 
 - `dart run tools/go.dart quarantine` (or `dart run tools/audit/test.dart`) runs
   each `*_test.dart` file under `test/` in isolation with a per-file timeout; a
-  file that fails or times out is quarantined.
+  file that fails or times out is quarantined. See
+  [`../tools/TOOLS.md`](../tools/TOOLS.md) for the ledger and `--repass`.
 - a quarantined file moves to `test/_invalid/`, preserving its relative path,
   and its name is deactivated: `foo_test.dart` becomes `foo_test_._dart`. the
   trailing `_` keeps the file out of both the test runner's `*_test.dart` glob
@@ -109,7 +110,9 @@ plan, and open questions. The roadmap links here.
 - Server synchronization is in design ([`SYNC.md`](SYNC.md)): the server is the
   source of truth for the shared journal, keeps the append-only event log, and
   orders the same events rather than replacing them; real-time collaboration is
-  the next stage after synchronization.
+  the next stage after synchronization. Tooling is in
+  [`../tools/TOOLS.md`](../tools/TOOLS.md); the test-data generator is in
+  [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md).
 - If portable journal history is introduced later, version its archive
   contract, preserve source event keys, and assign new local keys only to new
   local events. Never export local secrets or allocator state.

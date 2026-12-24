@@ -158,6 +158,9 @@ class NightscribePlan {
   int _shiftSecondsOnDay = 0;
   int _bortSecondsOnDay = 0;
 
+  int _routinesCreatedInDay = 0;
+  int _routinesTargetToday = 0;
+
   int _totalShiftEnds = 0;
   int _shiftEndsPerLog = 1;
   int _shiftEndsSeen = 0;
@@ -169,11 +172,36 @@ class NightscribePlan {
   final List<double> _milestones = [];
   int _nextMilestone = 0;
 
-  static const double _stickyIncompleteShare = 0.03;
+  double get _stickyIncompleteShare => config.stickyIncompleteShare;
 
   static int _dayStartOf(int unixSec) {
     final dt = DateTime.fromMillisecondsSinceEpoch(unixSec * 1000);
     return DateTime(dt.year, dt.month, dt.day).millisecondsSinceEpoch ~/ 1000;
+  }
+
+  /// Picks today's routine count from the decreasing distribution
+  /// (1..7, shares · k); falls back to 1 when shares are all zero.
+  int _pickRoutinesTargetForDay() {
+    final shares = <double>[
+      config.routineShare1,
+      config.routineShare2,
+      config.routineShare3,
+      config.routineShare4,
+      config.routineShare5,
+      config.routineShare6,
+      config.routineShare7,
+    ];
+    var total = 0.0;
+    for (final s in shares) {
+      total += s;
+    }
+    if (total <= 0) return 1;
+    var r = rng.nextDouble() * total;
+    for (var i = 0; i < shares.length; i++) {
+      r -= shares[i];
+      if (r <= 0) return (i + 1) * config.k;
+    }
+    return 7 * config.k;
   }
 
   /// Active-time burst: a short stretch of taps after an action. Bort is
@@ -263,6 +291,10 @@ class NightscribePlan {
       if (currentDayStart > _lastDayStart) {
         _flushDay();
         _lastDayStart = currentDayStart;
+        // Routine goal for this day from the decreasing distribution
+        // (1..7, share · k), reset the day counter.
+        _routinesCreatedInDay = 0;
+        _routinesTargetToday = _pickRoutinesTargetForDay();
       }
 
       if (moment.phaseStarted) {
@@ -408,6 +440,8 @@ class NightscribePlan {
         return;
       case '_q_createRoutine':
         if (state.routines.length >= state.targetRoutines) return;
+        if (_routinesCreatedInDay >= _routinesTargetToday) return;
+        _routinesCreatedInDay++;
         final name = a.params['name'] as String? ?? '';
         final thenStartPrep = a.params['thenStartPrep'] as bool? ?? false;
         final r = await layers.routineLayer.createRoutine(
@@ -861,7 +895,7 @@ class NightscribePlan {
     }
   }
 
-  List<FieldNode> _reachableNodeList() => [
+  List<field> _reachableNodeList() => [
     for (final id in _reachableCache)
       if (layers.fieldLayer.nodes[id] case final n?) n,
   ];
@@ -973,6 +1007,8 @@ class NightscribePlan {
 
   Future<void> _createRoutine(int at) async {
     if (state.routines.length >= state.targetRoutines) return;
+    if (_routinesCreatedInDay >= _routinesTargetToday) return;
+    _routinesCreatedInDay++;
     final r = await layers.routineLayer.createRoutine(
       layers.journal,
       fieldParents: _routineFieldParents(),
@@ -1020,6 +1056,8 @@ class NightscribePlan {
 
   Future<void> _duplicateRoutine(int at) async {
     if (state.routines.length >= state.targetRoutines) return;
+    if (_routinesCreatedInDay >= _routinesTargetToday) return;
+    _routinesCreatedInDay++;
     final source = state.routines.values.toList();
     if (source.isEmpty) return;
     final pr = source[rng.nextInt(source.length)];
@@ -1184,9 +1222,7 @@ class NightscribePlan {
   }
 
   Future<void> _clearRepeat(int at) async {
-    final candidates = state.routines.values
-        .where((r) => r.hasRepeat)
-        .toList();
+    final candidates = state.routines.values.where((r) => r.hasRepeat).toList();
     if (candidates.isEmpty) return;
     final pr = candidates[rng.nextInt(candidates.length)];
     await layers.routineLayer.clearRepeat(layers.journal, pr.id, at: at);
@@ -1338,28 +1374,57 @@ class NightscribePlan {
     );
   }
 
-  Future<void> _createChecklist(int at) async {
-    final pr = _advanceRoutine();
-    if (pr == null) return;
-    final archetype = _activeArchetypeFor(pr.id);
-    final count = rng.nextDouble() < config.checklistGroupProbability
-        ? 2 + rng.nextInt(2)
-        : 1;
-    final items = <String>[];
-    for (var i = 0; i < count; i++) {
+  /// Number of checklists a routine gets: linear probability between
+  /// checklistsPerRoutineMin..Max (the expected value is the average of
+  /// the two; the draw is uniform in the range, rounded).
+  int _checklistCountForRoutine() {
+    final lo = config.checklistsPerRoutineMin;
+    final hi = config.checklistsPerRoutineMax;
+    if (hi <= lo) return lo.round();
+    final v = lo + rng.nextDouble() * (hi - lo);
+    return v.round().clamp(0, 1 << 20);
+  }
+
+  /// Builds one checklist item list: count 1..12, text picked from the
+  /// vocabulary, done share 70..100 %.
+  List<TraceItem> _buildChecklistItems(
+    int routineId, {
+    required bool markDone,
+  }) {
+    final archetype = _activeArchetypeFor(routineId);
+    final lo = config.checklistItemsMin;
+    final hi = config.checklistItemsMax;
+    final n = hi <= lo ? lo : lo + rng.nextInt(hi - lo + 1);
+    final pickedShare =
+        config.checklistItemsPickedMinShare +
+        rng.nextDouble() * (1.0 - config.checklistItemsPickedMinShare);
+    final out = <TraceItem>[];
+    for (var i = 0; i < n; i++) {
       final set = archetype == null
           ? NightscribeVocab.pickChecklistItems(rng)
           : NightscribeVocab.pickChecklistItemsForArchetype(rng, archetype);
-      items.add(set[rng.nextInt(set.length)]);
+      final text = set[rng.nextInt(set.length)];
+      final done = markDone && rng.nextDouble() < pickedShare;
+      out.add(TraceItem(text: text, done: done));
     }
-    final traceId = await layers.traceLayer.createChecklist(
-      layers.journal,
-      slot: RoutineBlock.work,
-      items: items,
-      parents: [pr.id],
-      at: at,
-    );
-    _recordChecklist(pr.id, traceId, RoutineBlock.work, items.length);
+    return out;
+  }
+
+  Future<void> _createChecklist(int at) async {
+    final pr = _advanceRoutine();
+    if (pr == null) return;
+    final count = _checklistCountForRoutine();
+    for (var c = 0; c < count; c++) {
+      final items = _buildChecklistItems(pr.id, markDone: false);
+      final traceId = await layers.traceLayer.createChecklist(
+        layers.journal,
+        slot: RoutineBlock.work,
+        items: items.map((e) => e.text).toList(),
+        parents: [pr.id],
+        at: at,
+      );
+      _recordChecklist(pr.id, traceId, RoutineBlock.work, items.length);
+    }
   }
 
   Future<void> _addChecklistItem(int at) async {
@@ -1370,13 +1435,13 @@ class NightscribePlan {
     final pt = checklists[rng.nextInt(checklists.length)];
     final live = layers.traceLayer.find(pt.id);
     if (live == null) return;
-    final count = rng.nextDouble() < config.checklistGroupProbability
-        ? 2 + rng.nextInt(2)
-        : 1;
     final archetype = pt.routineId != 0
         ? _activeArchetypeFor(pt.routineId)
         : null;
     final items = List<TraceItem>.from(live.items);
+    final lo = config.checklistItemsMin;
+    final hi = config.checklistItemsMax;
+    final count = hi <= lo ? lo : lo + rng.nextInt(hi - lo + 1);
     for (var i = 0; i < count; i++) {
       final set = archetype == null
           ? NightscribeVocab.pickChecklistItems(rng)
@@ -1718,6 +1783,8 @@ class NightscribePlan {
     }
     if (target == null) {
       if (state.routines.length >= state.targetRoutines) return;
+      if (_routinesCreatedInDay >= _routinesTargetToday) return;
+      _routinesCreatedInDay++;
       final name = NightscribeVocab.pickRoutineName(
         rng,
         archetype: thread.archetype,

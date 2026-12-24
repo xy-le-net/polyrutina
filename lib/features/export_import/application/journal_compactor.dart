@@ -174,7 +174,7 @@ class JournalCompactor {
           ..remove('parents')
           ..remove('children');
         await journal.log(
-          type: JournalType.fieldNode,
+          type: JournalType.field,
           body: jsonEncode({'action': 'create', ...body}),
           time: at,
         );
@@ -190,7 +190,7 @@ class JournalCompactor {
             const <int>[];
         for (final parentId in parents) {
           await journal.log(
-            type: JournalType.fieldNode,
+            type: JournalType.field,
             body: jsonEncode({
               'action': 'attach',
               'id': childId,

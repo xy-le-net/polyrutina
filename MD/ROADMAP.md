@@ -15,7 +15,7 @@ detail of the current state is in `ARCHITECTURE.md` and `LIBMAP.md`.
 - Piece 3, first and second slices; 17.12 rework (four visibility toggles, `stayOpen`, mosaic rework, cluster-handedness, `ActionRow`, neutral/signal colours, `⚒` and `¶` signs).
 - UI rework: root pult is a plain `Pult` (`Icons.dashboard`); `root_pult.dart` removed; pult sheet on `OverlayEntry` with an explicit `OverlayState` and `closePultSheet`; confirmation dialog on the second tap (`confirm*`), sheet closes before the dialog; `disabled`/`sign`; inner counter-signal rims; `LinkText` (`plain`, `onLongPress`, `truncate`, tap area = plate body); `LinkPath`; `Block` exact measurement; `days_tab` number row via `PultMosaic`, repeat corners (`CustomPaint`), flags as `LinkText`, deleted counter last, today grouped by field path; `routines_tab` path to the first visible routine and branch plates; `rubka_tech` + `icon_contexts` (`kIconContexts`); `time_log_dialog` month spelled out; `media_viewer` on `LinkText`; import progress 5 %; `package_info_plus` alpha label (`draft`).
 - Field import fixed: the field tree is restored always; an imported root becomes a regular field; journal-copy layer deltas instead of zeros.
-- `tools/go.dart` single starter (`check`, `prepare`, `build`, `quarantine`, `full`), APK rename (`polyx-<version>.apk`), test quarantine with ledger (`tools/audit/test.md`), `--repass`; `MD/TOOLS.md`; `MD/LIBMAP.md` renamed from `LIBRARY_MAP.md`.
+- `tools/go.dart` single starter (`check`, `prepare`, `build`, `quarantine`, `full`), APK rename (`polyx-<version>.apk`), test quarantine with ledger (`tools/audit/test.md`), `--repass`; `tools/TOOLS.md` (moved from `MD/`); `tools/nightscribe/NIGHTSCRIBE.md`; `MD/LIBMAP.md` renamed from `LIBRARY_MAP.md`.
 - nightscribe, the current test-data generator (ten files under `tools/nightscribe/`): replaced pisar, which replaced argen; inline injections, weighted routine selection, thread archetypes, compaction-preserved disputable rows, year horizon, conflict satellite, trial write.
 - Artel philosophy recorded (`MD/ARTEL.md`, `MD/ARTEL_RU.md`); server synchronization draft (`MD/SYNC.md`).
 - Media ghosts deferred: replacing the date stub with a «no date» group, finding the owner among fields, marking a missing file.
@@ -158,7 +158,9 @@ Combined from working notes: 2026-12-06; wording expresses intent, not specifica
 Agreed conventions, completion conditions, and archive boundaries live in
 [`CONVENTIONS.md`](CONVENTIONS.md). The artel philosophy is in
 [`ARTEL.md`](ARTEL.md); server synchronization design is in
-[`SYNC.md`](SYNC.md); developer tooling is in [`TOOLS.md`](TOOLS.md).
+[`SYNC.md`](SYNC.md); developer tooling is in
+[`../tools/TOOLS.md`](../tools/TOOLS.md); the test-data generator is in
+[`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md).
 
 ## Estimate and scope
 

@@ -25,7 +25,7 @@
 | **Снимок / snapshot** | A JSON cache of a projection and its last processed journal ID; it accelerates startup but can be rebuilt from the journal. |
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
 | **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `nightscribe`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
-| **Найтскрайб / nightscribe** | The deterministic test-data generator and harness under `tools/nightscribe/`; it replaced pisar, which replaced argen. See [`ROADMAP.md`](ROADMAP.md) and `CHANGELOG.md`. |
+| **Найтскрайб / nightscribe** | The deterministic test-data generator and harness under `tools/nightscribe/`; it replaced pisar, which replaced argen. See [`ROADMAP.md`](ROADMAP.md), [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md), and `CHANGELOG.md`. |
 | **Рубка / Rubka** | The settings and data interface, including appearance/interface controls, the icon catalogue, and export/import functions. |
 | **Борт / Bort** | The operational-settings layer and its persisted preferences/state. This is an implementation term, not a separate user account or server. |
 | **Проба / draft label** | The alpha label shown at the bottom of the screen, `draft x.y.z(build)` (formerly `trial`), read from package info; it is an alpha marker, not a release claim. |
@@ -66,9 +66,9 @@
 | `lib/features/<feature>/data/` | Repository implementations and integrations. |
 | `lib/features/<feature>/presentation/` | Screens and feature UI. |
 | `lib/shared/` | Cross-feature UI and helpers. |
-| `tools/` | Developer-only entry points and test harnesses (e.g., `nightscribe`, `go.dart`); not shipped with the app. |
+| `tools/` | Developer-only entry points and test harnesses (e.g., `nightscribe`, `go.dart`); see `tools/TOOLS.md` and `tools/nightscribe/NIGHTSCRIBE.md`; not shipped with the app. |
 | `test/` | Tests following the source feature/module structure; quarantined invalid tests live under `test/_invalid/`. |
-| `MD/` | Project documentation; `MD/_INBOX.md` is the register of incoming corrections for `.md` files. |
+| `MD/` | Project documentation; `MD/_INBOX.md` is the register of incoming corrections for `.md` files. Tooling documentation lives in `tools/TOOLS.md`. |
 
 ## Important distinctions
 

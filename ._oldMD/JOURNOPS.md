@@ -29,7 +29,7 @@ historical `time` is explicitly passed for replay; a passed `time` also sets
 `JournalFlag.nightscribe` on the row.
 
 `JournalType` identifiers: trace 0, routine 1, timer 2, actor 3, bort 4,
-fieldNode 5, template 6, importResolution 7.
+field 5, template 6, import 7.
 
 `JournalFlag` bit order: `urgent` 0, `emergency` 1, `important` 2, `busted` 3,
 `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8.

@@ -6,7 +6,7 @@ schema live in `MD/SYNC_API.md` (to be written). The artel philosophy is in
 [`ARTEL.md`](ARTEL.md); agreed boundaries in [`CONVENTIONS.md`](CONVENTIONS.md);
 the current local implementation in [`ARCHITECTURE.md`](ARCHITECTURE.md); the
 journal operations in [`JOURNOPS.md`](JOURNOPS.md); tooling in
-[`TOOLS.md`](TOOLS.md).
+[`../tools/TOOLS.md`](../tools/TOOLS.md).
 
 ## Purpose and boundaries
 

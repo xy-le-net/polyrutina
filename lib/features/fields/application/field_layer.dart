@@ -21,7 +21,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
 
   final FieldRepository _repository;
   @override
-  final Map<int, FieldNode> nodes = {};
+  final Map<int, field> nodes = {};
   @override
   int? rootId;
   int? activeFieldId;
@@ -42,7 +42,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
 
     journal.register(
       name: 'field',
-      types: [JournalType.fieldNode],
+      types: [JournalType.field],
       apply: _applyEntry,
       reset: _resetMemory,
       initialLastId: _lastJournalId,
@@ -113,7 +113,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
         final isRoot = data['is_root'] as bool? ?? false;
 
         if (!nodes.containsKey(id)) {
-          nodes[id] = FieldNode(
+          nodes[id] = field(
             id: id,
             name: name,
             parents: parents,
@@ -191,7 +191,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     notifyListeners();
   }
 
-  Future<FieldNode> createRootIfNeeded(
+  Future<field> createRootIfNeeded(
     JournalLayer journal, {
     String name = 'Field',
     int? at,
@@ -202,7 +202,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     }
 
     final id = await journal.log(
-      type: JournalType.fieldNode,
+      type: JournalType.field,
       body: jsonEncode({'action': 'create', 'name': name, 'is_root': true}),
       time: at,
     );
@@ -214,20 +214,20 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     // reference; _applyEntry guards against double creation.
     final existing = nodes[id];
     if (existing != null) return existing;
-    final node = FieldNode(id: id, name: name, parents: const [], isRoot: true);
+    final node = field(id: id, name: name, parents: const [], isRoot: true);
     nodes[id] = node;
     rootId ??= id;
     activeFieldId ??= id;
     return node;
   }
 
-  Future<FieldNode> createField(
+  Future<field> createField(
     JournalLayer journal,
     String name, {
     int? at,
   }) async {
     final id = await journal.log(
-      type: JournalType.fieldNode,
+      type: JournalType.field,
       body: jsonEncode({'action': 'create', 'name': name, 'is_root': true}),
       time: at,
     );
@@ -236,20 +236,20 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     // See createRootIfNeeded: apply may lag behind log(), materialise.
     final existing = nodes[id];
     if (existing != null) return existing;
-    final node = FieldNode(id: id, name: name, parents: const [], isRoot: true);
+    final node = field(id: id, name: name, parents: const [], isRoot: true);
     nodes[id] = node;
     activeFieldId ??= id;
     return node;
   }
 
-  Future<FieldNode> createNode(
+  Future<field> createNode(
     JournalLayer journal, {
     required String name,
     required int parentId,
     int? at,
   }) async {
     final id = await journal.log(
-      type: JournalType.fieldNode,
+      type: JournalType.field,
       body: jsonEncode({
         'action': 'create',
         'name': name,
@@ -264,12 +264,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     // skips existing ids, so the late apply is harmless.
     final existing = nodes[id];
     if (existing != null) return existing;
-    final node = FieldNode(
-      id: id,
-      name: name,
-      parents: [parentId],
-      isRoot: false,
-    );
+    final node = field(id: id, name: name, parents: [parentId], isRoot: false);
     nodes[id] = node;
     nodes[parentId]?.children.add(id);
     return node;
@@ -293,7 +288,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       }
     }
     await journal.log(
-      type: JournalType.fieldNode,
+      type: JournalType.field,
       body: jsonEncode({'action': 'rename', 'id': id, 'name': name}),
       time: at,
     );
@@ -315,7 +310,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       return;
     }
     await journal.log(
-      type: JournalType.fieldNode,
+      type: JournalType.field,
       body: jsonEncode({'action': 'attach', 'id': childId, 'parent': parentId}),
       time: at,
     );
@@ -337,7 +332,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       return;
     }
     await journal.log(
-      type: JournalType.fieldNode,
+      type: JournalType.field,
       body: jsonEncode({'action': 'detach', 'id': childId, 'parent': parentId}),
       time: at,
     );
@@ -379,7 +374,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       FieldTree.remove(nodes, id);
 
       await journal.log(
-        type: JournalType.fieldNode,
+        type: JournalType.field,
         body: jsonEncode({'action': 'delete', 'id': id}),
         time: at,
       );

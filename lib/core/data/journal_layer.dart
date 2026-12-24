@@ -172,7 +172,7 @@ class JournalLayer extends ChangeNotifier {
           localId;
     }
     if (result.status == JournalImportStatus.inserted &&
-        entry.type == JournalType.importResolution) {
+        entry.type == JournalType.import) {
       await _reloadResolutionOverrides();
     }
     if (result.status == JournalImportStatus.inserted && _txDepth == 0) {
@@ -235,7 +235,7 @@ class JournalLayer extends ChangeNotifier {
     final entries = await repository.all();
     _resolvedImportBodies.clear();
     for (final event in entries) {
-      if (event.type != JournalType.importResolution) continue;
+      if (event.type != JournalType.import) continue;
       final decoded = jsonDecode(event.body);
       if (decoded is! Map<String, dynamic> ||
           !{'choose_new', 'merge'}.contains(decoded['resolution'])) {
@@ -339,7 +339,7 @@ class JournalLayer extends ChangeNotifier {
         if (data['field_parents'] is List) {
           data['field_parents'] = mapList(data['field_parents']);
         }
-      case JournalType.fieldNode:
+      case JournalType.field:
         for (final key in ['id', 'parent']) {
           if (data[key] is num) data[key] = mapValue(data[key]);
         }
@@ -464,7 +464,7 @@ class JournalLayer extends ChangeNotifier {
             return {(routine['id'] as num).toInt()};
           }
           return {journalId};
-        case JournalType.fieldNode:
+        case JournalType.field:
           final id = data['id'];
           return {id is num ? id.toInt() : journalId};
         case JournalType.trace:

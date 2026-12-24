@@ -24,7 +24,7 @@
 // entries (bypassing log()); they are resolved cyclically so every
 // resolution method (keep_existing, choose_new, merge, dead_letter) is
 // exercised twice; the check confirms six resolved, two dead_letter
-// remain unresolved, and the importResolution events for each method
+// remain unresolved, and the import events for each method
 // appear exactly twice.
 //
 // The horizon end (base time) is resolved once at pass start and pinned
@@ -493,7 +493,7 @@ Future<NightscribePassResult> runOnePass({
           layers: fixture.layers,
           outDir: outDir,
           name: 'nightscribe_copy_${passName}_conflict.zip',
-          count: passConfig.k,
+          count: passConfig.conflictSatelliteRows,
           rng: Random(passConfig.seed ^ 0xD1CE),
         );
       } catch (error) {
@@ -590,6 +590,9 @@ Future<int> _resolveAllConflicts(
   }
   var index = cycleStart;
   for (final conflict in conflicts) {
+    // A conflict already resolved as dead_letter stays visible for
+    // manual review; the cyclic auto-resolution does not touch it.
+    if (conflict.resolution == 'dead_letter') continue;
     final resolution = cycle[index % cycle.length];
     index++;
     try {
@@ -702,7 +705,7 @@ Future<String> _exportConflictSatellite({
   final candidates = all
       .where(
         (e) =>
-            e.type != JournalType.importResolution &&
+            e.type != JournalType.import &&
             (e.flags & JournalFlag.disputable) == 0,
       )
       .toList();
@@ -802,7 +805,8 @@ Future<String> _exportConflictSatellite({
 
 /// Verifies the journal-copy ZIP by importing it into a second fresh
 /// database and checking invariants.
-Future<({bool verified, List<String> errors})> _verifyRoundtrip({
+Future<({bool verified, List<String> errors, Map<String, int> conflictCounts})>
+_verifyRoundtrip({
   required String journalCopyPath,
   required String originKey,
   required Directory verifyRoot,
@@ -813,7 +817,11 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
   final errors = <String>[];
   final file = File(journalCopyPath);
   if (!await file.exists()) {
-    return (verified: false, errors: ['journal copy ZIP is missing']);
+    return (
+      verified: false,
+      errors: ['journal copy ZIP is missing'],
+      conflictCounts: const <String, int>{},
+    );
   }
 
   var disputableCount = 0;
@@ -829,7 +837,11 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       }
     }
     if (eventsText == null) {
-      return (verified: false, errors: ['journal.ndjson missing from ZIP']);
+      return (
+        verified: false,
+        errors: ['journal.ndjson missing from ZIP'],
+        conflictCounts: const <String, int>{},
+      );
     }
     final positions = <int>{};
     final identities = <String>{};
@@ -891,7 +903,11 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
     await input.close();
   }
   if (errors.isNotEmpty) {
-    return (verified: false, errors: errors);
+    return (
+      verified: false,
+      errors: errors,
+      conflictCounts: const <String, int>{},
+    );
   }
 
   final verifier = await _NightscribeFixture.create(
@@ -911,7 +927,11 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       );
     } catch (e) {
       errors.add('import failed: $e');
-      return (verified: false, errors: errors);
+      return (
+        verified: false,
+        errors: errors,
+        conflictCounts: const <String, int>{},
+      );
     }
     if (importResult.errors.isNotEmpty) {
       errors.addAll(importResult.errors);
@@ -964,8 +984,15 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       );
     }
 
+    Map<String, int> conflictCounts = const {};
     if (testConflicts && errors.isEmpty) {
-      errors.addAll(await _testConflictResolution(verifier));
+      final conflictTest = await _testConflictResolution(verifier);
+      errors.addAll(conflictTest.errors);
+      conflictCounts = conflictTest.counts;
+      if (conflictCounts.isNotEmpty) {
+        // ignore: avoid_print
+        print('conflict resolution test: ${_fmtCounts(conflictCounts)}');
+      }
     }
 
     if (errors.isEmpty) {
@@ -994,7 +1021,11 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
       }
     }
 
-    return (verified: errors.isEmpty, errors: errors);
+    return (
+      verified: errors.isEmpty,
+      errors: errors,
+      conflictCounts: conflictCounts,
+    );
   } finally {
     await verifier.dispose();
   }
@@ -1004,13 +1035,14 @@ Future<({bool verified, List<String> errors})> _verifyRoundtrip({
 /// copies of eight random entries, then resolves them cyclically so
 /// each of keep_existing / choose_new / merge / dead_letter is used
 /// twice.
-Future<List<String>> _testConflictResolution(_NightscribeFixture verifier) async {
+Future<({List<String> errors, Map<String, int> counts})>
+_testConflictResolution(_NightscribeFixture verifier) async {
   final errors = <String>[];
   final entries = await verifier.journal.repository.all();
   final candidates = entries
       .where(
         (e) =>
-            e.type != JournalType.importResolution &&
+            e.type != JournalType.import &&
             (e.flags & JournalFlag.disputable) == 0,
       )
       .toList();
@@ -1018,7 +1050,7 @@ Future<List<String>> _testConflictResolution(_NightscribeFixture verifier) async
     errors.add(
       'conflict test: not enough candidates (${candidates.length} < 8)',
     );
-    return errors;
+    return (errors: errors, counts: const <String, int>{});
   }
 
   final rng = Random(0xBEEF);
@@ -1037,6 +1069,7 @@ Future<List<String>> _testConflictResolution(_NightscribeFixture verifier) async
   ]..shuffle(rng);
 
   final before = await _countResolutionMethods(verifier.journal);
+  final counts = <String, int>{};
 
   final conflictIds = <int>[];
   final conflictMethods = <String>[];
@@ -1071,8 +1104,8 @@ Future<List<String>> _testConflictResolution(_NightscribeFixture verifier) async
     try {
       String? mergedBody;
       if (method == 'merge') {
-        final unresolved =
-            await verifier.journal.repository.unresolvedImportConflicts();
+        final unresolved = await verifier.journal.repository
+            .unresolvedImportConflicts();
         final match = unresolved.where((c) => c.id == id).toList();
         if (match.isEmpty) {
           errors.add('conflict test: conflict $id vanished before merge');
@@ -1091,8 +1124,8 @@ Future<List<String>> _testConflictResolution(_NightscribeFixture verifier) async
     }
   }
 
-  final unresolved =
-      await verifier.journal.repository.unresolvedImportConflicts();
+  final unresolved = await verifier.journal.repository
+      .unresolvedImportConflicts();
   if (unresolved.length != 2) {
     errors.add(
       'conflict test: expected 2 unresolved (dead_letter), '
@@ -1108,22 +1141,27 @@ Future<List<String>> _testConflictResolution(_NightscribeFixture verifier) async
     'dead_letter',
   ]) {
     final delta = (after[m] ?? 0) - (before[m] ?? 0);
+    counts[m] = delta;
     if (delta != 2) {
-      errors.add(
-        'conflict test: expected 2 new "$m" resolutions, got $delta',
-      );
+      errors.add('conflict test: expected 2 new "$m" resolutions, got $delta');
     }
   }
 
-  return errors;
+  return (errors: errors, counts: counts);
 }
 
-/// Counts importResolution events by method in [journal].
+/// Formats a per-method count map for the console line.
+String _fmtCounts(Map<String, int> counts) {
+  final keys = counts.keys.toList()..sort();
+  return keys.map((k) => '$k=${counts[k]}').join(', ');
+}
+
+/// Counts import events by method in [journal].
 Future<Map<String, int>> _countResolutionMethods(JournalLayer journal) async {
   final all = await journal.repository.all();
   final counts = <String, int>{};
   for (final e in all) {
-    if (e.type != JournalType.importResolution) continue;
+    if (e.type != JournalType.import) continue;
     try {
       final decoded = jsonDecode(e.body);
       if (decoded is Map<String, dynamic>) {

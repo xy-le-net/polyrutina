@@ -10,7 +10,8 @@ were lost; they are restored here as far as memory and the current code allow.
 Related documents: [`SYNC.md`](SYNC.md) — server synchronization,
 [`CONVENTIONS.md`](CONVENTIONS.md) — agreed boundaries,
 [`GLOSSARY.md`](GLOSSARY.md) — terms, [`AGENTS.md`](../AGENTS.md) — the working
-group. The Russian original is [`ARTEL_RU.md`](ARTEL_RU.md).
+group, [`../tools/TOOLS.md`](../tools/TOOLS.md) — developer tooling. The
+Russian original is [`ARTEL_RU.md`](ARTEL_RU.md).
 
 ## What an artel is
 

@@ -10,7 +10,7 @@
 Связанные документы: [`SYNC.md`](SYNC.md) — серверная синхронизация,
 [`CONVENTIONS.md`](CONVENTIONS.md) — согласованные границы,
 [`GLOSSARY.md`](GLOSSARY.md) — термины, [`AGENTS.md`](../AGENTS.md) — рабочая
-группа.
+группа, [`../tools/TOOLS.md`](../tools/TOOLS.md) — инструментарий разработчика.
 
 ## Что такое артель
 

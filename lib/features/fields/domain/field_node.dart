@@ -1,13 +1,13 @@
 // Field graph node referenced by RoutineLayer, TraceLayer, and FieldTree.
 
-class FieldNode {
+class field {
   final int id;
   String name;
   List<int> parents;
   List<int> children;
   bool isRoot;
 
-  FieldNode({
+  field({
     required this.id,
     this.name = '',
     List<int>? parents,
@@ -24,10 +24,10 @@ class FieldNode {
     'is_root': isRoot,
   };
 
-  factory FieldNode.fromJson(Map<String, dynamic> json) {
+  factory field.fromJson(Map<String, dynamic> json) {
     final id = (json['id'] as num?)?.toInt();
-    if (id == null) throw const FormatException('FieldNode: missing id');
-    return FieldNode(
+    if (id == null) throw const FormatException('field: missing id');
+    return field(
       id: id,
       name: json['name'] as String? ?? '',
       parents:

@@ -117,7 +117,6 @@ class NightscribeInjectionConfig {
   }
 }
 
-
 /// Writes one injected failure row of [type] and [kind] in [mode],
 /// stamped at [at]. The row is stamped with [at] via `log(time: at)`,
 /// which marks it `nightscribe`.
@@ -155,7 +154,7 @@ Future<InjectedFailure?> injectOneFailure(
   const kinds = <(int, String)>[
     (JournalType.routine, 'routine'),
     (JournalType.trace, 'trace'),
-    (JournalType.fieldNode, 'field'),
+    (JournalType.field, 'field'),
   ];
   final (type, kind) = kinds[rng.nextInt(kinds.length)];
   final mode = rng.nextBool() ? 'noop' : 'disputable';
@@ -281,7 +280,7 @@ Future<NightscribeInjectionReport> runInjections({
     failures.add(
       await _injectOne(
         layers,
-        JournalType.fieldNode,
+        JournalType.field,
         'field',
         i.isEven ? 'noop' : 'disputable',
         at,

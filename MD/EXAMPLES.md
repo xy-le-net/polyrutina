@@ -104,7 +104,7 @@ with three always-present sections, empty when there is nothing to report:
     {
       "source_journal_id": 43,
       "source_key": "…0123456789abcdef.00000000000000000043",
-      "projection": "fieldNode",
+      "projection": "field",
       "action": "rename_typo",
       "type": 5,
       "flags": 0,

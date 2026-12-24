@@ -35,13 +35,13 @@ class JsonFieldRepository implements FieldRepository {
         throw const FormatException('Invalid field cache');
       }
 
-      final nodes = <FieldNode>[];
+      final nodes = <field>[];
       final rawNodes = decoded['nodes'];
       if (rawNodes is List) {
         for (final rawNode in rawNodes) {
           if (rawNode is! Map) continue;
           try {
-            nodes.add(FieldNode.fromJson(Map<String, dynamic>.from(rawNode)));
+            nodes.add(field.fromJson(Map<String, dynamic>.from(rawNode)));
           } on FormatException catch (error) {
             _logMalformedNode(error);
           } on TypeError catch (error) {
@@ -68,7 +68,7 @@ class JsonFieldRepository implements FieldRepository {
   @override
   Future<void> save({
     required int? activeFieldId,
-    required List<FieldNode> nodes,
+    required List<field> nodes,
     required int lastJournalId,
   }) async {
     final data = {

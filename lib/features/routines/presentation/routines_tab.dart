@@ -105,7 +105,7 @@ class _FieldTreePlan {
     required this.groupItems,
   });
 
-  final FieldNode node;
+  final field node;
   final int depth;
   final bool expanded;
   final bool hasChildren;
@@ -324,7 +324,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     int? excludeId,
     bool excludeDescendants = false,
     Set<int>? selectedIds,
-    required void Function(FieldNode) onTap,
+    required void Function(field) onTap,
     IconData? rootIcon,
     IconData? childIcon,
   }) {
@@ -376,7 +376,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     int? excludeId,
     bool excludeDescendants = false,
     Set<int>? selectedIds,
-    required void Function(FieldNode) onTap,
+    required void Function(field) onTap,
   }) {
     final fieldLayer = ref.read(fieldLayerProvider);
     final roots = fieldLayer.nodes.values.where((n) => n.isRoot).toList()
@@ -1491,7 +1491,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
   // Branch plate: a plain LinkText with a chevron icon (no plate, no
   // rim). The icon shows the expand/collapse state; the text is the
   // branch name. Long-press opens the node actions.
-  Widget _branchLink(FieldNode node, {required bool expanded}) {
+  Widget _branchLink(field node, {required bool expanded}) {
     final i18n = ref.read(i18nProvider)!;
     return LinkText(
       text: node.name.isEmpty ? i18n.t('field.root') : node.name,

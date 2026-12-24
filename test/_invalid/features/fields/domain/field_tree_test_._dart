@@ -11,14 +11,14 @@ import 'package:polyrutina/features/fields/domain/field_tree.dart';
 /// Builds a map of nodes with the given ids and (child -> parents)
 /// topology. Children lists are filled from parents to keep the map
 /// reciprocal, matching what FieldLayer maintains at runtime.
-Map<int, FieldNode> _graph(Map<int, List<int>> parentsByChild) {
-  final out = <int, FieldNode>{};
+Map<int, field> _graph(Map<int, List<int>> parentsByChild) {
+  final out = <int, field>{};
   for (final id in parentsByChild.keys) {
-    out[id] = FieldNode(id: id);
+    out[id] = field(id: id);
   }
   for (final entry in parentsByChild.entries) {
     for (final parentId in entry.value) {
-      out.putIfAbsent(parentId, () => FieldNode(id: parentId));
+      out.putIfAbsent(parentId, () => field(id: parentId));
     }
   }
   for (final entry in parentsByChild.entries) {

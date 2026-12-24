@@ -6,7 +6,8 @@ they are called. The row format and sequence allocation follow the agreed
 conventions in [`CONVENTIONS.md`](CONVENTIONS.md); the projection and
 diagnostic flow is in [`ARCHITECTURE.md`](ARCHITECTURE.md); the terms are in
 [`GLOSSARY.md`](GLOSSARY.md); the server-side event log design is in
-[`SYNC.md`](SYNC.md).
+[`SYNC.md`](SYNC.md); tooling is in
+[`../tools/TOOLS.md`](../tools/TOOLS.md).
 
 ## Journal row format
 
@@ -30,7 +31,7 @@ historical `time` is explicitly passed for replay; a passed `time` also sets
 `JournalFlag.nightscribe` on the row.
 
 `JournalType` identifiers: trace 0, routine 1, timer 2, actor 3, bort 4,
-fieldNode 5, template 6, importResolution 7.
+field 5, template 6, import 7.
 
 `JournalFlag` bit order: `urgent` 0, `emergency` 1, `important` 2, `busted` 3,
 `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8.
@@ -145,7 +146,7 @@ These entries are written during archive import.
 | import_trace_text | `{"action": "import_trace_text", "slot": "...", "text": "...", "parents": [...], "field_parents": [...]}` | A text trace is imported |
 | import_trace_checklist | `{"action": "import_trace_checklist", "slot": "...", "items": [...], "parents": [...], "field_parents": [...]}` | A checklist trace is imported |
 | import_trace_file | `{"action": "import_trace_file", "object_id": ..., "slot": "...", "file": {"kind": "...", "path": "...", "name": "..."}}` | A media file is imported |
-| import_resolution | `{"action": "resolve_import_conflict", "resolution": "keep_existing" or "choose_new" or "merge" or "dead_letter", "origin_key": "...", "seq": ..., "source_id": ..., "time": ..., "flags": ..., "body": ...}` | An import conflict is resolved; written with type `importResolution` and `JournalFlag.correction` |
+| import_resolution | `{"action": "resolve_import_conflict", "resolution": "keep_existing" or "choose_new" or "merge" or "dead_letter", "origin_key": "...", "seq": ..., "source_id": ..., "time": ..., "flags": ..., "body": ...}` | An import conflict is resolved; written with type `import` and `JournalFlag.correction` |
 
 An imported entry with an existing source identity is inserted through
 `insertWithIdentity`; a conflict is recorded in `journal_import_conflicts`
@@ -204,9 +205,9 @@ feature layer state. It:
   `update_items` are accepted, unknown actions are a `noop` diagnostic.
 - **routine (1)**: `{"action": "create" | "rename" | "delete" | "restore" | "set_flags" | "set_schedule" | "set_repeat" | "clear_repeat" | "answer_tick" | "snooze_tick" | "attach_to_field" | "detach_from_field" | "set_completed" | "set_block_time" | "toggle_block" | "pause_block" | "duplicate_routine", ...}`; legacy `set_notice`/`clear_notice` are `noop`; an unrecognized action is a `noop` diagnostic.
 - **actor (3)**: `{"action": "shift_start" | "shift_stop" | "period_month" | "first_launch" | "set_role" | ...}`.
-- **fieldNode (5)**: `{"action": "create" | "rename" | "attach" | "detach" | "delete", ...}`; an unrecognized action is a `noop` diagnostic.
+- **field (5)**: `{"action": "create" | "rename" | "attach" | "detach" | "delete", ...}`; an unrecognized action is a `noop` diagnostic.
 - **template (6)**: varies by operation.
-- **importResolution (7)**: `{"action": "resolve_import_conflict", "resolution": "keep_existing" | "choose_new" | "merge" | "dead_letter", "origin_key": "...", "seq": ..., "source_id": ..., "time": ..., "flags": ..., "body": ...}`.
+- **import (7)**: `{"action": "resolve_import_conflict", "resolution": "keep_existing" | "choose_new" | "merge" | "dead_letter", "origin_key": "...", "seq": ..., "source_id": ..., "time": ..., "flags": ..., "body": ...}`.
 
 ## Sequence allocation
 

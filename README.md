@@ -79,7 +79,9 @@ documentation audits), `prepare` (clean, pub get, analyze), `build`
 `test/_invalid/` and are recorded in `tools/audit/test.md`; `--repass`
 restores fixed tests), and `full` (the whole sequence with a summary).
 `tools/audit/libmap.dart` and `tools/audit/links.dart` produce the
-documentation audit reports. details in [`MD/TOOLS.md`](MD/TOOLS.md).
+documentation audit reports; `tools/nightscribe/` is the deterministic
+test-data generator. details in [`tools/TOOLS.md`](tools/TOOLS.md) and
+[`tools/nightscribe/NIGHTSCRIBE.md`](tools/nightscribe/NIGHTSCRIBE.md).
 
 **current status.** local journal, routine/field/trace projections, timers,
 scheduling, repeat series, traces and media, calendar, shift accounting, ZIP
@@ -126,9 +128,12 @@ overview, the change log, and the agent operating instruction:
   event-sourced exchange, global sequence, archivist and herald, snapshots,
   signatures and roles, per-artel isolation, infrastructure requirements,
   open decisions.
-- [`MD/TOOLS.md`](MD/TOOLS.md) — developer tooling: the `go.dart` commands,
-  quarantine and ledger, `--repass`, build and APK rename, audit reports, and
-  typical sequences.
+- [`tools/TOOLS.md`](tools/TOOLS.md) — developer tooling: the `go.dart`
+  commands, quarantine and ledger, `--repass`, build and APK rename, audit
+  reports, nightscribe, and typical sequences.
+- [`tools/nightscribe/NIGHTSCRIBE.md`](tools/nightscribe/NIGHTSCRIBE.md) —
+  the deterministic test-data generator (draft): composition, configuration,
+  quotas, passes, injections, DLO, satellite, verifier, extractor.
 - [`MD/GLOSSARY.md`](MD/GLOSSARY.md) — domain terms (routine, block, field,
   trace, tick-list, slot, shift, flag, journal, diagnostics, artel roles) with
   the meanings used in the project, naming conventions, repository map, and

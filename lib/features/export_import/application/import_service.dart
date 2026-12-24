@@ -263,7 +263,7 @@ class ArchiveImportService {
             final name = f['name'] as String? ?? '';
             final isRoot = f['is_root'] as bool? ?? false;
 
-            FieldNode? existing;
+            field? existing;
             for (final node in app.fieldLayer.nodes.values) {
               if (node.isRoot == isRoot && node.name == name) {
                 existing = node;
@@ -274,7 +274,7 @@ class ArchiveImportService {
               fieldIdMap[oldId] = existing.id;
             } else {
               final newId = await app.journal.log(
-                type: JournalType.fieldNode,
+                type: JournalType.field,
                 body: jsonEncode({
                   'action': 'create',
                   'name': name,
@@ -302,7 +302,7 @@ class ArchiveImportService {
               final newParentId = fieldIdMap[oldParentId];
               if (newParentId != null) {
                 await app.journal.log(
-                  type: JournalType.fieldNode,
+                  type: JournalType.field,
                   body: jsonEncode({
                     'action': 'attach',
                     'id': newId,
@@ -542,9 +542,10 @@ class ArchiveImportService {
             sourcePath: item.sourcePath,
             localPath: localPath,
           );
-          savedMappings.add(
-            (originKey: item.originKey, sourcePath: item.sourcePath),
-          );
+          savedMappings.add((
+            originKey: item.originKey,
+            sourcePath: item.sourcePath,
+          ));
         }
         // Progress: report every 5% of the journal rows being inserted.
         final totalRows = needsImport.length;
@@ -793,7 +794,17 @@ Future<void> _applyParsed(
 /// media by kind across the live layers. Used to compute the deltas
 /// reported after a journal-copy import (the archive carries no state
 /// manifest, so the counts come from the projection before/after).
-({int routines, int fields, int text, int checklist, int audio, int photo, int video, int file, int geo})
+({
+  int routines,
+  int fields,
+  int text,
+  int checklist,
+  int audio,
+  int photo,
+  int video,
+  int file,
+  int geo,
+})
 _layerCounts(ExportContext app) {
   var routines = 0;
   for (final r in app.routineLayer.routines) {

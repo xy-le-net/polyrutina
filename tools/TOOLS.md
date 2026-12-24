@@ -2,7 +2,11 @@
 
 Developer-only Dart entry points under `tools/`. They are not shipped with the
 app. Everything runs from the repository root; on Windows the Flutter tools
-resolve to their `.bat` shims through the shell.
+resolve to their `.bat` shims through the shell. Related:
+[`nightscribe/NIGHTSCRIBE.md`](nightscribe/NIGHTSCRIBE.md) — the test-data
+generator; [`../MD/ARCHITECTURE.md`](../MD/ARCHITECTURE.md) — the
+implementation; [`../MD/LIBMAP.md`](../MD/LIBMAP.md) — the `lib/` inventory;
+[`../MD/ROADMAP.md`](../MD/ROADMAP.md) — the work plan.
 
 ## Single starter
 
@@ -95,6 +99,25 @@ distributed by hand.
   with broken links and missing paths.
 - `tools/audit/test.dart` — test runner and quarantine auditor (see Quarantine,
   The ledger, `--repass`).
+
+## Nightscribe
+
+`tools/nightscribe/` — the deterministic test-data generator and smoke harness
+(it replaced pisar, which replaced argen). It is not shipped with the app and
+is for the developer only: it fills the journal, layers, and media with
+synthetic data in volume and shapes close to real field work, for verifying
+export, compaction, import, and projections. Runs:
+
+    flutter test tools/nightscribe/nightscribe_smoker.dart
+    flutter test tools/nightscribe/nightscribe.dart
+    dart tools/nightscribe/nightscribe_extractor.dart
+
+Configuration is in `nightscribe_config.dart` / `nightscribe_config.json`;
+state in `nightscribe_state.json`; the three smoke passes are `clean`, `raw`,
+and `dirty`; injections are `noop`/`disputable` and import conflicts; DLO has
+three sections; the dirty pass writes a conflict satellite and the verifier
+tests all four resolution methods. The full description is in
+[`nightscribe/NIGHTSCRIBE.md`](nightscribe/NIGHTSCRIBE.md) (draft).
 
 ## Typical sequences
 

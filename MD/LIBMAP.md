@@ -23,8 +23,9 @@ source of truth and generate this file.
 | [`../lib/shared/`](../lib/shared) | Reusable application helpers and UI components that are not owned by one feature. |
 | [`../lib/.gitignore`](../lib/.gitignore) | Ignore rules for files created under `lib/`. |
 
-Developer tooling under `tools/` is described in [`TOOLS.md`](TOOLS.md), not in
-this map. Most feature directories use `domain/` for models and rules,
+Developer tooling under `tools/` is described in
+[`../tools/TOOLS.md`](../tools/TOOLS.md), not in this map; the test-data
+generator in [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md). Most feature directories use `domain/` for models and rules,
 `application/` for feature operations/state/ports, `data/` for persistence or
 integration adapters, and `presentation/` for screens and widgets. A feature
 may omit layers it does not need; for example, `days` currently has
@@ -213,7 +214,7 @@ string), `flags`, `createdAt`. `copyWith` changes the body only.
 last modified: 2026-12-18 22:14.
 
 `JournalType` — stable numeric event IDs (trace 0, routine 1, timer 2, actor 3,
-bort 4, fieldNode 5, template 6, importResolution 7) with `active`/`all` lists.
+bort 4, field 5, template 6, import 7) with `active`/`all` lists.
 `JournalFlag` — bit flags in order: `urgent` 0, `emergency` 1, `important` 2,
 `busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7,
 `nightscribe` 8; `fromServer` and `serviceMask` are gone, `synced` is merged
@@ -451,7 +452,7 @@ field id, root id).
 last modified: 2026-12-17 21:29.
 
 `FieldLayer extends ChangeNotifier implements FieldAccess` — journal projection
-for field nodes (type `fieldNode`). `init()` registers with the journal;
+for field nodes (type `field`). `init()` registers with the journal;
 `_applyEntry` replays create/rename/attach/detach/delete, recording an
 unrecognized action as a `noop` diagnostic (`reportNoop`); a damaged body
 throws and the journal marks the row `disputable`. `setActiveField` tracks
@@ -487,14 +488,14 @@ position; malformed → empty cache + debug log.
 
 last modified: 2026-12-02 17:18.
 
-`FieldNode` — one field-tree node: id, name, parent ids (multi-parent),
+`field` — one field-tree node: id, name, parent ids (multi-parent),
 `createdAt`, `sourceKey`; JSON round-trip.
 
 **[`../lib/features/fields/domain/field_tree.dart`](../lib/features/fields/domain/field_tree.dart)** — DAG link operations and cycle/consistency checks.
 
 last modified: 2026-12-02 17:18.
 
-`FieldTree` — pure static tree rules over a `Map<int, FieldNode>`: `canAttach`
+`FieldTree` — pure static tree rules over a `Map<int, field>`: `canAttach`
 (cycle check), `attach`, `detach`, `remove`, `isDescendant`.
 
 ### `features/routines/`
@@ -653,8 +654,6 @@ precedes the date when a repeat is set and taps through `onEditSchedule`; the
 checklist chip opens the last open checklist (`ChecklistScreen`) or the card;
 media chips open `MediaViewer` at the last file of their kind; the ticker time
 is positioned by handedness.
-
-**[`../lib/features/routines/presentation/icon_contexts.dart`](../lib/features/routines/presentation/icon_contexts.dart)** — Catalogue of icon contexts: flags, root pult, Rubka, list, plate, block, tally.
 
 last modified: 2026-12-23 12:45.
 
@@ -1231,7 +1230,8 @@ the dialog scaffolding.
 - For overall boundaries and journal/data flow, use
   [`ARCHITECTURE.md`](ARCHITECTURE.md).
 - For developer tooling (`go.dart`, audits, quarantine, builds), use
-  [`TOOLS.md`](TOOLS.md).
+  [`../tools/TOOLS.md`](../tools/TOOLS.md); for the test-data generator, use
+  [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md).
 - To generate a test journal for manual validation, run
   [`../tools/nightscribe/nightscribe_smoker.dart`](../tools/nightscribe/nightscribe_smoker.dart);
   see its header for parameters.
