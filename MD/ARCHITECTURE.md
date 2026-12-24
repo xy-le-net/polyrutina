@@ -93,8 +93,10 @@ Credential Manager. The database stores a fingerprint to detect a missing or
 changed protected identity, and startup fails explicitly on mismatch rather
 than reassigning existing entries. A new empty database receives a fresh
 origin, even when Windows retains a credential from a removed database.
-Pre-release database compatibility is dropped: until release the schema
-changes without migration shims, and existing databases are not migrated.
+Pre-release database compatibility is dropped: the schema is whatever the
+current code defines; on `onUpgrade` from an old schema a `StateError` is
+thrown with advice to recreate the database. A fresh database starts with the
+current schema; there is no migration path from older versions.
 
 The journal is the source of replayable routine, field, and trace changes.
 Feature repositories also persist JSON snapshots to speed up startup:
@@ -155,6 +157,11 @@ original `origin_key` and `seq`; a conflict or exception is reported in
 diagnostics or by unresolved import conflicts, because conflicts are
 self-sufficient (`existing_*` columns).
 
+`JournalType` identifiers: trace 0, routine 1, timer 2, actor 3, bort 4,
+field 5, template 6, import 7, dispute 8. `field` (was `fieldNode`) and
+`import` (was `importResolution`) are renamed; `dispute` is new (server sync
+conflicts).
+
 ## DLO and conflict export
 
 Diagnostics and unresolved import conflicts are exported together as one JSON
@@ -179,7 +186,7 @@ Import conflicts are reviewed one at a time in
 `../lib/features/export_import/presentation/import_conflict_dialog.dart`, which
 returns an `ImportConflictChoice` with one of `keep_existing`, `choose_new`,
 `merge`, or `dead_letter`. `JournalLayer.resolveImportConflict` writes an
-`import` journal event with `resolvedBy` and the `JournalFlag.correction`
+`importResolution` journal event with `resolvedBy` and the `JournalFlag.correction`
 flag and reloads resolution overrides; a `dead_letter` resolution leaves
 `resolved_at` NULL so the conflict stays visible. The `merge` resolution
 requires a caller-supplied merged body.
@@ -204,16 +211,18 @@ reported in 5% sections of the rows.
 ## Server synchronization (in design)
 
 Server synchronization is in design; the whitepaper, requirements, and open
-decisions are in [`SYNC.md`](SYNC.md). In brief: the server is the source of
-truth for the shared journal and stores an append-only event log; it assigns
-a global sequence while keeping each event's `origin_key.seq`, and clients
-pull by cursor and mark a local event synchronized by the presence of the
-global key. The server has two roles: the archivist (history from birth, raw
-events, month blocks) and the herald (operational projections and snapshots).
-Devices sign events with an Ed25519 key; role changes are signed journal
-events; artels are isolated by `artel_id`; media lives in MinIO. There is no
-LWW and no CRDT: both conflicting facts stay in the journal and are applied in
-server order.
+decisions are in [`SYNC.md`](SYNC.md); the contract and schema are in
+[`SYNC_API.md`](SYNC_API.md). In brief: the server is the source of truth for
+the shared journal and stores an append-only event log; it assigns a global
+sequence while keeping each event's `origin_key.seq`, and clients pull by
+cursor and mark a local event synchronized by the presence of the global key.
+The server has two roles: the archivist (history from birth, raw events, month
+blocks) and the herald (operational projections and snapshots). Devices sign
+events with an Ed25519 key; role changes are signed journal events; artels are
+isolated by `artel_id`; media lives in MinIO. There is no LWW and no CRDT: both
+conflicting facts stay in the journal; a conflicting incoming event is muted
+and disputed, and the server writes a `dispute` event signed with the server
+key.
 
 ## Main domain projections
 
@@ -262,10 +271,15 @@ respective feature.
   and `sign`.
 - **Signal borders and glyphs.** A selected or confirming pult takes the
   counter-signal middle ring; `LinkText` takes an inner counter-signal rim
-  (1.5×, without growing the plate). `icon_contexts.dart` is the catalogue of
-  icon contexts (`kIconContexts`, `currentIcon`, `currentSign`), shown in
-  `rubka_tech.dart` without bit numbers; tally contexts are reserved for the
-  planned tick-lists.
+  (1.5×, without growing the plate).
+- **Icons and catalogue.** `icon_contexts.dart` was removed (the icon catalogue
+  is gone); `rubka_tech.dart` is currently a placeholder («потрачено»). Flag
+  icons live in `routine_flags.dart` (`urgent` → `Icons.flag`, `emergency` →
+  `Icons.local_fire_department`, `important` → `Icons.star`, `complex` →
+  `Icons.fitness_center`); `busted` is not in the routine menu; `disputable` is
+  a journal mark and does not enter the pult. App icon choice is deferred;
+  tally icon contexts were planned and are to be re-added when the catalogue
+  returns.
 - **Paths and links.** `LinkText` gained `color`/`bgColor`, `plain`,
   `onLongPress`, and `truncate`; the tap area is the plate body only.
   `LinkPath` wraps plain links with ellipsis and a gap of `caption * 0.1`.
@@ -290,6 +304,15 @@ respective feature.
   `i18n`. `main.dart` handles shade actions (`_applyShadeAction`), shows the
   missed-tick count in the body when `N > 1`, shows the alpha label from
   `PackageInfo`, and closes the pult sheet on back/Escape.
+- **Permission toggles.** Four flags in `OperationalLayer`:
+  `notificationsEnabled`, `cameraEnabled`, `microphoneEnabled`,
+  `geolocationEnabled` (default true; persisted in `operational_layer.json`).
+  Gates: `NotificationService.enabled` (at disable — `cancelAll()`, the OS
+  permission is not revoked; `cancel*` not gated); `media_picker` (camera),
+  `audio_dialog` (microphone), `geo_picker` (geolocation). `RubkaPermissions`
+  shows a two-state checkbox (`enabled && granted`); a tap toggles the flag;
+  the UX mechanism (request/settings on enabling without an OS permission;
+  long press → system settings) is not yet applied.
 - **Tooling.** `tools/go.dart` is the single starter (`check`, `prepare`,
   `build`, `quarantine`, `full`); audits are under `tools/audit/`; nightscribe
   under `tools/nightscribe/`; see [`../tools/TOOLS.md`](../tools/TOOLS.md) and
@@ -306,7 +329,7 @@ flowchart LR
   Journal --> FieldProjection["FieldLayer projection"]
   Journal --> TraceProjection["TraceLayer projection"]
   RoutineProjection --> Routine["Routine"]
-  FieldProjection --> Field["field"]
+  FieldProjection --> Field["FieldNode"]
   TraceProjection --> Trace["Trace"]
 
   Routine -->|contains| Blocks["RoutineBlock list"]

@@ -21,7 +21,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
 
   final FieldRepository _repository;
   @override
-  final Map<int, field> nodes = {};
+  final Map<int, Field> nodes = {};
   @override
   int? rootId;
   int? activeFieldId;
@@ -113,7 +113,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
         final isRoot = data['is_root'] as bool? ?? false;
 
         if (!nodes.containsKey(id)) {
-          nodes[id] = field(
+          nodes[id] = Field(
             id: id,
             name: name,
             parents: parents,
@@ -191,7 +191,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     notifyListeners();
   }
 
-  Future<field> createRootIfNeeded(
+  Future<Field> createRootIfNeeded(
     JournalLayer journal, {
     String name = 'Field',
     int? at,
@@ -214,14 +214,14 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     // reference; _applyEntry guards against double creation.
     final existing = nodes[id];
     if (existing != null) return existing;
-    final node = field(id: id, name: name, parents: const [], isRoot: true);
+    final node = Field(id: id, name: name, parents: const [], isRoot: true);
     nodes[id] = node;
     rootId ??= id;
     activeFieldId ??= id;
     return node;
   }
 
-  Future<field> createField(
+  Future<Field> createField(
     JournalLayer journal,
     String name, {
     int? at,
@@ -236,13 +236,13 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     // See createRootIfNeeded: apply may lag behind log(), materialise.
     final existing = nodes[id];
     if (existing != null) return existing;
-    final node = field(id: id, name: name, parents: const [], isRoot: true);
+    final node = Field(id: id, name: name, parents: const [], isRoot: true);
     nodes[id] = node;
     activeFieldId ??= id;
     return node;
   }
 
-  Future<field> createNode(
+  Future<Field> createNode(
     JournalLayer journal, {
     required String name,
     required int parentId,
@@ -264,7 +264,7 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
     // skips existing ids, so the late apply is harmless.
     final existing = nodes[id];
     if (existing != null) return existing;
-    final node = field(id: id, name: name, parents: [parentId], isRoot: false);
+    final node = Field(id: id, name: name, parents: [parentId], isRoot: false);
     nodes[id] = node;
     nodes[parentId]?.children.add(id);
     return node;

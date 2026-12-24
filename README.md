@@ -5,8 +5,8 @@
 **purpose.** local-first Flutter application for routines, traces, and field
 work. Android and Windows are the exercised platforms. the ZIP archive is the
 manual exchange and merge mode; server synchronization is in design
-([`MD/SYNC.md`](MD/SYNC.md)), and real-time collaboration is the next stage
-after it.
+([`MD/SYNC.md`](MD/SYNC.md), [`MD/SYNC_API.md`](MD/SYNC_API.md)), and real-time
+collaboration is the next stage after it.
 
 **artel philosophy.** Polyrutina is built around the artel idea: a voluntary
 association of equals where every member sees the common result and everything
@@ -14,7 +14,8 @@ that was done, while editing rights are bounded by role. the guiding formula is
 «всё видно, не всё редактируемо»: the journal is the common memory, nothing is
 hidden, disputed records stay visible and are resolved in the open, and the
 roles — keeper, master, journeyman, apprentice — are measures of
-responsibility rather than power. see [`MD/ARTEL.md`](MD/ARTEL.md).
+responsibility rather than power. see [`MD/ARTEL.md`](MD/ARTEL.md) and its
+Russian counterpart [`MD/ARTEL_RU.md`](MD/ARTEL_RU.md).
 
 **journal and identity.** every journal row has an immutable `origin_key.seq`
 identity — the origin key of the database lineage, a period, and a 20-digit
@@ -24,7 +25,8 @@ Keystore on Android and by Windows Credential Manager on Windows; a lost or
 mismatched identity fails visibly and never relabels existing rows silently.
 sequence allocation is transactional with the journal insert; compaction never
 resets the counter or reuses values. pre-release database compatibility is
-dropped: until release the schema changes without migration shims.
+dropped: until release the schema changes without migration shims; on
+`onUpgrade` from an old schema a `StateError` is thrown.
 
 **data flow.** a user action calls an application-layer operation; the
 operation appends a typed JSON entry; `JournalLayer` pumps it to registered
@@ -44,7 +46,8 @@ and are rebuilt from the journal when missing, invalid, or replay-requiring.
 - Rubka: appearance, interface, technical icon catalogue, operational controls,
   local data, archive exchange, and DLO export.
 - operational settings: appearance, interface options, shift accounting,
-  operational time boundaries, drafts, and time-series history.
+  operational time boundaries, drafts, permission toggles, and time-series
+  history.
 - overdue notifications: acknowledge (ok), snooze for 15 minutes or an hour,
   and a missed-tick counter in the body.
 
@@ -62,15 +65,17 @@ action (wrong role or target) is muted and disputed; no projection degrades,
 pauses, or is retried. diagnostics and unresolved import conflicts are
 exported as one JSON document (version 2, three sections: `disputable`,
 `conflicts`, `noop`) from Rubka — a diagnostic hand-off, not a sync format.
-Rubka shows three diagnostic counters, each opening a list dialog.
+Rubka shows a diagnostics pult with bracketed counters, each opening a list
+dialog.
 
 **server synchronization (in design).** the server is the source of truth for
 the shared journal: an append-only event log where the server assigns a global
 sequence while keeping each event's `origin_key.seq`, with an archivist for
 history and a herald for operational projections and snapshots; device-signed
-events, role events in the journal, per-artel isolation, and MinIO for media.
-the draft whitepaper, requirements, and open decisions are in
-[`MD/SYNC.md`](MD/SYNC.md).
+events (Ed25519), role/grants events in the journal, do mute & dispute, per-artel
+isolation, and MinIO for media. the draft whitepaper, requirements, and open
+decisions are in [`MD/SYNC.md`](MD/SYNC.md); the contract and schema are in
+[`MD/SYNC_API.md`](MD/SYNC_API.md).
 
 **tooling.** `tools/go.dart` is the single starter: `check` (analyze and both
 documentation audits), `prepare` (clean, pub get, analyze), `build`
@@ -88,17 +93,19 @@ scheduling, repeat series, traces and media, calendar, shift accounting, ZIP
 exchange, compaction, immutable `origin_key.seq` identities, no-block
 diagnostics (`disputable`/`noop`), DLO version 2 and conflict export,
 import-conflict review, repeat controls and overdue actions, overlay sub-pult
-sheet, and the icon catalogue are implemented. `flutter analyze` passes;
-focused compaction, trace-replay, field-replay, and journal-rollback tests pass;
-the Android release APK builds. tests quarantined under `test/_invalid/` are to
-be rewritten. device verification of cold- and warm-start archive opening
+sheet, permission toggles, and the icon catalogue removed / tech block
+placeholder are implemented. `flutter analyze` passes; focused compaction,
+trace-replay, field-replay, and journal-rollback tests pass; the Android
+release APK builds. tests quarantined under `test/_invalid/` are to be
+rewritten. device verification of cold- and warm-start archive opening
 remains a follow-up.
 
 **known follow-ups.** serializing `reclaimSpace`; feature-memory atomicity on
 failed journal insert; duplicate `position` rejection in `journal.ndjson`;
 basename collisions in `_importZip`; `OperationalLayer.applySeriesMonth`
 rollback; performance baselines; rewriting quarantined tests; server
-synchronization design decisions in [`MD/SYNC.md`](MD/SYNC.md).
+synchronization design decisions in [`MD/SYNC.md`](MD/SYNC.md); nightscribe
+smoke-run findings.
 
 **documentation.** all project documentation lives under `MD/`, except this
 overview, the change log, and the agent operating instruction:
@@ -106,6 +113,13 @@ overview, the change log, and the agent operating instruction:
 - [`AGENTS.md`](AGENTS.md) — operating instruction for coding agents: working
   group, required reading, boundaries, journal identity, projection
   diagnostics, tools and checks, protocols.
+- [`MD/_2UI.md`](MD/_2UI.md) — onboarding brief for a UI agent: the project,
+  the rules, UI conventions, the APIs, the current state, what is pending,
+  the tools, the reading order.
+- [`MD/_2IO.md`](MD/_2IO.md) — onboarding brief for an IO agent: the project,
+  the rules, the journal model, the projections, diagnostics/DLO/compaction,
+  the server sync drafts, the current state, what is pending, the tools, the
+  reading order.
 - [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md) — current implementation: source
   layout, state and data flow, journal and persistence, projection
   diagnostics, DLO, archive exchange, main projections, domain relationships.
@@ -124,10 +138,14 @@ overview, the change log, and the agent operating instruction:
 - [`MD/ARTEL.md`](MD/ARTEL.md) — artel philosophy: transparency and bounded
   editing, roles (keeper, master, journeyman, apprentice), the journal as
   common memory, what the artel rejects (LWW, CRDT, hidden rules).
+- [`MD/ARTEL_RU.md`](MD/ARTEL_RU.md) — the Russian original of the artel
+  philosophy.
 - [`MD/SYNC.md`](MD/SYNC.md) — server synchronization whitepaper (draft):
   event-sourced exchange, global sequence, archivist and herald, snapshots,
   signatures and roles, per-artel isolation, infrastructure requirements,
   open decisions.
+- [`MD/SYNC_API.md`](MD/SYNC_API.md) — server synchronization contract and
+  database schema (draft; to be rewritten to the taken decisions).
 - [`tools/TOOLS.md`](tools/TOOLS.md) — developer tooling: the `go.dart`
   commands, quarantine and ledger, `--repass`, build and APK rename, audit
   reports, nightscribe, and typical sequences.
@@ -157,5 +175,7 @@ overview, the change log, and the agent operating instruction:
   and the house style of the Russian documentation.
 - [`MD/_INBOX.md`](MD/_INBOX.md) — register of incoming corrections for `.md`
   files: recorded first, then applied to the target, status updated.
+- [`MD/ACCESSIBILITY.md`](MD/ACCESSIBILITY.md) — accessibility (draft stub).
+- [`MD/HANDEDNESS.md`](MD/HANDEDNESS.md) — handedness rules (draft stub).
 - [`CHANGELOG.md`](CHANGELOG.md) — notable changes prepended at the top with
   date and time marks; the `[Unreleased]` section lists current work.

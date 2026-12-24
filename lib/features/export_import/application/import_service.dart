@@ -263,7 +263,7 @@ class ArchiveImportService {
             final name = f['name'] as String? ?? '';
             final isRoot = f['is_root'] as bool? ?? false;
 
-            field? existing;
+            Field? existing;
             for (final node in app.fieldLayer.nodes.values) {
               if (node.isRoot == isRoot && node.name == name) {
                 existing = node;

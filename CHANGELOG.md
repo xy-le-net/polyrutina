@@ -11,8 +11,39 @@ time mark; older entries are never reordered below newer ones.
 
 ## [Unreleased]
 
-### 2026-12-23 12:00 — linkPath, confirmations without a second dialog, icon and pult calibration; docs wave
+### 2026-12-24 12:00 — permission toggles, JournalType renames, pre-release DB drop, onboarding briefs
 
+- permissions: four flags in `OperationalLayer` (`notificationsEnabled`,
+  `cameraEnabled`, `microphoneEnabled`, `geolocationEnabled`; default true;
+  persisted); gates in `NotificationService` (`enabled`; `cancelAll()` on
+  disable, the OS permission is not revoked), `media_picker`, `audio_dialog`,
+  `geo_picker`; `RubkaPermissions` two-state checkbox; the UX mechanism
+  (request/settings on enabling without an OS permission; long press → system
+  settings) is pending.
+- `JournalType`: `field` (was `fieldNode`), `import` (was `importResolution`),
+  `dispute` (new, 8); `import` covers import and conflict resolution.
+- pre-release database compatibility dropped: `onUpgrade` from an old schema
+  throws `StateError`; `_upgradeToV7` removed; `database.g.dart` regenerated.
+- `icon_contexts.dart` removed; `rubka_tech.dart` is a placeholder; the app
+  icon is deferred.
+- `tools/nightscribe/NIGHTSCRIBE.md` added (draft); the extractor
+  (`extract.json`/`extract.md`); the smoke run passes with the recorded
+  numbers and open findings (media shares, `setRepeat`, schedule window,
+  `noop` with an empty `action`, `conflict_counts`).
+- `MD/TOOLS.md` moved to `tools/TOOLS.md`; links updated across the docs;
+  `MD/GTP.md` restored (local path removed).
+- onboarding briefs: `MD/_2UI.md`, `MD/_2IO.md` (referenced from `AGENTS.md`
+  and both READMEs).
+- `MD/SYNC.md` and `MD/SYNC_API.md` drafts; decisions recorded (signature
+  string v1, conflict by `(origin_key, origin_seq)`, `dispute` event signed
+  with the server key, `resolve_dispute`, `grants` in `roles`, Go with golden
+  tests, `N = 0`, per-artel DB, media prefix, limits, errors, client model).
+- docs wave: `ARCHITECTURE`, `LIBMAP`, `JOURNOPS`, `GLOSSARY`, `ROADMAP`,
+  `AGENTS`, `README`/`README_RU`, `ARTEL`/`ARTEL_RU`, `ADR` (newest-first
+  ordering; ADR-010), `EXAMPLES`, `_INBOX` cleared; `links` and `libmap`
+  clean; 19/19 tests pass; builds succeed.
+
+### 2026-12-23 12:00 — linkPath, confirmations without a second dialog, icon and pult calibration; docs wave
 Documentation is synchronized with the accumulated reports (2026-12-20…23):
 rules, artel philosophy, tooling, repeat series, field import, the libmap
 rename, and the server synchronization draft.

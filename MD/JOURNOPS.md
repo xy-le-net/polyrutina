@@ -6,8 +6,7 @@ they are called. The row format and sequence allocation follow the agreed
 conventions in [`CONVENTIONS.md`](CONVENTIONS.md); the projection and
 diagnostic flow is in [`ARCHITECTURE.md`](ARCHITECTURE.md); the terms are in
 [`GLOSSARY.md`](GLOSSARY.md); the server-side event log design is in
-[`SYNC.md`](SYNC.md); tooling is in
-[`../tools/TOOLS.md`](../tools/TOOLS.md).
+[`SYNC.md`](SYNC.md); tooling is in [`../tools/TOOLS.md`](../tools/TOOLS.md).
 
 ## Journal row format
 
@@ -31,7 +30,9 @@ historical `time` is explicitly passed for replay; a passed `time` also sets
 `JournalFlag.nightscribe` on the row.
 
 `JournalType` identifiers: trace 0, routine 1, timer 2, actor 3, bort 4,
-field 5, template 6, import 7.
+field 5, template 6, import 7, dispute 8. `field` (was `fieldNode`) and
+`import` (was `importResolution`) are renamed; `dispute` is new (server sync
+conflicts).
 
 `JournalFlag` bit order: `urgent` 0, `emergency` 1, `important` 2, `busted` 3,
 `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8.
@@ -40,8 +41,9 @@ The `fromServer` bit and `serviceMask` are gone; `synced` is merged into
 (⚒ U+2692), `disputable` is a row mark (⚠︎ U+26A0 U+FE0E).
 
 Pre-release database compatibility is dropped: the schema is whatever the
-current code defines; legacy upgrade branches and pre-v7 fallbacks are not
-maintained.
+current code defines; on `onUpgrade` from an old schema a `StateError` is
+thrown with advice to recreate the database. Legacy upgrade branches and
+pre-v7 fallbacks are not maintained.
 
 ## Operations
 
@@ -116,7 +118,7 @@ other action names are a `noop` diagnostic (forward compatibility).
 | deleteNode | `{"action": "delete", "id": ..., "reparent": ...}` | A node is deleted (reparents children) |
 
 An unrecognized field action is a `noop` diagnostic, as for routines and
-traces.
+traces. The layer is registered for type `field` (5).
 
 ### 5. Operational layer entries (OperationalLayer)
 
@@ -129,6 +131,7 @@ series data changes.
 | stopShift | `{"action": "shift_stop", "field_id": ...}` | A shift is stopped; optional `at` threaded as `time: at` |
 | period_month | `{"action": "period_month", "kind": "shift" or "bort", "field_id": ..., "year": ..., "month": ..., "days": {day: value, ...}}` | Monthly bort or shift series data is recorded; triggered by `applySeriesMonth` / `_logSeriesMonth` |
 | first_launch | `{"action": "first_launch"}` | App operational first-launch marker |
+| set_roles / set_grants | `{"action": "set_roles" \| "set_grants", ...}` | Role or grant changes (signed `actor` events; the keeper writes); applied by the projection over time |
 
 Known non-series actor actions (`shift_start`, `shift_stop`, `first_launch`)
 are silently skipped by the series projection; an unrecognized action is a
@@ -137,7 +140,9 @@ are silently skipped by the series projection; an unrecognized action is a
 
 ### 6. Import operations (ImportService)
 
-These entries are written during archive import.
+These entries are written during archive import. The type is `import` (7); it
+covers both import of external data and resolution of import conflicts (the
+latter with `JournalFlag.correction` and action `resolve_import_conflict`).
 
 | Operation | Body format | Circumstances |
 |---|---|---|
@@ -155,15 +160,17 @@ back saved media mappings through `deleteImportedMediaMapping`. An imported
 root becomes a regular field; the application root is neither reused nor
 renamed.
 
-### 7. Diagnostic and conflict records
+### 7. Diagnostic and conflict records; dispute events
 
-Recorded by the journal layer when a projection fails or an import conflict
-exists.
+Recorded by the journal layer when a projection fails, or by the server when
+an event conflicts with an existing one.
 
 | Record | Fields | Circumstances |
 |---|---|---|
 | diagnostic | `kind` (`disputable` or `noop`), `projection`, `stage`, `error`, `failed_at`, `action` (for `noop` only), plus source key and flags | A journal entry throws or carries an unreadable body (`disputable`), an action is unrecognized (`noop`), or an action is unauthorized by role or target (muted and disputed); stored in the repurposed `journal_dead_letters` table through `recordDiagnostic` |
 | import conflict | `existing_body`, `existing_type`, `existing_time`, `existing_flags`, `existing_source_id`, incoming body, keys, times, flags, types, `created_at` | An import conflict is detected; recorded in `journal_import_conflicts`; `resolved_at` stays in this table |
+| dispute event | `{"action": "disputable", "target": {"origin_key": "…", "origin_seq": 123, "global_id": 4711}, "conflict": {"origin_key": "…", "origin_seq": 124, "global_id": 4712}, "reason": "…"?}` | The server detects an incoming conflict and writes a `dispute` event (type `dispute`, 8) signed with the server key; the conflicting incoming event is muted and disputed (stored with `global_seq` and `disputable=true`, not applied) |
+| dispute resolution | `{"action": "resolve_dispute", ...}` | The keeper resolves a dispute; outcomes `keep_existing` or `dead_letter`; type `dispute` |
 
 Flag handling:
 
@@ -204,10 +211,11 @@ feature layer state. It:
   `JournalFlag.correction` flag; legacy actions `create`, `attach_file`,
   `update_items` are accepted, unknown actions are a `noop` diagnostic.
 - **routine (1)**: `{"action": "create" | "rename" | "delete" | "restore" | "set_flags" | "set_schedule" | "set_repeat" | "clear_repeat" | "answer_tick" | "snooze_tick" | "attach_to_field" | "detach_from_field" | "set_completed" | "set_block_time" | "toggle_block" | "pause_block" | "duplicate_routine", ...}`; legacy `set_notice`/`clear_notice` are `noop`; an unrecognized action is a `noop` diagnostic.
-- **actor (3)**: `{"action": "shift_start" | "shift_stop" | "period_month" | "first_launch" | "set_role" | ...}`.
+- **actor (3)**: `{"action": "shift_start" | "shift_stop" | "period_month" | "first_launch" | "set_roles" | "set_grants" | ...}`.
 - **field (5)**: `{"action": "create" | "rename" | "attach" | "detach" | "delete", ...}`; an unrecognized action is a `noop` diagnostic.
 - **template (6)**: varies by operation.
-- **import (7)**: `{"action": "resolve_import_conflict", "resolution": "keep_existing" | "choose_new" | "merge" | "dead_letter", "origin_key": "...", "seq": ..., "source_id": ..., "time": ..., "flags": ..., "body": ...}`.
+- **import (7)**: `{"action": "import_routine" | "import_field_node" | "import_trace_text" | "import_trace_checklist" | "import_trace_file" | "resolve_import_conflict", ...}`; the resolution carries `JournalFlag.correction`.
+- **dispute (8)**: `{"action": "disputable" | "resolve_dispute", "target": {...}, "conflict": {...}, "reason": "…"?}` (server-signed conflict marker and the keeper's resolution).
 
 ## Sequence allocation
 

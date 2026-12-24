@@ -6,21 +6,21 @@ import 'package:polyrutina/features/fields/domain/field_node.dart';
 class FieldTree {
   const FieldTree._();
 
-  static bool canAttach(Map<int, field> nodes, int childId, int parentId) {
+  static bool canAttach(Map<int, Field> nodes, int childId, int parentId) {
     final child = nodes[childId];
     if (child == null || nodes[parentId] == null) return false;
     if (child.parents.contains(parentId)) return false;
     return !isDescendant(nodes, parentId, childId);
   }
 
-  static bool attach(Map<int, field> nodes, int childId, int parentId) {
+  static bool attach(Map<int, Field> nodes, int childId, int parentId) {
     if (!canAttach(nodes, childId, parentId)) return false;
     nodes[childId]!.parents.add(parentId);
     nodes[parentId]!.children.add(childId);
     return true;
   }
 
-  static bool detach(Map<int, field> nodes, int childId, int parentId) {
+  static bool detach(Map<int, Field> nodes, int childId, int parentId) {
     final child = nodes[childId];
     final parent = nodes[parentId];
     if (child == null || parent == null || !child.parents.contains(parentId)) {
@@ -31,7 +31,7 @@ class FieldTree {
     return true;
   }
 
-  static field? remove(Map<int, field> nodes, int id) {
+  static Field? remove(Map<int, Field> nodes, int id) {
     final node = nodes.remove(id);
     if (node == null) return null;
     for (final parentId in node.parents) {
@@ -44,7 +44,7 @@ class FieldTree {
   }
 
   static bool isDescendant(
-    Map<int, field> nodes,
+    Map<int, Field> nodes,
     int potentialDescendant,
     int ancestor,
   ) {

@@ -4,9 +4,10 @@ This document describes user journeys supported by the current interface. It
 is a navigation guide, not a pixel-level specification; exact labels and
 layouts are localized and may change. The ZIP archive is the manual exchange
 and merge mode; server synchronization is in design
-([`SYNC.md`](SYNC.md)); real-time collaboration is the next stage after it.
-Agreed boundaries are in [`CONVENTIONS.md`](CONVENTIONS.md); the data flow
-behind these screens is in [`ARCHITECTURE.md`](ARCHITECTURE.md).
+([`SYNC.md`](SYNC.md), [`SYNC_API.md`](SYNC_API.md)); real-time collaboration
+is the next stage after it. Agreed boundaries are in
+[`CONVENTIONS.md`](CONVENTIONS.md); the data flow behind these screens is in
+[`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## App entry and navigation
 
@@ -192,9 +193,11 @@ Relevant code:
 2. Use the appearance section for theme and scale; the interface section for
    layout/language options; and the control section for operational behavior.
 3. Use the data section for archive exchange, diagnostics/DLO export, and
-   local-data tools. Permission controls are presented separately. The
-   technical block shows the icon catalogue (`kIconContexts`) without bit
-   numbers.
+   local-data tools. Permission controls are presented separately: four flags
+   (notifications, camera, microphone, geolocation) with a two-state checkbox
+   (`enabled && granted`); a tap toggles the flag; the API is gated when the
+   flag is off; the OS permission is never revoked. The technical block is a
+   placeholder (`rubka_tech.dart`) — the icon catalogue was removed.
 4. Settings are persisted as operational state; routine, field, and trace
    changes follow their feature data flows described in
    [`ARCHITECTURE.md`](ARCHITECTURE.md).
@@ -203,6 +206,7 @@ Relevant code: [`../lib/features/export_import/presentation/rubka_tab.dart`](../
 [`../lib/features/settings/presentation/rubka_interface.dart`](../lib/features/settings/presentation/rubka_interface.dart),
 [`../lib/features/settings/presentation/rubka_control.dart`](../lib/features/settings/presentation/rubka_control.dart),
 [`../lib/features/settings/presentation/rubka_appearance.dart`](../lib/features/settings/presentation/rubka_appearance.dart),
+[`../lib/features/settings/presentation/rubka_permissions.dart`](../lib/features/settings/presentation/rubka_permissions.dart),
 [`../lib/features/settings/presentation/rubka_tech.dart`](../lib/features/settings/presentation/rubka_tech.dart).
 
 ## Typical usage by activity type

@@ -25,11 +25,13 @@ source of truth and generate this file.
 
 Developer tooling under `tools/` is described in
 [`../tools/TOOLS.md`](../tools/TOOLS.md), not in this map; the test-data
-generator in [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md). Most feature directories use `domain/` for models and rules,
-`application/` for feature operations/state/ports, `data/` for persistence or
-integration adapters, and `presentation/` for screens and widgets. A feature
-may omit layers it does not need; for example, `days` currently has
-presentation code that reads other features' application state.
+generator in
+[`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md).
+Most feature directories use `domain/` for models and rules, `application/`
+for feature operations/state/ports, `data/` for persistence or integration
+adapters, and `presentation/` for screens and widgets. A feature may omit
+layers it does not need; for example, `days` currently has presentation code
+that reads other features' application state.
 
 ## App entry point
 
@@ -81,13 +83,14 @@ last modified: 2026-12-22 18:43.
 
 Static bridge to platform notifications (`flutter_local_notifications` on
 Android, `win_toast` on Windows). Two channels: silent `ongoing` (running
-routine/shift) and audible `overdue`. Key members: `init()`,
-`showOverdue`/`scheduleOverdueNotice`/`cancelOverdueNotice` (per-routine, ID
-range `200000+`, with ack/snooze labels), ongoing routine/shift notifications,
-`payloadNotifier` (tap payload for the app to consume),
-`consumePendingAction()`, `cancelShift`/`cancelRoutine`. Overdue actions:
-`actionAck`, `actionSnooze15`, `actionSnooze60`. Windows uses timers and
-signature dedup because toasts are not persistent.
+routine/shift) and audible `overdue`. Key members: `init()`, `enabled` (the
+gate; when disabled `cancelAll()`, the OS permission is not revoked; `cancel*`
+not gated), `showOverdue`/`scheduleOverdueNotice`/`cancelOverdueNotice`
+(per-routine, ID range `200000+`, with ack/snooze labels), ongoing
+routine/shift notifications, `payloadNotifier`, `consumePendingAction()`,
+`cancelShift`/`cancelRoutine`. Overdue actions: `actionAck`, `actionSnooze15`,
+`actionSnooze60`. Windows uses timers and signature dedup because toasts are
+not persistent.
 
 **[`../lib/core/application/providers.dart`](../lib/core/application/providers.dart)** — App-wide providers for the database, journal repository/layer, and ticker; also `dataRefreshTickProvider` with `bumpDataRefresh`.
 
@@ -127,10 +130,11 @@ nullable `action`, source key and flags, projection, stage, error, failed-at,
 attempts), `JournalImportConflicts` (with optional `resolvedAt` and
 self-sufficient `existing_*` columns), `JournalMediaMappings` (source media
 path → local path per origin). `JournalProjectionHealth` is dropped.
-Pre-release database compatibility is dropped: legacy upgrade branches and
-pre-v7 fallbacks are not maintained. `AppDb` opens SQLite lazily, creates type
-and identity indexes, and runs in-place migrations for the current schema.
-`database.g.dart` is the generated companion, not edited by hand.
+Pre-release database compatibility is dropped: on `onUpgrade` from an old
+schema a `StateError` is thrown with advice to recreate the database;
+`onCreate` creates the v7 schema from scratch. `AppDb` opens SQLite lazily,
+creates type and identity indexes. `database.g.dart` is the generated
+companion, not edited by hand.
 
 **[`../lib/core/data/database.g.dart`](../lib/core/data/database.g.dart)** — Generated Drift database code; regenerate from `database.dart`, do not edit by hand.
 
@@ -214,12 +218,13 @@ string), `flags`, `createdAt`. `copyWith` changes the body only.
 last modified: 2026-12-18 22:14.
 
 `JournalType` — stable numeric event IDs (trace 0, routine 1, timer 2, actor 3,
-bort 4, field 5, template 6, import 7) with `active`/`all` lists.
-`JournalFlag` — bit flags in order: `urgent` 0, `emergency` 1, `important` 2,
-`busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7,
-`nightscribe` 8; `fromServer` and `serviceMask` are gone, `synced` is merged
-into `anchored`, `complexOp` renamed to `complex`; `all` lists all nine named
-bits. `kJournalOverhead` constant.
+bort 4, field 5, template 6, import 7, dispute 8) with `active`/`all` lists;
+`field` (was `fieldNode`) and `import` (was `importResolution`) are renamed;
+`dispute` is new. `JournalFlag` — bit flags in order: `urgent` 0, `emergency`
+1, `important` 2, `busted` 3, `complex` 4, `disputable` 5, `anchored` 6,
+`correction` 7, `nightscribe` 8; `fromServer` and `serviceMask` are gone,
+`synced` is merged into `anchored`, `complexOp` renamed to `complex`; `all`
+lists all nine named bits. `kJournalOverhead` constant.
 
 ### `core/localization/`
 
@@ -488,14 +493,14 @@ position; malformed → empty cache + debug log.
 
 last modified: 2026-12-02 17:18.
 
-`field` — one field-tree node: id, name, parent ids (multi-parent),
+`FieldNode` — one field-tree node: id, name, parent ids (multi-parent),
 `createdAt`, `sourceKey`; JSON round-trip.
 
 **[`../lib/features/fields/domain/field_tree.dart`](../lib/features/fields/domain/field_tree.dart)** — DAG link operations and cycle/consistency checks.
 
 last modified: 2026-12-02 17:18.
 
-`FieldTree` — pure static tree rules over a `Map<int, field>`: `canAttach`
+`FieldTree` — pure static tree rules over a `Map<int, FieldNode>`: `canAttach`
 (cycle check), `attach`, `detach`, `remove`, `isDescendant`.
 
 ### `features/routines/`
@@ -655,14 +660,6 @@ checklist chip opens the last open checklist (`ChecklistScreen`) or the card;
 media chips open `MediaViewer` at the last file of their kind; the ticker time
 is positioned by handedness.
 
-last modified: 2026-12-23 12:45.
-
-`kIconContexts` — the single source of context → icon/sign pairs (`IconContext`,
-`currentIcon`, `currentSign`); all nine flag icons; tally contexts
-(`tally_left`, `tally_right`, `tally_plate`) reserved for the planned
-tick-lists; `Icons.zip` → `folder_zip`, `Icons.unknown_document_outlined` →
-`insert_drive_file_outlined`. Read by `rubka_tech.dart`.
-
 **[`../lib/features/routines/presentation/timer_text.dart`](../lib/features/routines/presentation/timer_text.dart)** — Formats and renders the timer value in routine UI.
 
 last modified: 2026-12-02 17:15.
@@ -689,13 +686,16 @@ central settings/operational store (`operational_layer.json`). Composes
 `BortTime`, `FieldShiftState` per field, `TimeSeries`, `DraftsStore`,
 `InstallStore`, `ThemeStore`. Exposes palette getters (`bg`, `fg`, `mid`,
 signals), language, scale, left-handed flag, night/auto theme, button-label and
-shift settings. Journal-backed parts: `attachJournal` + `_applySeriesEntry`
-replay series-month entries; `_applySeriesEntry` follows the common policy
-(unknown action → `reportNoop`, damaged body throws, known non-series actor
-actions silently skipped); `startShift`/`stopShift` accept an optional `at`.
-`tickBort()` per ticker tick; day-boundary recording; `pulseBort`. Not a full
-projection — most settings persist outside the journal. First-run layout:
-`firstRunDone`, `wasFirstLaunch`, `_applyFirstLaunchLayout()`.
+shift settings, permission toggles (`notificationsEnabled`, `cameraEnabled`,
+`microphoneEnabled`, `geolocationEnabled`; default true; persisted in
+`operational_layer.json`). Journal-backed parts: `attachJournal` +
+`_applySeriesEntry` replay series-month entries; `_applySeriesEntry` follows
+the common policy (unknown action → `reportNoop`, damaged body throws, known
+non-series actor actions silently skipped); `startShift`/`stopShift` accept an
+optional `at`. `tickBort()` per ticker tick; day-boundary recording;
+`pulseBort`. Not a full projection — most settings persist outside the journal.
+First-run layout: `firstRunDone`, `wasFirstLaunch`,
+`_applyFirstLaunchLayout()`.
 
 **[`../lib/features/settings/application/providers.dart`](../lib/features/settings/application/providers.dart)** — Provider for the operational layer.
 
@@ -823,14 +823,17 @@ interface setting. Rows use `RubkaColumns`, `HelpLabel`, `Pult`, `PultTick`.
 last modified: 2026-12-22 18:45.
 
 `RubkaPermissions` — platform permission status and request UI (notifications,
-location), `_PermEntry` rows.
+camera, microphone, geolocation): a two-state checkbox (`enabled && granted`);
+a tap toggles the flag (if enabling without an OS permission — request/settings;
+the UX mechanism is not yet applied); long press → system settings.
 
-**[`../lib/features/settings/presentation/rubka_tech.dart`](../lib/features/settings/presentation/rubka_tech.dart)** — Technical block of Rubka: the icon catalogue.
+**[`../lib/features/settings/presentation/rubka_tech.dart`](../lib/features/settings/presentation/rubka_tech.dart)** — Technical block of Rubka.
 
 last modified: 2026-12-23 12:46.
 
-`RubkaTech` — lists the used key → icon/sign pairs from `kIconContexts` (all
-nine flags and the rest), without bit numbers; sections are labelled.
+`RubkaTech` — currently a placeholder («потрачено»); the icon catalogue
+`icon_contexts.dart` was removed. When the catalogue returns, the block lists
+the used key → icon/sign pairs.
 
 **[`../lib/features/settings/presentation/shift_row.dart`](../lib/features/settings/presentation/shift_row.dart)** — Shift timer row and its start/stop/time controls.
 
@@ -955,7 +958,7 @@ last modified: 2026-12-22 18:48.
 
 `showGeoPicker()` — map screen for geo traces: live position via
 `GeoRepository`, tile sources, pan/zoom map (`GeoMapPreview`), address search,
-saves a `geo` media file.
+saves a `geo` media file; gated by `geolocationEnabled`.
 
 **[`../lib/features/traces/presentation/screens/media_viewer.dart`](../lib/features/traces/presentation/screens/media_viewer.dart)** — Viewing or playing trace media.
 
@@ -981,7 +984,7 @@ mobile pickers are absent.
 last modified: 2026-12-22 18:46.
 
 `showAudioDialog()` — record audio (record plugin) with level meter, then attach
-as an `audio` trace file.
+as an `audio` trace file; gated by `microphoneEnabled`.
 
 **[`../lib/features/traces/presentation/services/media_picker.dart`](../lib/features/traces/presentation/services/media_picker.dart)** — Presents media choices and attaches selected/captured content to a trace.
 
@@ -989,7 +992,7 @@ last modified: 2026-12-22 18:46.
 
 `showMediaPicker()` — unified pick-and-attach entry: photo/video loops
 (multi-pick), file pick, camera routing; each picked file goes through
-`TraceAccess.attachFile`.
+`TraceAccess.attachFile`; photo/video loops gated by `cameraEnabled`.
 
 ## `shared/`
 
@@ -1115,7 +1118,7 @@ last modified: 2026-12-17 21:22.
 
 last modified: 2026-12-21 21:41.
 
-`showPultSheet({context, subs, subsBuilder, fg, bg, signal, side, overlay, rebuildOn, rightHanded})`
+`showPultSheet({context, subs, subsBuilder, fg, bg, signal, side, overlay, rebuildOn, leftHanded})`
 — presents controls as a floating sheet in an explicit `OverlayState`
 (`OverlayEntry`, not a route), replaces a previously open sheet, returns a
 future completed on close. `closePultSheet()` closes from outside (back/Escape).
@@ -1232,8 +1235,5 @@ the dialog scaffolding.
 - For developer tooling (`go.dart`, audits, quarantine, builds), use
   [`../tools/TOOLS.md`](../tools/TOOLS.md); for the test-data generator, use
   [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md).
-- To generate a test journal for manual validation, run
-  [`../tools/nightscribe/nightscribe_smoker.dart`](../tools/nightscribe/nightscribe_smoker.dart);
-  see its header for parameters.
 - To audit this map against `lib/`, run
   [`../tools/audit/libmap.dart`](../tools/audit/libmap.dart).

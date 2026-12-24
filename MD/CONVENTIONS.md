@@ -6,10 +6,10 @@ plan, and open questions. The roadmap links here.
 
 ## Scope
 
-- Server synchronization is in design (see [`SYNC.md`](SYNC.md)); real-time
-  collaboration is the next stage after synchronization. Until then the ZIP
-  archive is the manual exchange and merge mode (see the archive boundaries
-  below).
+- Server synchronization is in design (see [`SYNC.md`](SYNC.md) and
+  [`SYNC_API.md`](SYNC_API.md)); real-time collaboration is the next stage
+  after synchronization. Until then the ZIP archive is the manual exchange and
+  merge mode (see the archive boundaries below).
 - Concurrent edit merging and collaborative conflict resolution are not
   implemented yet; the design of the journal exchange is in [`SYNC.md`](SYNC.md).
 - Local secrets and allocator state are never exported.
@@ -41,8 +41,10 @@ plan, and open questions. The roadmap links here.
   not transfer the source installation identity or its allocator.
 - Pre-release database compatibility is dropped: until release the schema
   changes without migration shims, legacy upgrades are not maintained, and
-  existing databases are not migrated. The agreed test-data order is: export
-  state, install clean, import state, and produce a fresh export.
+  existing databases are not migrated; on `onUpgrade` from an old schema a
+  `StateError` is thrown with advice to recreate the database. The agreed
+  test-data order is: export state, install clean, import state, and produce a
+  fresh export.
 - Replay failures and unknown actions are stored as diagnostics without
   changing source rows: a throwing row or damaged body is marked `disputable`
   and skipped, an unknown action is recorded as `noop`; nothing blocks,
@@ -51,6 +53,18 @@ plan, and open questions. The roadmap links here.
   the reason. Failure to save diagnostic information is reported visibly. The
   `journal_dead_letters` table name is historical; individual records are
   diagnostic.
+- A server-side conflict (same `origin_key`/`origin_seq`, different hash or
+  signature) mutes and disputes the incoming event; the server writes a
+  `dispute` event (type 8) signed with the server key; the keeper resolves it
+  (`resolve_dispute`: `keep_existing` or `dead_letter`).
+- `JournalType`: trace 0, routine 1, timer 2, actor 3, bort 4, field 5,
+  template 6, import 7, dispute 8. `field` (was `fieldNode`) and `import` (was
+  `importResolution`) are renamed; `import` covers import and conflict
+  resolution.
+- Roles and grants: the role belongs to the user; `roles` is a container of
+  named sets with `grants` (atomic rights and grouped sets); `set_roles` /
+  `set_grants` are signed `actor` events written by the keeper; the journal is
+  the source of truth, the server stores `users.roles` for reference.
 
 ## Test quarantine
 
@@ -84,8 +98,8 @@ plan, and open questions. The roadmap links here.
 - A throwing row or damaged body is marked `disputable` and skipped; an
   unknown action is recorded as a `noop` diagnostic; an unauthorized action is
   muted and disputed; `disputable` rows are preserved through compaction.
-- Rubka shows three diagnostic counters (disputable, import conflicts, noop),
-  each opening a list dialog; there is no retry control.
+- Rubka shows a diagnostics pult with bracketed counters (disputable, import
+  conflicts, noop), each opening a list dialog; there is no retry control.
 - DLO (version 2) and import conflicts export as one JSON document with three
   sections (`disputable`, `conflicts`, `noop`); the conflict dialog offers
   `keep_existing`, `choose_new`, `merge`, and `dead_letter`, with `dead_letter`
@@ -107,11 +121,12 @@ plan, and open questions. The roadmap links here.
   synchronization: import creates local journal rows with the receiving
   database's origin and does not transfer the source installation identity or
   its allocator.
-- Server synchronization is in design ([`SYNC.md`](SYNC.md)): the server is the
-  source of truth for the shared journal, keeps the append-only event log, and
-  orders the same events rather than replacing them; real-time collaboration is
-  the next stage after synchronization. Tooling is in
-  [`../tools/TOOLS.md`](../tools/TOOLS.md); the test-data generator is in
+- Server synchronization is in design ([`SYNC.md`](SYNC.md),
+  [`SYNC_API.md`](SYNC_API.md)): the server is the source of truth for the
+  shared journal, keeps the append-only event log, and orders the same events
+  rather than replacing them; real-time collaboration is the next stage after
+  synchronization. Tooling is in [`../tools/TOOLS.md`](../tools/TOOLS.md); the
+  test-data generator is in
   [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md).
 - If portable journal history is introduced later, version its archive
   contract, preserve source event keys, and assign new local keys only to new

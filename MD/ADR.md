@@ -14,8 +14,10 @@ number is a stable identifier, not a date.
   upgrade machinery costs code and attention without serving any user yet.
 - **Decision:** Until release the schema is whatever the current code
   defines; legacy upgrade branches and pre-v7 fallbacks are not maintained.
-  The test-data order is: export state, install clean, import state, produce a
-  fresh export.
+  On `onUpgrade` from an old schema a `StateError` is thrown with advice to
+  recreate the database; `_upgradeToV7` and the legacy branches are removed;
+  `onCreate` creates the v7 schema. The test-data order is: export state,
+  install clean, import state, produce a fresh export.
 - **Rationale:** Pre-release compatibility is a maintenance burden without a
   beneficiary; dropping it keeps the code honest and the schema simple. The
   agreed rule «до релиза — без обратной совместимости» is followed.
@@ -39,13 +41,16 @@ number is a stable identifier, not a date.
   the row, and advance the cursor. An unrecognized action in any of the three
   projections records a `noop` diagnostic and changes nothing. An unauthorized
   action (wrong role or target) is muted and disputed: not applied, recorded
-  as `disputable` with the reason. All three projections follow the lenient
-  path. Diagnostics live in the repurposed `journal_dead_letters` table
-  (`kind`, `action`); `resolved_at` remains in `journal_import_conflicts` only.
-  Compaction is not blocked; `disputable` rows are preserved through
-  compaction. The DLO is version 2 with three sections (`disputable`,
-  `conflicts`, `noop`); Rubka shows a diagnostics pult with bracketed
-  counters and no retry.
+  as `disputable` with the reason. A server-side conflict is handled the same
+  way: the incoming event is muted and disputed, the server writes a `dispute`
+  event (type 8) signed with the server key, and the keeper resolves it
+  (`resolve_dispute`: `keep_existing` or `dead_letter`). All three projections
+  follow the lenient path. Diagnostics live in the repurposed
+  `journal_dead_letters` table (`kind`, `action`); `resolved_at` remains in
+  `journal_import_conflicts` only. Compaction is not blocked; `disputable`
+  rows are preserved through compaction. The DLO is version 2 with three
+  sections (`disputable`, `conflicts`, `noop`); Rubka shows a diagnostics pult
+  with bracketed counters and no retry.
 - **Rationale:** Availability of the projection outweighs strictness: a damaged
   or unknown entry is isolated and visible in diagnostics without freezing the
   whole projection or blocking maintenance.

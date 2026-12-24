@@ -895,7 +895,7 @@ class NightscribePlan {
     }
   }
 
-  List<field> _reachableNodeList() => [
+  List<Field> _reachableNodeList() => [
     for (final id in _reachableCache)
       if (layers.fieldLayer.nodes[id] case final n?) n,
   ];

@@ -1,14 +1,12 @@
 # Artel philosophy
 
-[русская версия](ARTEL_RU.md)
-
 The ideological slice of Polyrutina. Not a specification and not an
 implementation plan; the document records where the decisions on
 synchronization, roles, and transparency come from, so that new participants
 and future agents do not lose this context. The old notes this slice refers to
 were lost; they are restored here as far as memory and the current code allow.
-Related documents: [`SYNC.md`](SYNC.md) — server synchronization,
-[`CONVENTIONS.md`](CONVENTIONS.md) — agreed boundaries,
+Related documents: [`SYNC.md`](SYNC.md) and [`SYNC_API.md`](SYNC_API.md) —
+server synchronization, [`CONVENTIONS.md`](CONVENTIONS.md) — agreed boundaries,
 [`GLOSSARY.md`](GLOSSARY.md) — terms, [`AGENTS.md`](../AGENTS.md) — the working
 group, [`../tools/TOOLS.md`](../tools/TOOLS.md) — developer tooling. The
 Russian original is [`ARTEL_RU.md`](ARTEL_RU.md).
@@ -48,7 +46,8 @@ is visible, it can be discussed; if a discussion is recorded, it is not lost.
   new participants, resolves disputed records. not an «administrator» in the
   sense of «can do anything»: the keeper's role is to keep integrity and
   settle disputes, not to command people. in the server contract `user_id = 0`
-  is the keeper.
+  is the keeper; there is one keeper, and the keeper may delegate grants; if
+  the keeper is lost, the assignment is manual through server access.
 - **master.** leads the work, makes substantive decisions, sets tasks, and is
   responsible for their completion. a master is not a «senior over a
   journeyman»; a master is one who holds the direction.
@@ -67,8 +66,10 @@ context, not to a person once and for all.
 The internal keys are `keeper`, `master`, `journeyman`, `apprentice`; Russian
 labels are in [`ARTEL_RU.md`](ARTEL_RU.md) and [`GLOSSARY.md`](GLOSSARY.md).
 The role belongs to the user; a device may act for several users (many-to-many
-`device_users`). Role changes are signed journal events applied by the
-projection over time; the server merely stores the role for reference.
+`device_users`). Role changes are signed journal events (`set_roles`,
+`set_grants`) applied by the projection over time; the server merely stores the
+roles for reference. The grants live in `roles`: `roles` is a container of
+named sets, and each set carries `grants` (atomic rights plus grouped sets).
 
 ## Signature and device key
 
@@ -81,12 +82,23 @@ Windows Credential Manager), the public key is registered on the server at
 mandatory. A recovery key is a separate entity, for regaining access, not for
 signing events.
 
-The server rejects by signature (the signature matches the registered public
-key of the device), but not by role: the role is checked by the projection.
-When an unauthorized action is attempted (wrong role or someone else's
-target), the record is not applied and is marked `disputable` — **do mute &
-dispute**. This agrees with «nothing blocks»: the disputed record lies and
-waits for the keeper's review instead of disappearing.
+The signature covers the envelope of the event, not the transfer; a fixed
+string v1 is used (fields in a fixed order, length prefixes for variable
+fields, `sha256(body)` last), so Dart and Go compute the same bytes. The server
+verifies the signature, assigns `global_seq`, and returns it; `global_seq` is
+not signed. The server rejects by signature, not by role: the role is checked
+by the projection.
+
+## Dispute
+
+When an incoming event conflicts with an existing one (same `origin_key` and
+`origin_seq`, different hash or signature), the incoming is muted and disputed:
+stored with `global_seq` and `disputable = true`, not applied. The server
+writes a `dispute` event (type 8, `action: disputable`), signed with the server
+key, with `target` and `conflict` (both `origin_key`, `origin_seq`,
+`global_id`) and an optional `reason`. The keeper resolves it (`resolve_dispute`:
+`keep_existing` or `dead_letter`). Domain divergences (wrong role or target)
+are also muted and disputed at the projection level.
 
 ## Transparency and dispute
 
@@ -119,7 +131,8 @@ A participant or device may belong to several artels; switching between them
 is convenient but requires data separation from the very start. An artel is
 isolated (`artel_id` in the event envelope; a separate database or schema on
 the server; a separate local file/DB on the client); user settings are
-per-artel. It is designed in from the start, not as an overlay later.
+per-artel and per-user. It is designed in from the start, not as an overlay
+later.
 
 ## What the artel rejects
 

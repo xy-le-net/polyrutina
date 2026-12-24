@@ -26,7 +26,7 @@
 | **Ключ источника / source key** | Origin identity for an exported routine, composed of source device, first-run time, and source routine ID. Used to skip a repeated import, not to merge edits. |
 | **Исторический курсор / historical cursor** | A synthetic, monotonic timeline used by test harnesses (like `nightscribe`) to assign historical timestamps to journal entries instead of using `DateTime.now()`. |
 | **Найтскрайб / nightscribe** | The deterministic test-data generator and harness under `tools/nightscribe/`; it replaced pisar, which replaced argen. See [`ROADMAP.md`](ROADMAP.md), [`../tools/nightscribe/NIGHTSCRIBE.md`](../tools/nightscribe/NIGHTSCRIBE.md), and `CHANGELOG.md`. |
-| **Рубка / Rubka** | The settings and data interface, including appearance/interface controls, the icon catalogue, and export/import functions. |
+| **Рубка / Rubka** | The settings and data interface, including appearance/interface controls, permissions, and export/import functions. |
 | **Борт / Bort** | The operational-settings layer and its persisted preferences/state. This is an implementation term, not a separate user account or server. |
 | **Проба / draft label** | The alpha label shown at the bottom of the screen, `draft x.y.z(build)` (formerly `trial`), read from package info; it is an alpha marker, not a release claim. |
 | **Обслуживание / maintenance (`busted`)** | An object mark (routine, field, trace): the tool needs servicing or repair, the material is substandard, or replenishment is due. Sign ⚒ U+2692. |
@@ -36,6 +36,9 @@
 | **Вестник / herald** | The server-side operational module: full projections and snapshots for fast access. |
 | **Подпись и ключ устройства / device key** | An Ed25519 key pair per device; the private key is in OS-protected storage, the public key is registered on the server at `register`. Events are signed; the server rejects by signature, not by role. |
 | **Mute & dispute** | The rule for an unauthorized action (wrong role or target): the record is not applied and is recorded as a `disputable` diagnostic with the reason. |
+| **dispute / спор** | A server-side conflict between an incoming event and an existing one (same `origin_key`/`origin_seq` with a different hash or signature). The incoming event is muted and disputed; the server writes a `dispute` event (type 8) signed with the server key; the keeper resolves it (`keep_existing` or `dead_letter`). |
+| **Тумблеры разрешений / permission toggles** | Four flags in `OperationalLayer` (`notificationsEnabled`, `cameraEnabled`, `microphoneEnabled`, `geolocationEnabled`; default true). Gates: notifications (`cancelAll()` on disable, the OS permission is not revoked), camera, microphone, geolocation. The UX mechanism is pending. |
+| **Иконка приложения / app icon** | Deferred: the icon catalogue (`icon_contexts.dart`) was removed; the tech block (`rubka_tech.dart`) is a placeholder. |
 
 ## Naming conventions
 
@@ -79,8 +82,8 @@
 - A journal origin key identifies a database lineage; it is not a routine
   source key or a mutable device/user display name.
 - A *disputed* row is marked and skipped; a `noop` action is recorded and
-  ignored; an unauthorized action is muted and disputed. Nothing blocks,
-  degrades, or pauses a projection.
+  ignored; an unauthorized action is muted and disputed; a server conflict is
+  a `dispute` event. Nothing blocks, degrades, or pauses a projection.
 - All three projections follow the lenient path: an unrecognized action is a
   `noop` diagnostic, and a damaged body marks the row `disputable`.
 - The *wall clock* is the real current time used in production. The
@@ -91,7 +94,8 @@
   simultaneous edits. server synchronization is in design
   ([`SYNC.md`](SYNC.md)); real-time collaboration is the next stage after it.
 - Pre-release database compatibility is dropped: the schema is whatever the
-  current code defines.
+  current code defines; on `onUpgrade` from an old schema a `StateError` is
+  thrown.
 - The role/competency/server collaboration ideas in product notes are not
   implemented merely because they are described there; the artel philosophy
   is recorded in [`ARTEL.md`](ARTEL.md).

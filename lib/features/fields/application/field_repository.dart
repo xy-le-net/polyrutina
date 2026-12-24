@@ -4,7 +4,7 @@ import 'package:polyrutina/features/fields/domain/field_node.dart';
 
 class FieldCache {
   final int? activeFieldId;
-  final List<field> nodes;
+  final List<Field> nodes;
   final bool needsJournalReplay;
   // The cache snapshot only covers journal entries through this ID.
   final int lastJournalId;
@@ -27,7 +27,7 @@ abstract interface class FieldRepository {
   Future<FieldCache> load();
   Future<void> save({
     required int? activeFieldId,
-    required List<field> nodes,
+    required List<Field> nodes,
     required int lastJournalId,
   });
 }

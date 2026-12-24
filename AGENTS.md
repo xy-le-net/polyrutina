@@ -5,7 +5,7 @@ this file is the operating instruction for coding agents working in the Polyruti
 **project and stack.**
 
 - Polyrutina is a local-first Flutter application for routines, traces, and field work.
-- the exercised platforms are Android and Windows; the manual ZIP archive is the exchange and merge mode; server synchronization is in design (see [`MD/SYNC.md`](MD/SYNC.md)); real-time collaboration is the next stage after synchronization (see [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md)).
+- the exercised platforms are Android and Windows; the manual ZIP archive is the exchange and merge mode; server synchronization is in design (see [`MD/SYNC.md`](MD/SYNC.md) and [`MD/SYNC_API.md`](MD/SYNC_API.md)); real-time collaboration is the next stage after synchronization (see [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md)).
 - the stack is Flutter and Dart; package constraints are in `pubspec.yaml`.
 - Riverpod provides application-wide dependencies and reactive state.
 - Drift/SQLite stores the append-oriented journal; JSON files store layer snapshots and operational settings.
@@ -16,6 +16,7 @@ this file is the operating instruction for coding agents working in the Polyruti
 - the official address to the author is «xyle».
 - each agent works within its part and synchronizes with the others through reports; a report lists what changed by file since the previous report, accepted decisions, open questions, a `CHANGELOG.md` block with a date, and a short commit message in English; the format follows [`MD/GTP.md`](MD/GTP.md).
 - the artel philosophy and the roles are in [`MD/ARTEL.md`](MD/ARTEL.md).
+- a new agent starts with the onboarding brief of its zone: [`MD/_2UI.md`](MD/_2UI.md) (UI) or [`MD/_2IO.md`](MD/_2IO.md) (IO); the brief summarizes the project, the rules, the zone conventions, the APIs, the current state, and the reading order.
 
 **required reading.**
 
@@ -29,6 +30,7 @@ before changing code, the documents describing the touched area are to be read; 
 - [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) — agreed conventions, completion conditions, archive boundaries, and scope.
 - [`MD/ARTEL.md`](MD/ARTEL.md) — the artel philosophy: transparency, roles, the journal as common memory.
 - [`MD/SYNC.md`](MD/SYNC.md) — server synchronization: draft of the whitepaper and requirements.
+- [`MD/SYNC_API.md`](MD/SYNC_API.md) — server synchronization: contract and database schema (draft).
 - [`tools/TOOLS.md`](tools/TOOLS.md) — developer-only tooling: `tools/go.dart`, audits, test quarantine, build, nightscribe.
 - [`tools/nightscribe/NIGHTSCRIBE.md`](tools/nightscribe/NIGHTSCRIBE.md) — the deterministic test-data generator (draft).
 - [`CHANGELOG.md`](CHANGELOG.md) — notable changes; the `[Unreleased]` section lists current work.
@@ -36,6 +38,8 @@ before changing code, the documents describing the touched area are to be read; 
 - [`MD/EXAMPLES.md`](MD/EXAMPLES.md) — illustrative inputs and expected results reflecting current serialized contracts.
 - [`MD/GLOSSARY.md`](MD/GLOSSARY.md) — project glossary; the domain terms listed there are used with the meanings recorded there.
 - [`MD/JOURNOPS.md`](MD/JOURNOPS.md) — journal entry format and the operations that write entries.
+- [`MD/_2UI.md`](MD/_2UI.md) — onboarding brief for a UI agent: the project, the rules, UI conventions, the APIs, the current state, what is pending, the tools, the reading order.
+- [`MD/_2IO.md`](MD/_2IO.md) — onboarding brief for an IO agent: the project, the rules, the journal model, the projections, diagnostics/DLO/compaction, the server sync drafts, the current state, what is pending, the tools, the reading order.
 - [`MD/ACP.md`](MD/ACP.md) — the code-delivery protocol: code is given only on explicit request, one file per message, with the comment discipline described in the conventions.
 - [`MD/GTP.md`](MD/GTP.md) — the text-generation protocol applied to all non-code generation and to the house style of the Russian documentation.
 - feature-specific documentation when present.
@@ -71,8 +75,10 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 - a lost or mismatched identity must fail visibly; existing journal rows are never relabeled silently.
 - sequence allocation is a SQLite transaction with the journal insert; `seq` is an integer; the allocator resumes at `max(seq) + 1` when that exceeds its stored counter and does not reserve ranges.
 - event identity is envelope metadata, not part of event JSON bodies; `Routine.sourceKey` remains separate from journal identity.
-- pre-release database compatibility is dropped: until release the schema changes without migration shims, legacy upgrades are not maintained, and existing databases are not migrated; the schema is whatever the current code defines.
+- pre-release database compatibility is dropped: until release the schema changes without migration shims, legacy upgrades are not maintained, and existing databases are not migrated; the schema is whatever the current code defines; on `onUpgrade` from an old schema a `StateError` is thrown with advice to recreate the database.
 - compaction must not reset the sequence counter or reuse sequence values.
+- `JournalType`: trace 0, routine 1, timer 2, actor 3, bort 4, field 5, template 6, import 7, dispute 8. `field` (was `fieldNode`) and `import` (was `importResolution`) are renamed; `dispute` is new (server sync conflicts).
+- `JournalFlag`: `urgent` 0, `emergency` 1, `important` 2, `busted` 3, `complex` 4, `disputable` 5, `anchored` 6, `correction` 7, `nightscribe` 8. `fromServer` and `serviceMask` are gone; `synced` is merged into `anchored`; `complexOp` renamed to `complex`.
 
 **persistence and data flow.**
 
@@ -85,6 +91,7 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 - snapshot writes use atomic JSON file replacement.
 - media content is stored as files, not as journal payloads; trace records refer to those files.
 - operational settings, shift state, drafts, and time-series history are persisted separately from routine/field/trace projections and are not journal projections, though some operational actions also write journal entries.
+- permission toggles (`notificationsEnabled`, `cameraEnabled`, `microphoneEnabled`, `geolocationEnabled`) live in `OperationalLayer` and are persisted in `operational_layer.json`; the API is gated (not called when the flag is off); the OS permission is never revoked; the UX mechanism is pending.
 
 **projection failures and DLO.**
 
@@ -96,13 +103,14 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 - `disputable` rows are preserved through compaction: collected before `clearEntries()` and re-inserted through `insertWithIdentity` with their original `origin_key` and `seq`; a conflict or exception is reported in `preserveErrors` and does not abort compaction.
 - compaction and deletion of source entries are not blocked by diagnostics; `clearEntries()` no longer refuses on unresolved import conflicts, because conflicts are self-sufficient (`existing_*` columns).
 - DLO and import conflicts are exported as one JSON document via `DloArchive` (version 2) with three always-present sections — `disputable`, `conflicts`, `noop` — and `buildDloCopy`; this is a diagnostic and hand-off artifact, not a sync format.
-- import conflict resolution offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`; `dead_letter` leaves `resolved_at` NULL so the conflict stays visible; `merge` requires a caller-supplied merged body; `resolveImportConflict` records `resolvedBy` and writes the resolution event with `JournalFlag.correction`.
+- import conflict resolution offers `keep_existing`, `choose_new`, `merge`, and `dead_letter`; `dead_letter` leaves `resolved_at` NULL so the conflict stays visible; `merge` requires a caller-supplied merged body; `resolveImportConflict` records `resolvedBy` and writes the resolution event with `JournalFlag.correction` (type `import`).
+- a server-side conflict is muted and disputed: the incoming event is stored with `global_seq` and `disputable=true`, not applied; the server writes a `dispute` event (type 8) signed with the server key, with `target`/`conflict` (`origin_key`, `origin_seq`, `global_id`) and an optional `reason`; the keeper resolves it (`resolve_dispute`; `keep_existing` or `dead_letter`).
 - Rubka shows three diagnostic counters (`⚠︎ N` disputable, `⇄ N` import conflicts, `∅ N` noop), shown only when non-zero, each opening a list dialog; there is no retry control.
 
 **archive exchange.**
 
 - the ZIP archive is the manual exchange and merge mode; the archive boundaries and the exportable units are recorded in [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md) and [`MD/ARCHITECTURE.md`](MD/ARCHITECTURE.md).
-- server synchronization is in design (see [`MD/SYNC.md`](MD/SYNC.md)); the journal remains the source of truth, and the server orders the same events rather than replacing them.
+- server synchronization is in design (see [`MD/SYNC.md`](MD/SYNC.md) and [`MD/SYNC_API.md`](MD/SYNC_API.md)); the journal remains the source of truth, and the server orders the same events rather than replacing them.
 
 **generated files and tooling.**
 
@@ -110,6 +118,7 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 - build artifacts and local exports are not committed.
 - `tools/` hosts developer-only Dart entry points: `go.dart` (the single starter: `check`, `prepare`, `build`, `quarantine`, `full`), `build.dart` (build number, clean, fetch, analyze, Windows and Android builds, APK rename), `audit/` (`libmap.dart`, `links.dart`, `test.dart`), and `nightscribe/` (the test-data generator; its documentation is in [`tools/nightscribe/NIGHTSCRIBE.md`](tools/nightscribe/NIGHTSCRIBE.md)).
 - `tools/build_win.md`, `tools/build_apk.md` are build logs; `tools/audit/libmap.md`, `tools/audit/links.md`, `tools/audit/test.md` are audit reports and the quarantine ledger. [`tools/TOOLS.md`](tools/TOOLS.md) describes the commands.
+- the icon catalogue (`icon_contexts.dart`) was removed; `rubka_tech.dart` is a placeholder; the app icon is deferred.
 
 **documentation revision.**
 
@@ -147,8 +156,9 @@ incoming corrections for `.md` files are recorded in [`MD/_INBOX.md`](MD/_INBOX.
 **constraints.**
 
 - scope boundaries and the manual exchange mode are recorded in [`MD/CONVENTIONS.md`](MD/CONVENTIONS.md).
-- mult-artel operation (several artels per device or per user) is designed in from the start, not as a later overlay.
-- known follow-ups (see [`MD/ROADMAP.md`](MD/ROADMAP.md)): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback. these are open items, not settled behavior.
+- multi-artel operation (several artels per device or per user) is designed in from the start, not as a later overlay.
+- permission toggles: the API is not called when the flag is off; the OS permission is not revoked; the UX mechanism is pending.
+- known follow-ups (see [`MD/ROADMAP.md`](MD/ROADMAP.md)): serializing `reclaimSpace` against an active pump and concurrent transaction; feature-memory atomicity on failed journal insert; duplicate `position` rejection in `journal.ndjson`; baseline-name collisions in `_importZip`; `OperationalLayer.applySeriesMonth` rollback; nightscribe smoke-run findings (media shares, `setRepeat`, schedule window, `noop` with an empty `action`, `conflict_counts`). these are open items, not settled behavior.
 
 **conventions.**
 
