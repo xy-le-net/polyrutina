@@ -1,12 +1,0 @@
-00:00 +0: loading D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart                                                                                                        00:01 +0: loading D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart                                                                                                        00:02 +0: loading D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart                                                                                                        00:03 +0: loading D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart                                                                                                        00:04 +0: loading D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart                                                                                                        00:04 +0 -1: loading D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart [E]                                                                                                 
-  Failed to load "D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart":
-  Compilation failed for testPath=D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart: /C:/Users/shufl/AppData/Local/Temp/flutter_tools.9657eadc/flutter_test_listener.caad8b73/listener.dart:21:21: Error: Undefined name 'main'.
-    await Future(test.main);
-                      ^^^^
-  .
-
-To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart -p vm --plain-name "loading D:/polyrutina/test/_invalid/features/fields/application/field_layer_test.dart"
-00:04 +0 -1: Some tests failed.                                                                                                                                                                        
-/C:/Users/shufl/AppData/Local/Temp/flutter_tools.9657eadc/flutter_test_listener.caad8b73/listener.dart:21:21: Error: Undefined name 'main'.
-  await Future(test.main);
-                    ^^^^

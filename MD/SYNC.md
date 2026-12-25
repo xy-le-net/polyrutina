@@ -1,12 +1,10 @@
-# Server synchronization (draft)
+# Server synchronization (whitepaper)
 
-Status: draft. This is the whitepaper and the requirements for server
-synchronization, not a final specification; the contract and the database
-schema live in [`SYNC_API.md`](SYNC_API.md) (draft; to be rewritten to the
-decisions below). The artel philosophy is in [`ARTEL.md`](ARTEL.md); agreed
-boundaries in [`CONVENTIONS.md`](CONVENTIONS.md); the current local
-implementation in [`ARCHITECTURE.md`](ARCHITECTURE.md); the journal operations
-in [`JOURNOPS.md`](JOURNOPS.md); tooling in
+Status: whitepaper and requirements for server synchronization, aligned with
+contract v1 in [`SYNC_API.md`](SYNC_API.md). The artel philosophy is in
+[`ARTEL.md`](ARTEL.md); agreed boundaries in [`CONVENTIONS.md`](CONVENTIONS.md);
+the current local implementation in [`ARCHITECTURE.md`](ARCHITECTURE.md); the
+journal operations in [`JOURNOPS.md`](JOURNOPS.md); tooling in
 [`../tools/TOOLS.md`](../tools/TOOLS.md).
 
 ## Purpose and boundaries
@@ -37,23 +35,34 @@ synchronization is deployed.
   (`since global_seq`). The full journal is never pushed down in one go.
 - **Order.** The server assigns a monotonic `global_seq`; clients apply events
   in server order. There is no LWW and no CRDT: conflicting facts stay in the
-  journal. When an incoming event conflicts with an existing one (same
-  `origin_key`/`origin_seq`, different hash or signature), the incoming event
-  is **muted and disputed**: stored with `global_seq` and `disputable = true`,
-  not applied. The server writes a `dispute` event (type 8, `action:
-  disputable`) signed with the server key, with `target` and `conflict` (both
-  `origin_key`, `origin_seq`, `global_id`) and an optional `reason`. The keeper
-  resolves it (`resolve_dispute`: `keep_existing` or `dead_letter`). The source
-  rows are not rewritten. Domain divergences (role, target) are muted and
-  disputed at the projection level.
-- **Idempotency.** The server deduplicates by `(origin_key, origin_seq)`; a
-  repeated delivery does not create a second row; identical is `duplicate`,
-  different hash/signature is a conflict.
+  journal. `disputable` is the single switch of application: a row is applied
+  if and only if `disputable = false`; rows are never rewritten. When an
+  incoming event conflicts with an applied one (same `origin_key`/`origin_seq`,
+  different hash or signature), the incoming event is **muted and disputed**:
+  stored with `global_seq` and `disputable = true`, not applied. The server
+  writes a `dispute` event (type 8, `action: disputable`) signed with the
+  server key, with `target` and `conflict` (both `origin_key`, `origin_seq`,
+  `global_id`) and an optional `reason`. The keeper, or a user with the
+  `dispute_all` grant, resolves it (`resolve_dispute`: `keep_existing`,
+  `apply_new`, `merge`, or `dead_letter`; `choose_conflict` is not
+  introduced). `apply_new` swaps the flag in one transaction; `merge` carries
+  the merged body and the `applied` mark in the resolution record. A later
+  resolution overrides an earlier one. The source rows are not rewritten.
+  Domain divergences (role, target) are muted and disputed at the projection
+  level.
+- **Idempotency.** The server deduplicates by `(origin_key, origin_seq)` among
+  applied rows (`disputable = false`); a repeated delivery does not create a
+  second row; identical is `duplicate`, different hash/signature is a
+  conflict. Muted rows may repeat the pair as conflict history; the partial
+  unique index `UNIQUE (origin_key, origin_seq) WHERE disputable = false`
+  enforces this.
 - **Deletion** is an event (a tombstone), not a `DELETE`.
 - **Media** lives in MinIO; events refer to a content hash; the bucket is
-  shared with the prefix `artel/<id>/<hash>`. The server does not store media
-  in the database; no separate media signature (the hash is in the signed
-  event).
+  shared with the prefix `artel/<id>/<sha256>`. Full deduplication within the
+  artel: one object per hash, no extension in the key; `kind`, original name,
+  and slot are metadata in the event. Locally and in archives the path is
+  `media/<sha256>.<ext>`. The server does not store media in the database; no
+  separate media signature (the hash is in the signed event).
 
 ## Signatures and roles
 
@@ -77,13 +86,17 @@ synchronization is deployed.
 - **Roles and grants.** Role changes are signed journal events (`set_roles`,
   `set_grants`, `actor`); the projection applies them over time and keeps the
   roles by cursor, so it can tell the rights at the moment of an event.
-  `roles` is a container of named sets; each set carries `grants` (atomic
-  rights plus grouped sets). The keeper (`user_id = 0`) is one and may delegate
-  grants; `users.roles` on the server is for reference, the journal is the
-  source of truth. If the keeper is lost, the assignment is manual through
-  server access. The recovery key belongs to any user; it is for regaining
-  access, not for signing events; the first registered device becomes the
-  keeper.
+  Roles and grants are derived from the journal and held in the operational
+  layer; a scheduled re-read happens at compaction (midnight by default, and
+  by `N` new rows). `roles` is a container of named sets; each set carries
+  `grants` (atomic rights plus grouped sets); functional grant sets (master,
+  storekeeper, inspector, technician) are distinct from the artel roles. The
+  keeper (`user_id = 0`) is one and may delegate grants; the journal is the
+  source of truth, and `users.roles` is removed from the schema. If the keeper
+  is lost, the assignment is manual through server access. The recovery key
+  belongs to any user; it is for regaining access, not for signing events; the
+  first registered device becomes the keeper. The `dispute_all` grant allows
+  resolving disputes.
 - **Server rejects by signature, not by role.** An unauthorized action (wrong
   role or someone else's target) is muted and disputed: not applied, recorded
   as a `disputable` diagnostic with the reason.
@@ -112,14 +125,16 @@ The client trusts the server as the source of truth: the snapshot is a cache,
 not the source. Replay is a diagnostic path, not a routine one: if the
 snapshot checksum or schema version does not match, the client falls back to
 the last confirmed snapshot and replays the tail; in the normal mode it does
-not replay.
+not replay. The server's own origin: each artel database owns a server
+`origin_key` and a transactional `seq` counter; server-authored events are
+ordinary journal events under that origin.
 
 ## Multi-artel operation
 
 - An artel is isolated: a separate database or schema on the server, a separate
   local file/DB on the client; `artel_id` is in the event envelope.
 - Settings are per-artel and per-user.
-- Media is in a shared bucket with the `artel/<id>/<hash>` prefix.
+- Media is in a shared bucket with the `artel/<id>/<sha256>` prefix.
 - A participant or device may belong to several artels; switching is a client
   concern; isolation is enforced on the server.
 
@@ -129,23 +144,26 @@ The server runs on the Synology `noch-server` (LAN `192.168.88.239`), reachable
 as `polyx.home-ass.space`; Cloudflare proxying is off for this name (DNS only),
 so TLS and port 443 are on the Synology side. Components: PostgreSQL, MinIO,
 the Go service — written in **go/den** (a stylistic spelling of Go; the slash
-reads as an italic l), Container Manager (Docker) or systemd, a reverse proxy
-with a Let's Encrypt certificate for `polyx.home-ass.space`, and a health check.
-PostgreSQL and MinIO are not exposed; only 443 is public. Backups: `pg_dump` on
-a schedule plus a mirror of the MinIO directory; a restore check is done once.
+reads as an italic l), under `go_den/`, Container Manager (Docker) or systemd, a
+reverse proxy with a Let's Encrypt certificate for `polyx.home-ass.space`, and
+a health check. PostgreSQL and MinIO are not exposed; only 443 is public.
+Backups: `pg_dump` on a schedule plus a mirror of the MinIO directory; a
+restore check is done once.
 
 ## API and limits
 
 The contract and schema are in [`SYNC_API.md`](SYNC_API.md). Key limits:
-`POST /events` ≤1000 events or 10 MB; `GET /events` limit default 500, max
-5000; media ≤200 MB; `PUT/GET /media/<sha256>`. Endpoints: `POST /auth/register`,
-`POST /auth/recover`, `POST /events`, `GET /events?since&limit`,
-`GET /snapshots/latest`, `PUT/GET /media/<hash>`, `GET /health`, `GET /meta`.
-Errors: `bad_signature`, `malformed`, `unauthorized`, `too_large`,
-`unsupported_version`; HTTP 400/401/413/415/500; body
-`{"error":{"code","message"}}`. Client model: pull snapshot → cursor
+`POST /events` ≤512 events or 1 MB, whichever comes first; `GET /events`
+limit default 256, max 1024; media ≤64 MB; `PUT/GET /media/<sha256>`. Endpoints:
+`POST /auth/register`, `POST /auth/recover`, `POST /events`,
+`GET /events?since&limit`, `GET /snapshots/latest`, `PUT/GET /media/<sha256>`,
+`GET /health`, `GET /meta`. Errors: `bad_signature`, `malformed`,
+`unauthorized`, `too_large`, `unsupported_version`; HTTP 400/401/413/415/500;
+body `{"error":{"code","message"}}`. Client model: pull snapshot → cursor
 `covered_to_seq` → tail; push pending → `global_seq` → mark; local unsent
 events applied optimistically; after `global_seq` — order reconciliation.
+Media uses full deduplication; locally and in archives `media/<sha256>.<ext>`,
+on the server `artel/<id>/<sha256>`.
 
 ## Requirements on the owner side
 
@@ -158,12 +176,11 @@ store.
 
 ## Open decisions
 
-- `N` (the snapshot threshold; default 0);
-- the exact shape of the `dispute` body and whether `reason` is mandatory
-  (optional now);
-- one keeper or several (one now); how a new keeper is assigned if the first
-  is lost beyond manual server access;
+- merge rules for fields beyond the listed ones;
+- dispute levels and the `dispute_all` grant in the grants model;
+- whether `merge` on the server is ever needed beyond the correction-event
+  path;
+- how a new keeper is assigned if the first is lost beyond manual server
+  access;
 - whether the archivist moves to month blocks now or later (start with all
-  rows);
-- contract and schema: [`SYNC_API.md`](SYNC_API.md) — to be rewritten to the
-  decisions above.
+  rows).

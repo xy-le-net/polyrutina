@@ -1,117 +1,0 @@
-00:00 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:01 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:02 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:03 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:04 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:05 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:06 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:07 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:08 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:09 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:10 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:11 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:12 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:13 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:14 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:15 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:16 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:17 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:18 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:19 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:20 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:21 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:22 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:23 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:24 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:25 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:26 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:27 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:28 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:29 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:30 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:31 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:32 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:33 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:34 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:35 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:36 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:37 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:38 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:39 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:40 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:41 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:42 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:43 +0: loading D:/polyrutina/test/_invalid/core/data/database_migration_test.dart                                                                                                                   00:43 +0: creates the journal type index for a new database                                                                                                                                            00:44 +0: creates the journal type index for a new database                                                                                                                                            00:44 +1: creates the journal type index for a new database                                                                                                                                            00:44 +1: upgrades version one and preserves existing journal entries                                                                                                                                  00:44 +1 -1: upgrades version one and preserves existing journal entries [E]                                                                                                                           
-  SqliteException(1): while executing, duplicate column name: existing_body, SQL logic error (code 1)
-    Causing statement: ALTER TABLE journal_import_conflicts ADD COLUMN existing_body TEXT, parameters: 
-  package:sqlite3/src/implementation/exception.dart 101:3                      throwException
-  package:sqlite3/src/implementation/database.dart 300:9                       DatabaseImplementation.execute
-  package:drift/src/sqlite3/database.dart 151:16                               Sqlite3Delegate.runWithArgsSync
-  package:drift/native.dart 434:30                                             _NativeDelegate.runCustom.<fn>
-  dart:async                                                                   new Future.sync
-  package:drift/native.dart 434:19                                             _NativeDelegate.runCustom
-  package:drift/src/runtime/executor/helpers/engines.dart 120:19               _BaseExecutor.runCustom.<fn>
-  package:drift/src/runtime/executor/helpers/engines.dart 64:20                _BaseExecutor._synchronized
-  package:drift/src/runtime/executor/helpers/engines.dart 116:12               _BaseExecutor.runCustom
-  package:drift/src/runtime/api/connection_user.dart 437:23                    DatabaseConnectionUser.customStatement.<fn>
-  package:drift/src/runtime/api/connection_user.dart 172:16                    DatabaseConnectionUser.doWhenOpened.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   new Future.sync
-  package:drift/native.dart 434:19                                             _NativeDelegate.runCustom
-  package:drift/src/runtime/executor/helpers/engines.dart 120:19               _BaseExecutor.runCustom.<fn>
-  package:drift/src/runtime/executor/helpers/engines.dart 64:20                _BaseExecutor._synchronized
-  package:drift/src/runtime/executor/helpers/engines.dart 116:12               _BaseExecutor.runCustom
-  package:drift/src/runtime/api/connection_user.dart 437:23                    DatabaseConnectionUser.customStatement.<fn>
-  package:drift/src/runtime/api/connection_user.dart 172:16                    DatabaseConnectionUser.doWhenOpened.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Future.then
-  package:drift/src/runtime/api/connection_user.dart 170:50                    DatabaseConnectionUser.doWhenOpened
-  package:drift/src/runtime/api/connection_user.dart 436:19                    DatabaseConnectionUser.customStatement
-  package:polyrutina/core/data/database.dart 246:11                            AppDb._upgradeToV7
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:polyrutina/core/data/database.dart 213:5                             AppDb._upgradeToV7
-  package:polyrutina/core/data/database.dart 200:15                            AppDb.migration.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:polyrutina/core/data/database.dart 168:21                            AppDb.migration.<fn>
-  package:drift/src/runtime/api/db_base.dart 133:43                            GeneratedDatabase.beforeOpen.<fn>
-  dart:async                                                                   runZoned
-  package:drift/src/runtime/api/connection_user.dart 661:12                    DatabaseConnectionUser._runConnectionZoned
-  package:drift/src/runtime/api/db_base.dart 119:12                            GeneratedDatabase.beforeOpen
-  package:drift/src/runtime/executor/helpers/engines.dart 557:16               DelegatedDatabase._runMigrations
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:drift/src/runtime/executor/helpers/engines.dart 541:20               DelegatedDatabase._runMigrations
-  package:drift/src/runtime/executor/helpers/engines.dart 519:15               DelegatedDatabase.ensureOpen.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:drift/src/runtime/executor/helpers/engines.dart 509:27               DelegatedDatabase.ensureOpen.<fn>
-  dart:async                                                                   new Future.sync
-  package:drift/src/utils/synchronized.dart 18:21                              Lock.synchronized.callBlockAndComplete
-  package:drift/src/utils/synchronized.dart 45:14                              Lock.synchronized
-  package:drift/src/runtime/executor/helpers/engines.dart 493:25               DelegatedDatabase.ensureOpen
-  package:drift/src/runtime/api/connection_user.dart 170:21                    DatabaseConnectionUser.doWhenOpened
-  package:drift/src/runtime/api/connection_user.dart 783:19                    InternalConnectionUserApi.withCurrentExecutor
-  package:drift/src/runtime/query_builder/statements/select/select.dart 81:21  SimpleSelectStatement._getRaw
-  package:drift/src/runtime/query_builder/statements/select/select.dart 65:12  SimpleSelectStatement.get
-  test\_invalid\core\data\database_migration_test.dart 42:49                   main.<fn>
-  
-
-To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/core/data/database_migration_test.dart -p vm --plain-name "upgrades version one and preserves existing journal entries"
-00:44 +1 -1: upgrades version two with existing local journal entries                                                                                                                                  00:44 +1 -2: upgrades version two with existing local journal entries [E]                                                                                                                              
-  SqliteException(1): while executing, duplicate column name: existing_body, SQL logic error (code 1)
-    Causing statement: ALTER TABLE journal_import_conflicts ADD COLUMN existing_body TEXT, parameters: 
-  package:sqlite3/src/implementation/exception.dart 101:3                      throwException
-  package:sqlite3/src/implementation/database.dart 300:9                       DatabaseImplementation.execute
-  package:drift/src/sqlite3/database.dart 151:16                               Sqlite3Delegate.runWithArgsSync
-  package:drift/native.dart 434:30                                             _NativeDelegate.runCustom.<fn>
-  dart:async                                                                   new Future.sync
-  package:drift/native.dart 434:19                                             _NativeDelegate.runCustom
-  package:drift/src/runtime/executor/helpers/engines.dart 120:19               _BaseExecutor.runCustom.<fn>
-  package:drift/src/runtime/executor/helpers/engines.dart 64:20                _BaseExecutor._synchronized
-  package:drift/src/runtime/executor/helpers/engines.dart 116:12               _BaseExecutor.runCustom
-  package:drift/src/runtime/api/connection_user.dart 437:23                    DatabaseConnectionUser.customStatement.<fn>
-  package:drift/src/runtime/api/connection_user.dart 172:16                    DatabaseConnectionUser.doWhenOpened.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   new Future.sync
-  package:drift/native.dart 434:19                                             _NativeDelegate.runCustom
-  package:drift/src/runtime/executor/helpers/engines.dart 120:19               _BaseExecutor.runCustom.<fn>
-  package:drift/src/runtime/executor/helpers/engines.dart 64:20                _BaseExecutor._synchronized
-  package:drift/src/runtime/executor/helpers/engines.dart 116:12               _BaseExecutor.runCustom
-  package:drift/src/runtime/api/connection_user.dart 437:23                    DatabaseConnectionUser.customStatement.<fn>
-  package:drift/src/runtime/api/connection_user.dart 172:16                    DatabaseConnectionUser.doWhenOpened.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Future.then
-  package:drift/src/runtime/api/connection_user.dart 170:50                    DatabaseConnectionUser.doWhenOpened
-  package:drift/src/runtime/api/connection_user.dart 436:19                    DatabaseConnectionUser.customStatement
-  package:polyrutina/core/data/database.dart 246:11                            AppDb._upgradeToV7
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:polyrutina/core/data/database.dart 213:5                             AppDb._upgradeToV7
-  package:polyrutina/core/data/database.dart 200:15                            AppDb.migration.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:polyrutina/core/data/database.dart 170:9                             AppDb.migration.<fn>
-  package:drift/src/runtime/api/db_base.dart 133:43                            GeneratedDatabase.beforeOpen.<fn>
-  dart:async                                                                   runZoned
-  package:drift/src/runtime/api/connection_user.dart 661:12                    DatabaseConnectionUser._runConnectionZoned
-  package:drift/src/runtime/api/db_base.dart 119:12                            GeneratedDatabase.beforeOpen
-  package:drift/src/runtime/executor/helpers/engines.dart 557:16               DelegatedDatabase._runMigrations
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:drift/src/runtime/executor/helpers/engines.dart 541:20               DelegatedDatabase._runMigrations
-  package:drift/src/runtime/executor/helpers/engines.dart 519:15               DelegatedDatabase.ensureOpen.<fn>
-  ===== asynchronous gap ===========================
-  dart:async                                                                   Zone.registerUnaryCallback
-  package:drift/src/runtime/executor/helpers/engines.dart 509:27               DelegatedDatabase.ensureOpen.<fn>
-  dart:async                                                                   new Future.sync
-  package:drift/src/utils/synchronized.dart 18:21                              Lock.synchronized.callBlockAndComplete
-  package:drift/src/utils/synchronized.dart 45:14                              Lock.synchronized
-  package:drift/src/runtime/executor/helpers/engines.dart 493:25               DelegatedDatabase.ensureOpen
-  package:drift/src/runtime/api/connection_user.dart 170:21                    DatabaseConnectionUser.doWhenOpened
-  package:drift/src/runtime/api/connection_user.dart 783:19                    InternalConnectionUserApi.withCurrentExecutor
-  package:drift/src/runtime/query_builder/statements/select/select.dart 81:21  SimpleSelectStatement._getRaw
-  package:drift/src/runtime/query_builder/statements/select/select.dart 65:12  SimpleSelectStatement.get
-  test\_invalid\core\data\database_migration_test.dart 87:49                   main.<fn>
-  
-
-To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/core/data/database_migration_test.dart -p vm --plain-name "upgrades version two with existing local journal entries"
-00:44 +1 -2: Some tests failed.                                                                                                                                                                        

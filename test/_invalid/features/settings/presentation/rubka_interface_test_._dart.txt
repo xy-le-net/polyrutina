@@ -1,24 +1,0 @@
-00:00 +0: loading D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart                                                                                                 00:01 +0: loading D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart                                                                                                 00:02 +0: loading D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart                                                                                                 00:03 +0: loading D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart                                                                                                 00:04 +0: loading D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart                                                                                                 00:04 +0 -1: loading D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart [E]                                                                                          
-  Failed to load "D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart":
-  Compilation failed for testPath=D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart: test/_invalid/features/settings/presentation/rubka_interface_test.dart:9:8: Error: Error when reading 'test/_invalid/support/provider_scope_helpers.dart': The system cannot find the path specified
-  import '../../../support/provider_scope_helpers.dart';
-         ^
-  test/_invalid/features/settings/presentation/rubka_interface_test.dart:32:16: Error: Method not found: 'I18nScope'.
-          child: I18nScope(
-                 ^^^^^^^^^
-  test/_invalid/features/settings/presentation/rubka_interface_test.dart:30:7: Error: Method not found: 'BortScope'.
-        BortScope(
-        ^^^^^^^^^
-  .
-
-To run this test again: C:\flutter\bin\cache\dart-sdk\bin\dart.exe test D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart -p vm --plain-name "loading D:/polyrutina/test/_invalid/features/settings/presentation/rubka_interface_test.dart"
-00:04 +0 -1: Some tests failed.                                                                                                                                                                        
-test/_invalid/features/settings/presentation/rubka_interface_test.dart:9:8: Error: Error when reading 'test/_invalid/support/provider_scope_helpers.dart': The system cannot find the path specified
-import '../../../support/provider_scope_helpers.dart';
-       ^
-test/_invalid/features/settings/presentation/rubka_interface_test.dart:32:16: Error: Method not found: 'I18nScope'.
-        child: I18nScope(
-               ^^^^^^^^^
-test/_invalid/features/settings/presentation/rubka_interface_test.dart:30:7: Error: Method not found: 'BortScope'.
-      BortScope(
-      ^^^^^^^^^
