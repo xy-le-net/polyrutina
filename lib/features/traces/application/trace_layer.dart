@@ -16,6 +16,14 @@ import 'package:polyrutina/features/traces/domain/trace.dart';
 export 'package:polyrutina/features/traces/domain/trace.dart';
 
 /// Maintains trace state and indexes it by object, field, kind, and slot.
+///
+/// Atomicity rule: a mutating operation builds the changed trace on a
+/// copy, writes the journal entry first, and only on success replaces the
+/// stored trace with the copy and updates the indexes. If the journal write
+/// fails, the stored trace is untouched. Inside a journal transaction the
+/// published state is not changed directly; the copy is kept in a
+/// copy-on-write draft and the pump publishes it on commit. Listeners are
+/// notified only outside transactions.
 class TraceLayer extends ChangeNotifier implements TraceAccess {
   TraceLayer(this._repository);
 
@@ -26,6 +34,13 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
   // Index: parentId -> "kind:slot" -> minimum trace ID.
   final Map<int, Map<String, int>> _traceIndex = {};
   final Map<int, Set<int>> _fieldTraceIndex = {};
+
+  // Copy-on-write draft active while a journal transaction is open. The
+  // published map stays untouched; the draft holds modified traces and
+  // newly created ones.
+  bool _draftActive = false;
+  final Map<int, Trace> _draftTraces = {};
+  final Set<int> _draftDeleted = {};
 
   Timer? _saveTimer;
   int _lastJournalId = 0;
@@ -64,6 +79,64 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     _saveTimer?.cancel();
     super.dispose();
   }
+
+  // ---------------------------------------------------------------- draft
+
+  void _ensureDraft(JournalLayer journal) {
+    if (_draftActive) return;
+    if (!journal.inTransaction) return;
+    _draftActive = true;
+    _draftTraces.clear();
+    _draftDeleted.clear();
+    journal.afterTransaction(_commitDraft, onRollback: _dropDraft);
+  }
+
+  Future<void> _commitDraft() async {
+    _draftActive = false;
+    _draftTraces.clear();
+    _draftDeleted.clear();
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  Future<void> _dropDraft() async {
+    _draftActive = false;
+    _draftTraces.clear();
+    _draftDeleted.clear();
+    notifyListeners();
+  }
+
+  /// Published trace by id, bypassing the draft; used by `_applyEntry`.
+  Trace? _publishedTrace(int id) => traces[id];
+
+  /// Returns the current view of a trace: the draft copy inside a
+  /// transaction, the published trace otherwise.
+  Trace? _view(int id) {
+    if (_draftActive) {
+      final draft = _draftTraces[id];
+      if (draft != null) return draft;
+    }
+    return traces[id];
+  }
+
+  /// Marks a trace as deleted in the current view (draft or published).
+  void _markDeletedView(JournalLayer journal, int id) {
+    if (journal.inTransaction) {
+      _draftDeleted.add(id);
+      final draft = _draftTraces[id];
+      if (draft != null) draft.deleted = true;
+    } else {
+      traces[id]?.deleted = true;
+    }
+  }
+
+  void _afterMutation(JournalLayer journal) {
+    if (journal.inTransaction) return;
+    _scheduleSave();
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------- indexes
 
   void _rebuildIndices() {
     _traceIndex.clear();
@@ -115,6 +188,8 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     await _saveToFile();
   }
 
+  // ------------------------------------------------------------ projection
+
   void _applyEntry(JournalEntry e) {
     final data = jsonDecode(e.body) as Map<String, dynamic>;
     final isCorrection = (e.flags & JournalFlag.correction) != 0;
@@ -122,7 +197,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     final id = target ?? e.id;
 
     if (isCorrection) {
-      final existing = traces[id];
+      final existing = _publishedTrace(id);
       if (existing == null) return;
       existing.kind = data['kind'] as String? ?? existing.kind;
       existing.slot = data['slot'] as String? ?? existing.slot;
@@ -183,7 +258,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     notifyListeners();
   }
 
-  Trace? find(int id) => traces[id];
+  Trace? find(int id) => _view(id);
 
   List<Trace> attachedTo(int objectId) {
     final out = <Trace>[];
@@ -237,26 +312,81 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     final id = _traceIndex[objectId]?[key];
 
     if (id != null) {
-      final t = traces[id];
+      final t = _view(id);
       if (t != null && !t.deleted && t.parents.contains(objectId)) {
         return t;
       }
     }
 
-    // Fallback if index is stale or missing.
+    // Fallback if index is stale or missing; the draft is searched too,
+    // so a trace created earlier in the same transaction is found.
+    // `found` is written inside the closure, so it is not promoted to
+    // non-null by the analyzer; the current best is read into a local
+    // first, which does promote.
     Trace? found;
+    void consider(Trace t) {
+      if (t.deleted) return;
+      if (t.kind != kind) return;
+      if (t.slot != slot) return;
+      if (!t.parents.contains(objectId)) return;
+      final current = found;
+      if (current == null || t.id < current.id) found = t;
+    }
+
     for (final t in traces.values) {
-      if (t.deleted) continue;
-      if (t.kind != kind) continue;
-      if (t.slot != slot) continue;
-      if (!t.parents.contains(objectId)) continue;
-      if (found == null || t.id < found.id) found = t;
+      consider(t);
     }
-    if (found != null) {
-      _traceIndex.putIfAbsent(objectId, () => {})[key] = found.id;
+    if (_draftActive) {
+      for (final t in _draftTraces.values) {
+        consider(t);
+      }
     }
-    return found;
+    final match = found;
+    if (match != null && !_draftActive) {
+      _traceIndex.putIfAbsent(objectId, () => {})[key] = match.id;
+    }
+    return match;
   }
+
+  // ----------------------------------------------------------- operations
+
+  /// Builds the correction body for a trace copy, writes it, and on
+  /// success publishes the copy: replaces the stored trace and updates
+  /// the indexes. Inside a transaction the copy is kept in the draft.
+  Future<void> _writeCorrection(
+    JournalLayer journal,
+    Trace copy, {
+    int? at,
+  }) async {
+    final body = <String, dynamic>{
+      'target': copy.id,
+      'kind': copy.kind,
+      'slot': copy.slot,
+      'text': copy.text,
+      'items': copy.items.map((e) => e.toJson()).toList(),
+      'parents': copy.parents,
+      'children': copy.children,
+      'files': copy.files.map((e) => e.toJson()).toList(),
+      'field_parents': copy.fieldParents,
+      'deleted': copy.deleted,
+    };
+    await journal.log(
+      type: JournalType.trace,
+      body: jsonEncode(body),
+      flags: JournalFlag.correction,
+      time: at,
+    );
+    if (journal.inTransaction) {
+      _ensureDraft(journal);
+      _draftTraces[copy.id] = copy;
+      if (copy.deleted) _draftDeleted.add(copy.id);
+    } else {
+      traces[copy.id] = copy;
+      _updateIndexForTrace(copy);
+    }
+  }
+
+  Trace _copyOf(Trace t) => Trace.fromJson(t.id, t.toJson());
 
   @override
   Future<int> createText(
@@ -286,10 +416,14 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       parents: List<int>.from(parents),
       fieldParents: List<int>.from(fieldParents),
     );
-    traces.putIfAbsent(id, () => t);
-    _updateIndexForTrace(t);
-
-    _scheduleSave();
+    if (journal.inTransaction) {
+      _ensureDraft(journal);
+      _draftTraces[id] = t;
+    } else {
+      traces[id] = t;
+      _updateIndexForTrace(t);
+      _afterMutation(journal);
+    }
     return id;
   }
 
@@ -322,39 +456,15 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       parents: List<int>.from(parents),
       fieldParents: List<int>.from(fieldParents),
     );
-    traces.putIfAbsent(id, () => t);
-    _updateIndexForTrace(t);
-
-    _scheduleSave();
+    if (journal.inTransaction) {
+      _ensureDraft(journal);
+      _draftTraces[id] = t;
+    } else {
+      traces[id] = t;
+      _updateIndexForTrace(t);
+      _afterMutation(journal);
+    }
     return id;
-  }
-
-  Future<void> _updateBody(
-    JournalLayer journal,
-    int traceId,
-    Trace t, {
-    int? at,
-  }) async {
-    final body = <String, dynamic>{
-      'target': traceId,
-      'kind': t.kind,
-      'slot': t.slot,
-      'text': t.text,
-      'items': t.items.map((e) => e.toJson()).toList(),
-      'parents': t.parents,
-      'children': t.children,
-      'files': t.files.map((e) => e.toJson()).toList(),
-      'field_parents': t.fieldParents,
-      'deleted': t.deleted,
-    };
-    await journal.log(
-      type: JournalType.trace,
-      body: jsonEncode(body),
-      flags: JournalFlag.correction,
-      time: at,
-    );
-    _updateIndexForTrace(t);
-    _scheduleSave();
   }
 
   Future<void> updateText(
@@ -363,10 +473,11 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     String text, {
     int? at,
   }) async {
-    final t = traces[traceId];
-    if (t == null) return;
-    t.text = text;
-    await _updateBody(journal, traceId, t, at: at);
+    final current = _view(traceId);
+    if (current == null) return;
+    final copy = _copyOf(current)..text = text;
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
   }
 
   @override
@@ -376,10 +487,11 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     List<TraceItem> items, {
     int? at,
   }) async {
-    final t = traces[traceId];
-    if (t == null) return;
-    t.items = items;
-    await _updateBody(journal, traceId, t, at: at);
+    final current = _view(traceId);
+    if (current == null) return;
+    final copy = _copyOf(current)..items = items;
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
   }
 
   @override
@@ -390,8 +502,11 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     required TraceFile file,
     int? at,
   }) async {
-    var t = findFirstByKindSlot(objectId, TraceKind.text, slot);
-    if (t == null) {
+    final found = findFirstByKindSlot(objectId, TraceKind.text, slot);
+    final Trace t;
+    if (found != null) {
+      t = found;
+    } else {
       final id = await createText(
         journal,
         slot: slot,
@@ -399,13 +514,16 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
         parents: [objectId],
         at: at,
       );
-      t = traces[id];
+      final created = _view(id);
+      if (created == null) {
+        throw StateError('Failed to project the created text container.');
+      }
+      t = created;
     }
-    if (t == null) throw StateError('Failed to create text container');
-    t.files = [...t.files, file];
-    await _updateBody(journal, t.id, t, at: at);
-    notifyListeners();
-    return t.id;
+    final copy = _copyOf(t)..files = [...t.files, file];
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
+    return copy.id;
   }
 
   Future<void> copyForParent(
@@ -427,19 +545,23 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
           at: at,
         );
         if (trace.files.isNotEmpty) {
-          final copiedTrace = traces[copiedId]!;
-          copiedTrace.files = [
-            for (final file in trace.files)
-              TraceFile(
-                kind: file.kind,
-                path: file.path,
-                name: file.name,
-                lat: file.lat,
-                lon: file.lon,
-                acc: file.acc,
-              ),
-          ];
-          await _updateBody(journal, copiedId, copiedTrace, at: at);
+          final copiedTrace = _view(copiedId);
+          if (copiedTrace == null) {
+            throw StateError('Copied trace $copiedId is not projected.');
+          }
+          final copy = _copyOf(copiedTrace)
+            ..files = [
+              for (final file in trace.files)
+                TraceFile(
+                  kind: file.kind,
+                  path: file.path,
+                  name: file.name,
+                  lat: file.lat,
+                  lon: file.lon,
+                  acc: file.acc,
+                ),
+            ];
+          await _writeCorrection(journal, copy, at: at);
         }
       } else if (trace.kind == TraceKind.checklist) {
         await createChecklist(
@@ -456,6 +578,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
         await attach(journal, trace.id, targetId, at: at);
       }
     }
+    _afterMutation(journal);
   }
 
   Future<void> removeFile(
@@ -464,26 +587,29 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     int index, {
     int? at,
   }) async {
-    final t = traces[traceId];
-    if (t == null) return;
-    if (index < 0 || index >= t.files.length) return;
-    t.files = [...t.files]..removeAt(index);
-    if (t.kind == TraceKind.text && t.text.trim().isEmpty && t.files.isEmpty) {
+    final current = _view(traceId);
+    if (current == null) return;
+    if (index < 0 || index >= current.files.length) return;
+    final copy = _copyOf(current);
+    copy.files = [...copy.files]..removeAt(index);
+    if (copy.kind == TraceKind.text &&
+        copy.text.trim().isEmpty &&
+        copy.files.isEmpty) {
       await remove(journal, traceId, at: at);
       return;
     }
-    await _updateBody(journal, traceId, t, at: at);
-    notifyListeners();
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
   }
 
   Future<void> remove(JournalLayer journal, int traceId, {int? at}) async {
-    final t = traces[traceId];
-    if (t == null || t.deleted) return;
-    t.deleted = true;
-    await _updateBody(journal, traceId, t, at: at);
-    _rebuildIndices();
-    // Index will fallback and find the next available trace or none.
-    notifyListeners();
+    final current = _view(traceId);
+    if (current == null || current.deleted) return;
+    final copy = _copyOf(current)..deleted = true;
+    await _writeCorrection(journal, copy, at: at);
+    _markDeletedView(journal, traceId);
+    if (!journal.inTransaction) _rebuildIndices();
+    _afterMutation(journal);
   }
 
   Future<void> attach(
@@ -492,11 +618,12 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     int objectId, {
     int? at,
   }) async {
-    final t = traces[traceId];
-    if (t == null) return;
-    if (t.parents.contains(objectId)) return;
-    t.parents = [...t.parents, objectId];
-    await _updateBody(journal, traceId, t, at: at);
+    final current = _view(traceId);
+    if (current == null) return;
+    if (current.parents.contains(objectId)) return;
+    final copy = _copyOf(current)..parents = [...current.parents, objectId];
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
   }
 
   Future<void> detach(
@@ -505,10 +632,12 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     int objectId, {
     int? at,
   }) async {
-    final t = traces[traceId];
-    if (t == null) return;
-    t.parents = t.parents.where((x) => x != objectId).toList();
-    await _updateBody(journal, traceId, t, at: at);
+    final current = _view(traceId);
+    if (current == null) return;
+    final copy = _copyOf(current)
+      ..parents = current.parents.where((x) => x != objectId).toList();
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
   }
 
   Future<void> attachToField(
@@ -517,13 +646,13 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     int nodeId, {
     int? at,
   }) async {
-    final t = traces[traceId];
-    if (t == null) return;
-    if (t.fieldParents.contains(nodeId)) return;
-    t.fieldParents = [...t.fieldParents, nodeId];
-    _fieldTraceIndex.putIfAbsent(nodeId, () => {}).add(traceId);
-    await _updateBody(journal, traceId, t, at: at);
-    notifyListeners();
+    final current = _view(traceId);
+    if (current == null) return;
+    if (current.fieldParents.contains(nodeId)) return;
+    final copy = _copyOf(current)
+      ..fieldParents = [...current.fieldParents, nodeId];
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
   }
 
   Future<void> detachFromField(
@@ -532,14 +661,12 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     int nodeId, {
     int? at,
   }) async {
-    final t = traces[traceId];
-    if (t == null) return;
-    t.fieldParents = t.fieldParents.where((x) => x != nodeId).toList();
-    final ids = _fieldTraceIndex[nodeId];
-    ids?.remove(traceId);
-    if (ids != null && ids.isEmpty) _fieldTraceIndex.remove(nodeId);
-    await _updateBody(journal, traceId, t, at: at);
-    notifyListeners();
+    final current = _view(traceId);
+    if (current == null) return;
+    final copy = _copyOf(current)
+      ..fieldParents = current.fieldParents.where((x) => x != nodeId).toList();
+    await _writeCorrection(journal, copy, at: at);
+    _afterMutation(journal);
   }
 
   Future<void> resetAll() async {

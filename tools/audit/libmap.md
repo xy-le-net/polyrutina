@@ -1,15 +1,15 @@
 # LIBMAP audit
 
-Last run: 2026-12-25 18:35
+Last run: 2026-12-25 21:42
 
 ## Modified
 - lib/core/application/notification_service.dart — 2026-12-24 23:08
-- lib/core/data/journal_layer.dart — 2026-12-24 19:09
+- lib/core/data/journal_layer.dart — 2026-12-25 19:56
 - lib/core/data/journal_repository.dart — 2026-12-24 19:09
 - lib/core/domain/journal_types.dart — 2026-12-24 19:09
 - lib/features/days/presentation/days_tab.dart — 2026-12-23 22:49
-- lib/features/export_import/application/import_service.dart — 2026-12-24 23:55
-- lib/features/export_import/application/journal_compactor.dart — 2026-12-24 18:54
+- lib/features/export_import/application/import_service.dart — 2026-12-25 18:58
+- lib/features/export_import/application/journal_compactor.dart — 2026-12-25 19:56
 - lib/features/export_import/presentation/incoming_archive_handler.dart — 2026-12-23 22:50
 - lib/features/export_import/presentation/rubka_data.dart — 2026-12-23 21:42
 - lib/features/fields/application/field_access.dart — 2026-12-24 23:56
@@ -23,7 +23,9 @@ Last run: 2026-12-25 18:35
 - lib/features/routines/presentation/routine_plate.dart — 2026-12-23 22:23
 - lib/features/routines/presentation/routines_tab.dart — 2026-12-24 23:59
 - lib/features/routines/presentation/timer_text.dart — 2026-12-23 22:22
-- lib/features/settings/application/operational_layer.dart — 2026-12-25 10:23
+- lib/features/settings/application/operational_access.dart — 2026-12-25 19:04
+- lib/features/settings/application/operational_layer.dart — 2026-12-25 19:13
+- lib/features/settings/domain/time_series.dart — 2026-12-25 19:11
 - lib/features/settings/presentation/rubka_appearance.dart — 2026-12-23 21:42
 - lib/features/settings/presentation/rubka_columns.dart — 2026-12-23 21:58
 - lib/features/settings/presentation/rubka_control.dart — 2026-12-23 21:42
