@@ -161,6 +161,53 @@ class TimeSeries {
     return out;
   }
 
+  /// The stored value for one day, or null when the day is absent. Used
+  /// to snapshot a month before a transactional change, so a rollback can
+  /// restore the series to its exact prior state.
+  int? dayValue(int fieldId, int year, int month, int day) {
+    final value = _data[fieldId]?[year]?[month]?[day];
+    if (value == null || value <= 0) return null;
+    return value;
+  }
+
+  /// Removes one day from the series, pruning empty month/year maps. Used
+  /// by rollback to restore a day that did not exist before the change.
+  void removeDay(int fieldId, int year, int month, int day) {
+    final fData = _data[fieldId];
+    if (fData == null) return;
+    final months = fData[year];
+    if (months == null) return;
+    final days = months[month];
+    if (days == null) return;
+    days.remove(day);
+    if (days.isEmpty) months.remove(month);
+    if (months.isEmpty) fData.remove(year);
+    if (fData.isEmpty) _data.remove(fieldId);
+  }
+
+  /// Restores days to a previously snapshotted state: a null value means
+  /// the day did not exist and is removed; a value means it is set back
+  /// to that value. Does not schedule a save; the caller decides.
+  void restoreDays(
+    int fieldId,
+    int year,
+    int month,
+    Map<int, int?> snapshot,
+  ) {
+    for (final e in snapshot.entries) {
+      final value = e.value;
+      if (value == null || value <= 0) {
+        removeDay(fieldId, year, month, e.key);
+      } else {
+        _data
+                .putIfAbsent(fieldId, () => {})
+                .putIfAbsent(year, () => {})
+                .putIfAbsent(month, () => {})[e.key] =
+            value;
+      }
+    }
+  }
+
   void pruneBefore(int fieldId, MonthTotals keep) {
     final fData = _data[fieldId];
     if (fData == null) return;

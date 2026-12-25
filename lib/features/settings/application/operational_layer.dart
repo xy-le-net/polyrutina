@@ -323,41 +323,60 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   }
 
   @override
-  void applySeriesMonth(
+  Future<void> applySeriesMonth(
     String kind,
     int fieldId,
     int year,
     int month,
     Map<int, int> days, {
     int? at,
-  }) {
+  }) async {
     final s = series[kind];
     if (s == null) return;
+    // Journal first: the period_month record is written before the series
+    // changes, so a failed journal write leaves the series untouched and a
+    // rolled-back transaction cannot leave the series ahead of the journal.
+    await _logSeriesMonth(kind, fieldId, year, month, days, at: at);
+    // Snapshot the touched days before changing them, so a rollback can
+    // restore the series to its exact prior state in memory as well.
+    final snapshot = <int, int?>{
+      for (final e in days.entries)
+        e.key: s.dayValue(fieldId, year, month, e.key),
+    };
     for (final e in days.entries) {
       s.addDay(fieldId, year, month, e.key, e.value, persist: false);
     }
-    unawaited(s.saveNow());
-    _logSeriesMonth(kind, fieldId, year, month, at: at);
+    // Inside a journal transaction the series is saved only after the
+    // transaction commits; on rollback the snapshot is restored and
+    // nothing is written. Outside a transaction the series saves at once.
+    final journal = _journal;
+    if (journal != null && journal.inTransaction) {
+      journal.afterTransaction(
+        s.saveNow,
+        onRollback: () async =>
+            s.restoreDays(fieldId, year, month, snapshot),
+      );
+    } else {
+      await s.saveNow();
+    }
   }
 
-  void _logSeriesMonth(
+  Future<void> _logSeriesMonth(
     String kind,
     int fieldId,
     int year,
-    int month, {
+    int month,
+    Map<int, int> days, {
     int? at,
-  }) {
+  }) async {
     final journal = _journal;
     if (journal == null) return;
-    final s = series[kind];
-    if (s == null) return;
-    final days = s.daysFor(fieldId, year, month);
-    if (days.isEmpty) return;
     final out = <String, int>{};
     for (final e in days.entries) {
       out[e.key.toString()] = e.value;
     }
-    journal.log(
+    if (out.isEmpty) return;
+    await journal.log(
       type: JournalType.actor,
       body: jsonEncode({
         'action': 'period_month',
@@ -392,7 +411,17 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     for (final total in totals) {
       final dt = DateTime.fromMillisecondsSinceEpoch(total.dayStart * 1000);
       shiftHistory.addDay(0, dt.year, dt.month, dt.day, total.seconds);
-      _logSeriesMonth('shift', 0, dt.year, dt.month, at: total.dayStart);
+      final days = shiftHistory.daysFor(0, dt.year, dt.month);
+      unawaited(
+        _logSeriesMonth(
+          'shift',
+          0,
+          dt.year,
+          dt.month,
+          days,
+          at: total.dayStart,
+        ),
+      );
     }
   }
 
@@ -404,7 +433,8 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     final at = skipped && oldPrev > 0 ? oldPrev : (curMid - 86400);
     final dt = DateTime.fromMillisecondsSinceEpoch(at * 1000);
     bortHistory.addDay(0, dt.year, dt.month, dt.day, capped);
-    _logSeriesMonth('bort', 0, dt.year, dt.month, at: at);
+    final days = bortHistory.daysFor(0, dt.year, dt.month);
+    unawaited(_logSeriesMonth('bort', 0, dt.year, dt.month, days, at: at));
   }
 
   void _migrateTheme(Map<String, dynamic> data) {

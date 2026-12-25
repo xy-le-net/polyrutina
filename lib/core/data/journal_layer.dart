@@ -17,6 +17,15 @@ typedef ApplyFn = void Function(JournalEntry entry);
 typedef ResetFn = void Function();
 typedef ProgressFn = void Function(int lastId);
 
+/// One deferred after-transaction pair: [action] runs on commit, and
+/// [onRollback], when given, runs instead when the transaction rolls back.
+class _AfterTransaction {
+  final Future<void> Function() action;
+  final Future<void> Function()? onRollback;
+
+  const _AfterTransaction(this.action, [this.onRollback]);
+}
+
 class _LayerReg {
   final List<int> types;
   final ApplyFn apply;
@@ -64,6 +73,18 @@ class JournalLayer extends ChangeNotifier {
   bool _pumping = false;
   bool _pumpRequested = false;
   int _txDepth = 0;
+
+  // Actions deferred until the outermost journal transaction finishes:
+  // e.g. saving a time series after its period_month record is durable.
+  // On commit the action runs; on rollback its onRollback runs instead
+  // (in reverse order), so in-memory state can be restored exactly.
+  final List<_AfterTransaction> _afterTransaction = [];
+
+  // Maintenance queue: reclaimSpace, compaction, clearAll, and reread run
+  // exclusively, one at a time, never while a pump or a write transaction
+  // is active. New pumps are deferred until maintenance finishes.
+  Future<void> _maintenanceTail = Future.value();
+  bool _maintenance = false;
 
   StreamSubscription<int>? _sub;
 
@@ -142,10 +163,30 @@ class JournalLayer extends ChangeNotifier {
     _scheduleSave();
   }
 
+  /// Runs [action] after the outermost journal transaction finishes: on
+  /// commit it runs; on rollback [onRollback], when given, runs instead.
+  /// Inside a transaction the pair is queued; outside a transaction the
+  /// action runs immediately and onRollback is not used.
+  void afterTransaction(
+    Future<void> Function() action, {
+    Future<void> Function()? onRollback,
+  }) {
+    if (_txDepth > 0) {
+      _afterTransaction.add(_AfterTransaction(action, onRollback));
+    } else {
+      unawaited(action());
+    }
+  }
+
+  bool get inTransaction => _txDepth > 0;
+
   Future<T> transaction<T>(Future<T> Function() action) async {
     _txDepth++;
+    var committed = false;
     try {
-      return await repository.transaction(action);
+      final result = await repository.transaction(action);
+      committed = true;
+      return result;
     } catch (_) {
       _replaceSourceIdMappings(await repository.sourceIdMappings());
       _replaceMediaPathMappings(await repository.mediaPathMappings());
@@ -157,9 +198,81 @@ class JournalLayer extends ChangeNotifier {
         _replaceMediaPathMappings(await repository.mediaPathMappings());
         await _reloadResolutionOverrides();
         await pump();
+        if (committed) {
+          await _runAfterTransaction();
+        } else {
+          await _rollbackAfterTransaction();
+        }
       }
     }
   }
+
+  /// Runs and clears the deferred after-transaction actions. A failing
+  /// action is logged and does not block the others.
+  Future<void> _runAfterTransaction() async {
+    if (_afterTransaction.isEmpty) return;
+    final actions = List<_AfterTransaction>.of(_afterTransaction);
+    _afterTransaction.clear();
+    for (final entry in actions) {
+      try {
+        await entry.action();
+      } catch (error, stackTrace) {
+        debugPrint('journal: deferred after-transaction action failed: $error');
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
+  }
+
+  /// Runs the rollback halves of the deferred actions in reverse order.
+  /// A failing rollback is logged and does not block the others.
+  Future<void> _rollbackAfterTransaction() async {
+    if (_afterTransaction.isEmpty) return;
+    final actions = List<_AfterTransaction>.of(_afterTransaction);
+    _afterTransaction.clear();
+    for (final entry in actions.reversed) {
+      final rollback = entry.onRollback;
+      if (rollback == null) continue;
+      try {
+        await rollback();
+      } catch (error, stackTrace) {
+        debugPrint(
+          'journal: deferred after-transaction rollback failed: $error',
+        );
+        debugPrintStack(stackTrace: stackTrace);
+      }
+    }
+  }
+
+  /// Runs [action] as an exclusive maintenance operation: it is queued
+  /// after any earlier maintenance, waits for an active pump to finish,
+  /// and defers new pumps until it completes. Used for reclaimSpace,
+  /// compaction, clearAll, and reread.
+  Future<T> runMaintenance<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _maintenanceTail = _maintenanceTail.then((_) async {
+      _maintenance = true;
+      try {
+        // Wait for an in-flight pump to finish before starting.
+        while (_pumping) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+        final result = await action();
+        completer.complete(result);
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      } finally {
+        _maintenance = false;
+        // A pump requested while maintenance ran starts now.
+        if (_pumpRequested) {
+          _pumpRequested = false;
+          unawaited(pump());
+        }
+      }
+    });
+    return completer.future;
+  }
+
+  bool get inMaintenance => _maintenance;
 
   Future<JournalImportResult> importEntry(JournalEntry entry) async {
     final result = await repository.insertWithIdentity(entry);
@@ -480,8 +593,19 @@ class JournalLayer extends ChangeNotifier {
 
   /// Replays journal entries into every projection. Rows already marked
   /// `disputable` are skipped; a projection throw marks the row and
-  /// continues. There is no blocking and no health state.
+  /// continues. There is no blocking and no health state. While
+  /// maintenance runs, a pump is deferred until it finishes.
   Future<void> pump() async {
+    if (_maintenance) {
+      _pumpRequested = true;
+      return;
+    }
+    await _pumpCore();
+  }
+
+  /// The pump proper; skips the maintenance guard so a re-read inside
+  /// maintenance can rebuild projections.
+  Future<void> _pumpCore() async {
     if (_pumping) {
       _pumpRequested = true;
       return;
@@ -530,7 +654,11 @@ class JournalLayer extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> reread() async {
+  Future<void> reread() => runMaintenance(rereadNow);
+
+  /// Runs a re-read without entering the maintenance queue. Used by
+  /// compaction, which is already a maintenance operation.
+  Future<void> rereadNow() async {
     for (final l in _layers.values) {
       l.reset?.call();
       l.lastId = 0;
@@ -540,7 +668,7 @@ class JournalLayer extends ChangeNotifier {
     _stateDirty = true;
     await _saveStateNow();
     await _loadDiagnostics();
-    await pump();
+    await _pumpCore();
   }
 
   // Appends a journal entry. The optional [time] overrides the wall-clock
@@ -573,7 +701,11 @@ class JournalLayer extends ChangeNotifier {
 
   Future<List<JournalEntry>> all() => repository.all();
 
-  Future<void> clearAll() async {
+  Future<void> clearAll() => runMaintenance(clearAllNow);
+
+  /// Runs a full wipe without entering the maintenance queue. Used by
+  /// callers that already hold the maintenance slot.
+  Future<void> clearAllNow() async {
     await repository.clearAll();
     for (final l in _layers.values) {
       l.reset?.call();
@@ -583,9 +715,7 @@ class JournalLayer extends ChangeNotifier {
     _savedIds.clear();
     _stateDirty = true;
     await _saveStateNow();
-    try {
-      await repository.reclaimSpace();
-    } catch (_) {}
+    await repository.reclaimSpace();
     await _loadDiagnostics();
     notifyListeners();
   }
@@ -603,7 +733,27 @@ class JournalLayer extends ChangeNotifier {
 
   Future<int> lastEntryId() => repository.lastEntryId();
 
-  Future<void> reclaimSpace() => repository.reclaimSpace();
+  Future<void> reclaimSpace() {
+    _ensureNotInTransaction();
+    return runMaintenance(repository.reclaimSpace);
+  }
+
+  /// Runs space reclamation without entering the maintenance queue. Used
+  /// by compaction, which is already a maintenance operation.
+  Future<void> reclaimSpaceNow() {
+    _ensureNotInTransaction();
+    return repository.reclaimSpace();
+  }
+
+  void _ensureNotInTransaction() {
+    // VACUUM cannot run inside a write transaction; fail loudly instead
+    // of letting SQLite reject it mid-maintenance.
+    if (_txDepth > 0) {
+      throw StateError(
+        'reclaimSpace cannot run inside a journal transaction.',
+      );
+    }
+  }
 
   int? get _minCursor {
     if (_layers.isEmpty) return null;

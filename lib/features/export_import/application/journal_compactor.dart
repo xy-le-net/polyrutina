@@ -4,8 +4,8 @@
 // which is how compaction frees space. Rows that carry identity —
 // entries flagged disputable — are captured before clearEntries() and
 // re-imported after the snapshots are written, preserving their
-// origin_key and seq. Gaps in the local seq sequence are tolerated:
-// the cursor state that the generator keeps only requires monotonicity,
+// origin_key and seq. Gaps in the local seq sequence are tolerated: the
+// cursor state that the generator keeps only requires monotonicity,
 // not contiguity.
 //
 // Nothing blocks compaction: clearEntries() wipes every journal row
@@ -22,6 +22,12 @@
 // rather than aborting, because the alternative — leaving the compaction
 // half-applied — would be worse. importEntry inside journal.transaction
 // nests a Drift transaction (savepoint) — supported and used here.
+//
+// Compaction is a maintenance operation: it runs through
+// journal.runMaintenance, exclusively, never while a pump or a write
+// transaction is active. Inside it, re-read and reclamation use the
+// no-queue variants (rereadNow, reclaimSpaceNow), because it already
+// holds the maintenance slot.
 
 import 'dart:convert';
 import 'dart:io';
@@ -77,6 +83,30 @@ class CompactResult {
 
 class JournalCompactor {
   static Future<CompactResult> compact({
+    required JournalLayer journal,
+    required RoutineAccess routineLayer,
+    required TraceAccess traceLayer,
+    required FieldAccess fieldLayer,
+    required OperationalAccess bort,
+    ValueChanged<double>? onProgress,
+    int? at,
+  }) {
+    // Compaction is a maintenance operation: run it exclusively through
+    // the journal's maintenance queue.
+    return journal.runMaintenance(
+      () => _compact(
+        journal: journal,
+        routineLayer: routineLayer,
+        traceLayer: traceLayer,
+        fieldLayer: fieldLayer,
+        bort: bort,
+        onProgress: onProgress,
+        at: at,
+      ),
+    );
+  }
+
+  static Future<CompactResult> _compact({
     required JournalLayer journal,
     required RoutineAccess routineLayer,
     required TraceAccess traceLayer,
@@ -295,11 +325,12 @@ class JournalCompactor {
     // 6. Reread the journal. Rebuilds projections from the rewritten
     // journal; preserved disputable rows are skipped on pump (the
     // disputable flag is set, so they are not re-applied and no fresh
-    // diagnostics are written). A throw here happens after the
-    // transaction has committed, so the compaction is already durable;
-    // log and continue rather than discard a successful rebuild.
+    // diagnostics are written). The re-read uses the no-queue variant:
+    // compaction already holds the maintenance slot. A throw here happens
+    // after the transaction has committed, so the compaction is already
+    // durable; log and continue rather than discard a successful rebuild.
     try {
-      await journal.reread();
+      await journal.rereadNow();
     } catch (error) {
       preserveErrors.add('reread: $error');
     }
@@ -310,12 +341,15 @@ class JournalCompactor {
     bort.setLastRereadId(await journal.lastEntryId());
     onProgress?.call(0.85);
 
-    // 8. Reclaim space.
+    // 8. Reclaim space. The compaction is already durable; a failed
+    // reclaim is reported in preserveErrors instead of being swallowed.
+    onProgress?.call(0.90);
     try {
-      onProgress?.call(0.90);
-      await journal.reclaimSpace();
+      await journal.reclaimSpaceNow();
       onProgress?.call(0.96);
-    } catch (_) {}
+    } catch (error) {
+      preserveErrors.add('reclaim: $error');
+    }
 
     onProgress?.call(1.0);
 

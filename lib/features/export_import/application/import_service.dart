@@ -314,11 +314,13 @@ class ArchiveImportService {
           }
         }
 
-        // 3b. Apply series months.
+        // 3b. Apply series months. The journal record is written first
+        // inside this transaction; the series is saved after the
+        // transaction commits, so a rollback leaves the series untouched.
         for (final m in months) {
           final isUnified = m.kind == 'shift' || m.kind == 'bort';
           final targetFieldId = isUnified ? 0 : m.fieldId;
-          app.settings.applySeriesMonth(
+          await app.settings.applySeriesMonth(
             m.kind,
             targetFieldId,
             m.year,

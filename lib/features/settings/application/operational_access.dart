@@ -10,7 +10,7 @@ abstract interface class OperationalAccess {
   int nextMediaIndex();
   int nextExportIndex(String objectKey);
 
-  void applySeriesMonth(
+  Future<void> applySeriesMonth(
     String kind,
     int fieldId,
     int year,
