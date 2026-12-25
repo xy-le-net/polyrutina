@@ -1,6 +1,9 @@
 // Shows platform permission state and links to permission settings.
 
+import 'dart:async';
+
 import 'package:polyrutina/core/localization/providers.dart';
+import 'package:polyrutina/features/settings/application/operational_layer.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,16 +70,28 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
 
   final Map<Permission, PermissionStatus> _statuses = {};
   bool _loading = true;
+  ProviderSubscription<OperationalLayer>? _blockSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Re-check OS permission statuses whenever the block is expanded.
+    _blockSub = ref.listenManual<OperationalLayer>(
+      operationalLayerProvider,
+      (prev, next) {
+        if (prev?.blockPermissions != next.blockPermissions &&
+            next.blockPermissions) {
+          unawaited(_refreshAll());
+        }
+      },
+    );
     _refreshAll();
   }
 
   @override
   void dispose() {
+    _blockSub?.close();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

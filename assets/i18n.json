@@ -33,10 +33,7 @@
     "flag.urgent": "срочно",
     "flag.emergency": "аварийно",
     "flag.important": "важно",
-    "flag.disputable": "спорно",
     "flag.complex": "сложно",
-    "flag.local": "локально",
-    "flag.synced": "синхронизировано",
     "flag.correction": "правка",
     "flag.busted": "обслуживание",
 
@@ -78,10 +75,6 @@
     "block.data": "данные",
     "block.tech": "технический",
 
-    "tech.hidden": "скрыт",
-    "tech.signs": "знаки",
-    "tech.icons": "иконки",
-
     "theme.custom": "своя",
     "theme.night": "ночь",
     "theme.auto": "авто",
@@ -104,7 +97,6 @@
     "haptics.level.0": "мягко",
     "haptics.level.1": "обычно",
     "haptics.level.2": "сильно",
-    "bort.right_handed": "левая рука",
     "bort.right_handed": "правая рука",
     "bort.serial_actions": "серийные действия",
     "bort.shift": "смена",
@@ -344,10 +336,7 @@
     "flag.urgent": "urgent",
     "flag.emergency": "emergency",
     "flag.important": "important",
-    "flag.disputable": "disputable",
     "flag.complex": "complex",
-    "flag.local": "local",
-    "flag.synced": "synced",
     "flag.correction": "correction",
     "flag.busted": "service",
 
@@ -389,10 +378,6 @@
     "block.data": "data",
     "block.tech": "technical",
 
-    "tech.hidden": "hidden",
-    "tech.signs": "signs",
-    "tech.icons": "icons",
-
     "theme.custom": "custom",
     "theme.night": "night",
     "theme.auto": "auto",
@@ -415,7 +400,6 @@
     "haptics.level.0": "soft",
     "haptics.level.1": "normal",
     "haptics.level.2": "strong",
-    "bort.right_handed": "left-handed",
     "bort.right_handed": "right hand",
     "bort.serial_actions": "serial actions",
     "bort.shift": "shift",
@@ -655,10 +639,7 @@
     "flag.urgent": "urgens",
     "flag.emergency": "periculum",
     "flag.important": "gravis",
-    "flag.disputable": "dubium",
     "flag.complex": "composita",
-    "flag.local": "localis",
-    "flag.synced": "synchronum",
     "flag.correction": "correctio",
     "flag.busted": "refectio",
 
@@ -700,10 +681,6 @@
     "block.data": "data",
     "block.tech": "technica",
 
-    "tech.hidden": "occultum",
-    "tech.signs": "signa",
-    "tech.icons": "icones",
-
     "theme.custom": "propria",
     "theme.night": "nox",
     "theme.auto": "automatica",
@@ -726,7 +703,6 @@
     "haptics.level.0": "mollis",
     "haptics.level.1": "normalis",
     "haptics.level.2": "fortis",
-    "bort.right_handed": "sinistra manu",
     "bort.right_handed": "manus dextra",
     "bort.serial_actions": "actiones continuae",
     "bort.shift": "statio",
@@ -966,10 +942,7 @@
     "flag.urgent": "紧急",
     "flag.emergency": "事故",
     "flag.important": "重要",
-    "flag.disputable": "有争议",
     "flag.complex": "复杂",
-    "flag.local": "本地",
-    "flag.synced": "已同步",
     "flag.correction": "校正",
     "flag.busted": "维护",
 
@@ -1011,10 +984,6 @@
     "block.data": "数据",
     "block.tech": "技术",
 
-    "tech.hidden": "隐藏",
-    "tech.signs": "符号",
-    "tech.icons": "图标",
-
     "theme.custom": "自定义",
     "theme.night": "夜间",
     "theme.auto": "自动",
@@ -1037,7 +1006,6 @@
     "haptics.level.0": "轻",
     "haptics.level.1": "普通",
     "haptics.level.2": "强",
-    "bort.right_handed": "左手模式",
     "bort.right_handed": "右手",
     "bort.serial_actions": "连续操作",
     "bort.shift": "班次",

@@ -177,8 +177,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
 
   bool shiftEnabled = true;
 
-  int selectedType = 4;
-  int selectedFlags = 0;
   int lastExportId = 0;
   int lastRereadId = 0;
 
@@ -469,9 +467,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       shiftEnabled = data['shift_enabled'] as bool? ?? shiftEnabled;
       mutexRoutines = data['mutex_routines'] as bool? ?? mutexRoutines;
       mutexSlots = data['mutex_slots'] as bool? ?? mutexSlots;
-      selectedType = (data['selected_type'] as num?)?.toInt() ?? selectedType;
-      selectedFlags =
-          (data['selected_flags'] as num?)?.toInt() ?? selectedFlags;
       mapScale = (data['map_scale'] as num?)?.toInt() ?? mapScale;
       mutexShift = data['mutex_shift'] as bool? ?? mutexShift;
 
@@ -531,8 +526,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     shiftEnabled = data['shift_enabled'] as bool? ?? shiftEnabled;
     mutexRoutines = data['mutex_routines'] as bool? ?? mutexRoutines;
     mutexSlots = data['mutex_slots'] as bool? ?? mutexSlots;
-    selectedType = (data['selected_type'] as num?)?.toInt() ?? selectedType;
-    selectedFlags = (data['selected_flags'] as num?)?.toInt() ?? selectedFlags;
     _bortTime.loadJson(data);
     _draftsStore.loadJson(data);
 
@@ -858,10 +851,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     mutexRoutines = false;
     mutexSlots = true;
     shiftEnabled = true;
-    notificationsEnabled = true;
-    cameraEnabled = true;
-    microphoneEnabled = true;
-    geolocationEnabled = true;
+    rightHanded = true;
     blockControl = false;
     lastExportId = 0;
     lastRereadId = 0;
@@ -1084,12 +1074,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
           }
         }
         break;
-      case 'selected_type':
-        selectedType = int.tryParse(value) ?? selectedType;
-        break;
-      case 'selected_flags':
-        selectedFlags = int.tryParse(value) ?? selectedFlags;
-        break;
       case 'midnight':
         break;
       case 'map_scale':
@@ -1172,8 +1156,6 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'shift_enabled': shiftEnabled,
       'mutex_routines': mutexRoutines,
       'mutex_slots': mutexSlots,
-      'selected_type': selectedType,
-      'selected_flags': selectedFlags,
       'map_scale': mapScale,
       'mutex_shift': mutexShift,
       'default_slots': defaultSlots.toList(),

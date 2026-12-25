@@ -56,9 +56,8 @@ class RubkaInterface extends ConsumerWidget {
         _mainScreenRow(context, fg, dim, bg, signal, side),
         _settingRow(context, 'labels_buttons', fg, dim, bg, signal, side),
         _settingRow(context, 'haptics', fg, dim, bg, signal, side),
-        // The right-hand option is the default; the switch reads
-        // "right hand" and is on for the ordinary layout. Technically
-        // the stored key is still `right_handed`.
+        // The switch reads "right hand" and reflects `right_handed`
+        // directly; it is on by default for the ordinary layout.
         _settingRow(
           context,
           'right_handed',
@@ -400,9 +399,9 @@ class RubkaInterface extends ConsumerWidget {
     switch (type) {
       case 'bool':
         final b = value == 'true';
-        // The right-hand switch is the inverse of the stored
-        // `right_handed` flag, so the default layout shows it on.
-        final shown = key == 'right_handed' ? !b : b;
+        // The switch reflects the stored flag directly; `right_handed`
+        // is on by default for the ordinary layout.
+        final shown = b;
         if (key == 'haptics') {
           return Align(
             alignment: AlignmentDirectional.centerStart,
