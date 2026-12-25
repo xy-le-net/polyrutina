@@ -1,23 +1,35 @@
 # LIBMAP audit
 
-Last run: 2026-12-24 17:13
+Last run: 2026-12-25 06:20
 
 ## Modified
+- lib/core/application/notification_service.dart — 2026-12-24 23:08
+- lib/core/data/journal_layer.dart — 2026-12-24 19:09
+- lib/core/data/journal_repository.dart — 2026-12-24 19:09
+- lib/core/domain/journal_types.dart — 2026-12-24 19:09
 - lib/features/days/presentation/days_tab.dart — 2026-12-23 22:49
+- lib/features/export_import/application/import_service.dart — 2026-12-24 23:55
+- lib/features/export_import/application/journal_compactor.dart — 2026-12-24 18:54
 - lib/features/export_import/presentation/incoming_archive_handler.dart — 2026-12-23 22:50
 - lib/features/export_import/presentation/rubka_data.dart — 2026-12-23 21:42
+- lib/features/fields/application/field_access.dart — 2026-12-24 23:56
+- lib/features/fields/application/field_layer.dart — 2026-12-24 23:57
+- lib/features/fields/application/field_repository.dart — 2026-12-24 23:57
+- lib/features/fields/data/json_field_repository.dart — 2026-12-24 23:58
+- lib/features/fields/domain/field_node.dart — 2026-12-24 23:58
+- lib/features/fields/domain/field_tree.dart — 2026-12-24 23:59
 - lib/features/routines/presentation/routine_block_view.dart — 2026-12-23 22:29
 - lib/features/routines/presentation/routine_card.dart — 2026-12-23 22:31
 - lib/features/routines/presentation/routine_plate.dart — 2026-12-23 22:23
-- lib/features/routines/presentation/routines_tab.dart — 2026-12-23 21:51
+- lib/features/routines/presentation/routines_tab.dart — 2026-12-24 23:59
 - lib/features/routines/presentation/timer_text.dart — 2026-12-23 22:22
 - lib/features/settings/application/operational_layer.dart — 2026-12-23 21:42
 - lib/features/settings/presentation/rubka_appearance.dart — 2026-12-23 21:42
 - lib/features/settings/presentation/rubka_columns.dart — 2026-12-23 21:58
 - lib/features/settings/presentation/rubka_control.dart — 2026-12-23 21:42
-- lib/features/settings/presentation/rubka_interface.dart — 2026-12-23 22:30
+- lib/features/settings/presentation/rubka_interface.dart — 2026-12-24 23:08
 - lib/features/settings/presentation/rubka_permissions.dart — 2026-12-23 21:42
-- lib/features/settings/presentation/rubka_tech.dart — 2026-12-24 15:14
+- lib/features/settings/presentation/rubka_tech.dart — 2026-12-24 23:08
 - lib/features/settings/presentation/time_log_dialog.dart — 2026-12-23 22:31
 - lib/main.dart — 2026-12-23 21:48
 - lib/shared/presentation/control_row.dart — 2026-12-23 21:54

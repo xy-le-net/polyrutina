@@ -1,6 +1,6 @@
 # Links audit
 
-Last run: 2026-12-24 23:27
+Last run: 2026-12-25 06:20
 
 ## Broken links (0)
 

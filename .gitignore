@@ -59,3 +59,9 @@ android/build/reports/problems/problems-report.html
 KODA.md
 
 tools/nightscribe/out
+tools/audit/test.md
+tools/audit/links.md
+tools/audit/libmap.md
+tools/go.md
+tools/build_win.md
+tools/build_apk.md
