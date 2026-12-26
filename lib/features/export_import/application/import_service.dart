@@ -22,7 +22,6 @@ import 'package:polyrutina/features/routines/domain/routine.dart'
 import 'package:polyrutina/features/export_import/application/export_context.dart';
 import 'package:polyrutina/features/export_import/domain/import_manifest.dart';
 import 'package:polyrutina/features/fields/domain/field_node.dart';
-import 'package:polyrutina/shared/application/format.dart';
 
 class ImportResult {
   final int routines;
@@ -193,13 +192,15 @@ class ArchiveImportService {
     }
 
     // Phase 2: extract media — only the files referenced by the
-    // routines we are about to import.
+    // routines we are about to import. Keys are archive-relative media
+    // paths, normalized to forward slashes.
     final needed = <String>{};
     for (final r in toImport) {
       for (final t in r.traces) {
         for (final f in t.files) {
           if (f.kind == MediaKind.geo) continue;
-          if (f.name.isNotEmpty) needed.add(f.name);
+          final normalized = _normalizeArchiveMediaPath(f.name);
+          if (normalized != null) needed.add(normalized);
         }
       }
     }
@@ -210,19 +211,14 @@ class ArchiveImportService {
     try {
       for (final file in archive) {
         if (!file.isFile) continue;
-        if (!file.name.startsWith('media/')) continue;
-        final rel = file.name.substring('media/'.length);
-        final baseName = p.basename(rel);
-        if (!needed.contains(baseName)) continue;
+        final normalized = _normalizeArchiveMediaPath(file.name);
+        if (normalized == null) continue;
+        if (!needed.contains(normalized)) continue;
 
-        final idx = app.settings.nextMediaIndex();
-        final ext = p.extension(baseName);
-        final safe = safeFileName(
-          'media_${idx}_${app.settings.deviceId}_${app.settings.firstRunUnixSec}$ext',
-        );
-        final savedPath = await _mediaRepository.save(safe, file.content);
+        final extension = p.extension(normalized);
+        final savedPath = await _mediaRepository.save(extension, file.content);
         written.add(savedPath);
-        extracted[baseName] = savedPath;
+        extracted[normalized] = savedPath;
         mediaBytes += file.content.length;
       }
     } catch (error, stackTrace) {
@@ -431,10 +427,13 @@ class ArchiveImportService {
     final archiveFiles = <String, ImportArchiveEntry>{};
     for (final entry in archive) {
       if (!entry.isFile) continue;
-      if (archiveFiles.containsKey(entry.name)) {
+      // Keys are normalized to forward slashes so an archive written on
+      // Windows still matches the media-index paths.
+      final normalized = entry.name.replaceAll('\\', '/');
+      if (archiveFiles.containsKey(normalized)) {
         throw FormatException('Duplicate archive file: ${entry.name}');
       }
-      archiveFiles[entry.name] = entry;
+      archiveFiles[normalized] = entry;
     }
     final mediaBySource = <String, JournalArchiveMedia>{
       for (final media in data.media)
@@ -513,17 +512,12 @@ class ArchiveImportService {
         if (file == null) {
           throw FormatException('Journal copy is missing ${item.archivePath}.');
         }
-        final extension = p.extension(item.sourcePath);
-        final safeExtension =
-            RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(extension)
-            ? extension
-            : '';
-        final index = app.settings.nextMediaIndex();
-        final name = safeFileName(
-          'media_${index}_${app.settings.deviceId}_'
-          '${app.settings.firstRunUnixSec}$safeExtension',
-        );
-        final savedPath = await _mediaRepository.save(name, file.content);
+        // The extension comes from the source or archive path; the
+        // repository derives the name from the content hash.
+        final extension = p.extension(item.sourcePath).isNotEmpty
+            ? p.extension(item.sourcePath)
+            : p.extension(item.archivePath);
+        final savedPath = await _mediaRepository.save(extension, file.content);
         written.add(savedPath);
         localMediaPaths[key] = savedPath;
         mediaBytes += file.content.length;
@@ -644,6 +638,19 @@ class ArchiveImportService {
   }
 }
 
+/// Normalizes an archive entry name to a media-relative path with forward
+/// slashes; returns null for anything that is not a safe media path
+/// (outside `media/`, absolute, or containing `.` or `..` segments).
+String? _normalizeArchiveMediaPath(String name) {
+  final slashed = name.replaceAll('\\', '/');
+  if (!slashed.startsWith('media/')) return null;
+  final parts = slashed.split('/');
+  if (parts.any((part) => part.isEmpty || part == '.' || part == '..')) {
+    return null;
+  }
+  return slashed;
+}
+
 Future<void> _applyParsed(
   ExportContext app,
   ParsedRoutine p,
@@ -749,7 +756,8 @@ Future<void> _applyParsed(
       if (f.kind == MediaKind.geo) {
         // Geo: no file, only coordinates.
       } else {
-        path = extracted[f.name] ?? '';
+        final normalized = _normalizeArchiveMediaPath(f.name);
+        path = normalized != null ? (extracted[normalized] ?? '') : '';
         if (path.isEmpty) continue;
       }
       await traceLayer.attachFile(
