@@ -1,11 +1,14 @@
 // Collapsible section used by routine cards and Rubka settings panels.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:polyrutina/features/settings/application/providers.dart';
+import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/frame.dart';
 import 'package:polyrutina/shared/presentation/sheen.dart';
 
-class Block extends StatefulWidget {
+class Block extends ConsumerStatefulWidget {
   final String title;
   final Widget? titleWidget;
   final Widget? child;
@@ -46,9 +49,6 @@ class Block extends StatefulWidget {
   // frame is drawn as before.
   final bool sheen;
 
-  // Target colour of the sheen gradient; null means [signal].
-  final Color? sheenTarget;
-
   // Reserve at the bottom under the corner pult.
   final double reserveBottom;
 
@@ -82,7 +82,6 @@ class Block extends StatefulWidget {
     this.active = false,
     this.parity = 0,
     this.sheen = false,
-    this.sheenTarget,
     this.reserveBottom = 0,
   });
 
@@ -91,10 +90,10 @@ class Block extends StatefulWidget {
   static const double trailingWidthFactor = 1 / 3;
 
   @override
-  State<Block> createState() => _BlockState();
+  ConsumerState<Block> createState() => _BlockState();
 }
 
-class _BlockState extends State<Block> {
+class _BlockState extends ConsumerState<Block> {
   final _headerKey = GlobalKey();
   final _bodyKey = GlobalKey();
   final _trailingKey = GlobalKey();
@@ -138,6 +137,9 @@ class _BlockState extends State<Block> {
     final isCollapsed = widget.canCollapse && widget.collapsed;
     final markSize = (widget.expandMarkSize ?? widget.titleSize) * 1.2;
 
+    // The sheen reads its target and inset from the operational layer so
+    // every block shares one style without per-panel wiring.
+    final bort = widget.sheen ? ref.watch(operationalLayerProvider) : null;
     final frame = widget.sheen
         ? null
         : borderFor(
@@ -166,22 +168,30 @@ class _BlockState extends State<Block> {
       return sum < t ? null : sum;
     })();
 
-    return Container(
-      margin: EdgeInsets.only(bottom: widget.gap),
-      decoration: widget.sheen
-          ? BoxDecoration(
-              gradient: sheenGradient(
-                bg: widget.bg,
-                target: widget.sheenTarget ?? widget.signal,
-                parity: widget.parity,
-              ),
-              borderRadius: BorderRadius.circular(widget.radiusW),
-            )
-          : BoxDecoration(
-              color: widget.bg,
-              border: Border.all(color: frame!.color, width: frame.width),
-              borderRadius: BorderRadius.circular(widget.radiusW),
+    // Spacing between blocks is half an em, derived from the base text
+    // size in the current scale.
+    final metrics = BortMetrics.of(context);
+    final blockGap = metrics.textSize(BortTextRole.base) * 0.5;
+
+    final decoration = widget.sheen
+        ? BoxDecoration(
+            gradient: sheenGradient(
+              bg: widget.bg,
+              target: bort!.bgsignal,
+              parity: widget.parity,
+              inset: bort.sheenStep,
             ),
+            borderRadius: BorderRadius.circular(widget.radiusW),
+          )
+        : BoxDecoration(
+            color: widget.bg,
+            border: Border.all(color: frame!.color, width: frame.width),
+            borderRadius: BorderRadius.circular(widget.radiusW),
+          );
+
+    return Container(
+      margin: EdgeInsets.only(bottom: blockGap),
+      decoration: decoration,
       child: Stack(
         clipBehavior: Clip.none,
         children: [

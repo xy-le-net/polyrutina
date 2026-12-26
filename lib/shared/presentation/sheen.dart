@@ -1,56 +1,44 @@
-// Shared "sheen" decoration: a soft gradient replacing the frame.
+// Shared "sheen" decoration: a soft horizontal gradient replacing the
+// frame.
 //
-// The sheen runs across the whole figure from `bg` towards a signal
-// colour by a small step, so adjacent items read apart without a
-// stroke. The direction alternates with `parity`: even goes left to
-// right (or top to bottom), odd goes the other way. An item hosted on
-// another one takes the opposite direction (see `SheenScope`).
+// The two edges are pure colours: `bg` on the near edge and the target
+// (in Rubka, `bgsignal`) on the far edge. The transition sits between
+// them: the first `inset` of the length stays `bg`, the last `inset`
+// stays the target, and the gradient runs in between. The direction
+// alternates with `parity`: even goes left to right, odd goes the
+// other way. A hosted field or link runs against the sheen of its host
+// (see `SheenScope`); without a host it runs left to right.
 
 import 'package:material_ui/material_ui.dart';
 
-/// Fraction of the way to the target colour at the far edge.
-const double kSheenStep = 0.10;
+/// Default inset of the transition from both edges.
+const double kSheenInsetDefault = 0.2;
 
-/// The nearer of the two signal colours to [bg] by Euclidean RGB
-/// distance. Kept a function rather than a constant so a custom
-/// palette is measured honestly.
-Color nearestSignal(Color bg, Color fgsignal, Color bgsignal) {
-  double dist(Color a, Color b) {
-    final dr = a.r - b.r;
-    final dg = a.g - b.g;
-    final db = a.b - b.b;
-    return dr * dr + dg * dg + db * db;
-  }
+/// Largest inset; beyond it the transition collapses.
+const double kSheenInsetMax = 0.45;
 
-  return dist(bg, bgsignal) <= dist(bg, fgsignal) ? bgsignal : fgsignal;
-}
-
-/// Sheen gradient for one item.
+/// Horizontal sheen gradient for one item.
 ///
-/// [bg] — the base colour of the item.
-/// [target] — the signal colour to drift towards.
+/// [bg] — the base colour on the near edge.
+/// [target] — the colour on the far edge.
 /// [parity] — 0 for even, 1 for odd; flips the direction.
-/// [horizontal] — true for a full-width block, false for a vertical
-/// field or link.
+/// [inset] — the fraction of the length that stays a pure colour at
+/// each edge; clamped to [0, kSheenInsetMax].
 LinearGradient sheenGradient({
   required Color bg,
   required Color target,
   required int parity,
-  bool horizontal = true,
+  double inset = kSheenInsetDefault,
 }) {
-  final far = Color.lerp(bg, target, kSheenStep) ?? target;
+  final p = inset.isFinite
+      ? inset.clamp(0.0, kSheenInsetMax).toDouble()
+      : kSheenInsetDefault;
   final reverse = parity.isOdd;
-  if (horizontal) {
-    return LinearGradient(
-      begin: reverse ? Alignment.centerRight : Alignment.centerLeft,
-      end: reverse ? Alignment.centerLeft : Alignment.centerRight,
-      colors: [bg, far],
-    );
-  }
   return LinearGradient(
-    begin: reverse ? Alignment.bottomCenter : Alignment.topCenter,
-    end: reverse ? Alignment.topCenter : Alignment.bottomCenter,
-    colors: [bg, far],
+    begin: reverse ? Alignment.centerRight : Alignment.centerLeft,
+    end: reverse ? Alignment.centerLeft : Alignment.centerRight,
+    colors: [bg, target],
+    stops: [p, 1 - p],
   );
 }
 
@@ -65,7 +53,7 @@ class SheenScope extends InheritedWidget {
     required super.child,
   });
 
-  /// Whether the enclosing sheen runs right to left (or bottom to top).
+  /// Whether the enclosing sheen runs right to left.
   bool get reversedDirection => reversed;
 
   static bool of(BuildContext context) {
@@ -74,5 +62,6 @@ class SheenScope extends InheritedWidget {
   }
 
   @override
-  bool updateShouldNotify(SheenScope oldWidget) => reversed != oldWidget.reversed;
+  bool updateShouldNotify(SheenScope oldWidget) =>
+      reversed != oldWidget.reversed;
 }

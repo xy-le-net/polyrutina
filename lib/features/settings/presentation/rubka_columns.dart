@@ -1,7 +1,9 @@
 // Shared column and divider layout used by Rubka settings sections.
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:polyrutina/shared/presentation/sheen.dart';
 
 class RubkaColumns extends StatelessWidget {
@@ -40,14 +42,13 @@ class RubkaColumns extends StatelessWidget {
   }
 }
 
-class RubkaSectionDivider extends StatelessWidget {
+class RubkaSectionDivider extends ConsumerWidget {
   const RubkaSectionDivider({
     super.key,
     required this.title,
     required this.side,
     required this.color,
     required this.lineWidth,
-    this.signal,
     // Parent parity: the sheen strip runs against the parent's sheen.
     this.parity = 0,
     // Kept for API compatibility; the divider is symmetric (strip —
@@ -59,29 +60,24 @@ class RubkaSectionDivider extends StatelessWidget {
   final double side;
   final Color color;
   final double lineWidth;
-
-  // Target colour of the strip gradient; null keeps the strip flat.
-  final Color? signal;
   final int parity;
   final bool rightHanded;
 
   @override
-  Widget build(BuildContext context) {
-    // Full-width divider: no column split, so the strip runs to both
-    // edges of the section. The strip is a thin sheen gradient running
-    // against the parent's sheen; without a signal it stays a flat line.
-    final gradient = signal == null
-        ? null
-        : sheenGradient(
-            bg: color,
-            target: signal!,
-            parity: parity + 1,
-          );
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The strip takes its target and inset from the operational layer,
+    // matching the block sheen without per-panel wiring. The two halves
+    // run against the parent's sheen.
+    final bort = ref.watch(operationalLayerProvider);
+    final gradient = sheenGradient(
+      bg: color,
+      target: bort.bgsignal,
+      parity: parity + 1,
+      inset: bort.sheenStep,
+    );
     Widget strip() => Container(
       height: lineWidth,
-      decoration: gradient == null
-          ? BoxDecoration(color: color)
-          : BoxDecoration(gradient: gradient),
+      decoration: BoxDecoration(gradient: gradient),
     );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: side * 0.2),

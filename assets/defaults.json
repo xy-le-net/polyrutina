@@ -62,5 +62,6 @@
   "k_frame_pad": 0.1875,
   "k_number_small": 0.3,
   "k_radius": 0.15,
-  "k_stroke": 0.0075
+  "k_stroke": 0.0075,
+  "sheen_step": 0.2
 }

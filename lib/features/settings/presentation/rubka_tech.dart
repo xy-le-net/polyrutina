@@ -14,7 +14,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
-import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/shared/presentation/widgets/block.dart';
 
 class RubkaTech extends ConsumerStatefulWidget {
@@ -53,7 +52,6 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
-    final sheenTarget = nearestSignal(bort.bg, bort.fgsignal, bort.bgsignal);
 
     // Deep counters, derived synchronously from the live layers.
     final allRoutines = routines.routines;
@@ -174,7 +172,6 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
       radiusW: radiusW,
       parity: widget.parity,
       sheen: true,
-      sheenTarget: sheenTarget,
       child: body,
     );
   }
