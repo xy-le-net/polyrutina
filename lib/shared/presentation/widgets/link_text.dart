@@ -38,6 +38,22 @@ class LinkText extends ConsumerWidget {
     this.truncate = false,
   });
 
+  // Height of the non-plain plate for a given font size, optionally
+  // with a leading icon and the inner counter-signal rim. Mirrors the
+  // layout in build so callers (the calendar legend) can match it.
+  static double plateHeight(
+    double fontSize, {
+    bool icon = false,
+    bool rim = true,
+  }) {
+    final content = fontSize * (icon ? 1.15 : 1.0);
+    final inner = content + fontSize * 0.15 * 2;
+    if (!rim) return inner;
+    final rimWidth = fontSize * 0.0525;
+    final rimGap = fontSize * (0.12 - 0.0175);
+    return inner + (rimGap + rimWidth) * 2;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final bort = ref.watch(operationalLayerProvider);

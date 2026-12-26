@@ -135,7 +135,6 @@ class _BlockState extends ConsumerState<Block> {
   @override
   Widget build(BuildContext context) {
     final isCollapsed = widget.canCollapse && widget.collapsed;
-    final markSize = (widget.expandMarkSize ?? widget.titleSize) * 1.2;
 
     // The sheen reads its target and inset from the operational layer so
     // every block shares one style without per-panel wiring.
@@ -181,12 +180,10 @@ class _BlockState extends ConsumerState<Block> {
               parity: widget.parity,
               inset: bort.sheenStep,
             ),
-            borderRadius: BorderRadius.circular(widget.radiusW),
           )
         : BoxDecoration(
             color: widget.bg,
             border: Border.all(color: frame!.color, width: frame.width),
-            borderRadius: BorderRadius.circular(widget.radiusW),
           );
 
     return Container(
@@ -205,40 +202,37 @@ class _BlockState extends ConsumerState<Block> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: EdgeInsetsDirectional.only(start: markSize * 0.75),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: widget.canCollapse
-                          ? widget.onToggleCollapsed
-                          : null,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: KeyedSubtree(
-                              key: _headerKey,
-                              child:
-                                  widget.titleWidget ??
-                                  Text(
-                                    widget.title,
-                                    style: TextStyle(
-                                      color: widget.titleColor ?? widget.dim,
-                                      fontSize: widget.titleSize,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                SizedBox(
+                  width: double.infinity,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.canCollapse
+                        ? widget.onToggleCollapsed
+                        : null,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: KeyedSubtree(
+                            key: _headerKey,
+                            child:
+                                widget.titleWidget ??
+                                Text(
+                                  widget.title,
+                                  style: TextStyle(
+                                    color: widget.titleColor ?? widget.dim,
+                                    fontSize: widget.titleSize,
                                   ),
-                            ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                           ),
-                          if (widget.cornerRightTop != null) ...[
-                            SizedBox(width: headerGap),
-                            widget.cornerRightTop!,
-                          ],
+                        ),
+                        if (widget.cornerRightTop != null) ...[
+                          SizedBox(width: headerGap),
+                          widget.cornerRightTop!,
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
@@ -290,28 +284,6 @@ class _BlockState extends ConsumerState<Block> {
               ],
             ),
           ),
-          if (widget.canCollapse)
-            PositionedDirectional(
-              start: -markSize * 0.25,
-              top: -markSize * 0.25,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: widget.onToggleCollapsed,
-                child: Container(
-                  width: markSize,
-                  height: markSize,
-                  decoration: BoxDecoration(
-                    color: widget.signal,
-                    borderRadius: BorderRadius.circular(markSize * 0.2),
-                  ),
-                  child: Icon(
-                    isCollapsed ? Icons.unfold_more : Icons.unfold_less,
-                    color: widget.bg,
-                    size: markSize * 0.65,
-                  ),
-                ),
-              ),
-            ),
           if (widget.cornerRightBottom != null)
             PositionedDirectional(
               end: edgePad,

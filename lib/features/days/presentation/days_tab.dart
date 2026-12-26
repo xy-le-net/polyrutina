@@ -637,7 +637,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   }) {
     final color = bort.mid;
     final fontSize = BortMetrics.of(context).textSize(BortTextRole.base);
-    final tile = side * 0.7;
+    // Match the height of a flag LinkText plate so type and flag
+    // chips share one row height.
+    final tile = LinkText.plateHeight(fontSize);
 
     final flagChips = <Widget>[];
     for (var i = 0; i < kFlagBits.length; i++) {

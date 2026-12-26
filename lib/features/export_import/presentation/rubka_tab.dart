@@ -92,7 +92,7 @@ class RubkaTab extends ConsumerWidget {
     final topPad = ControlRow.topReserveFor(PultScope.of(context).side);
 
     return ListView(
-      padding: EdgeInsets.fromLTRB(16, topPad + 8, 16, 16),
+      padding: EdgeInsets.fromLTRB(0, topPad + 8, 0, 16),
       children: [
         appearanceBlock,
         interface,

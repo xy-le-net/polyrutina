@@ -1488,8 +1488,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  // Branch plate: a plain LinkText with a chevron icon (no plate, no
-  // rim). The icon shows the expand/collapse state; the text is the
+  // Branch plate: an ordinary LinkText at caption size with a chevron
+  // icon; the icon shows the expand/collapse state, the text is the
   // branch name. Long-press opens the node actions.
   Widget _branchLink(Field node, {required bool expanded}) {
     final i18n = ref.read(i18nProvider)!;
@@ -1498,8 +1498,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       fontSize: BortMetrics.of(
         context,
         compact: true,
-      ).textSize(BortTextRole.header),
-      plain: true,
+      ).textSize(BortTextRole.caption),
       icon: expanded ? Icons.expand_more : Icons.chevron_right,
       onTap: () => _toggleExpand(node.id),
       onLongPress: () => _showNodeActions(node.id),

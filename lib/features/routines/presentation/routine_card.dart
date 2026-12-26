@@ -568,7 +568,7 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                     onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
                     child: SingleChildScrollView(
                       controller: _scrollController,
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
+                      padding: const EdgeInsets.fromLTRB(0, 0, 0, 96),
                       child: Center(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,

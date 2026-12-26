@@ -1,6 +1,6 @@
-// Path of field branches: a chain of plain LinkText names, wrapping
-// onto the next line when the chain is wider than the available space.
-// No separator; a minimal gap between names. Used by the routine list,
+// Path of field branches: a chain of LinkText names, wrapping onto the
+// next line when the chain is wider than the available space. No
+// separator; a minimal gap between names. Used by the routine list,
 // the calendar's today section, and other path displays.
 
 import 'package:material_ui/material_ui.dart';
@@ -34,8 +34,8 @@ class LinkPath extends StatelessWidget {
     final size = fontSize ?? metrics.textSize(BortTextRole.caption);
     final gap = size * 0.1;
 
-    // Wrap of plain links: a long name is truncated with an ellipsis,
-    // not wrapped; the chain itself wraps onto the next line.
+    // Wrap of ordinary links at caption size: each name is its own
+    // plate; the chain wraps onto the next line.
     return Padding(
       padding: padding,
       child: Wrap(
@@ -51,7 +51,6 @@ class LinkPath extends StatelessWidget {
               onLongPress: onLongPress == null
                   ? null
                   : () => onLongPress!(e.id),
-              plain: true,
               truncate: true,
             ),
         ],

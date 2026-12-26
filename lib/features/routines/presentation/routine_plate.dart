@@ -19,7 +19,7 @@ import 'package:polyrutina/features/routines/application/providers.dart';
 import 'package:polyrutina/features/routines/domain/routine.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/application/format.dart';
-import 'package:polyrutina/shared/presentation/frame.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/features/routines/presentation/routine_flags.dart';
 import 'package:polyrutina/features/routines/presentation/timer_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
@@ -67,7 +67,6 @@ class RoutinePlate extends ConsumerWidget {
     final running = routine.runningBlock != null;
 
     final overdue = !running && routine.isOverdue;
-    final attention = running || overdue || routine.flags != 0;
 
     // A routine with any manually edited block marks its total time.
     final anyEdited = routine.blocks.any((b) => b.timeEdited);
@@ -77,6 +76,7 @@ class RoutinePlate extends ConsumerWidget {
     final Color textSoft;
     final Color accent;
     final Color scheduleColor;
+    final Color sheenTarget;
     if (running) {
       final c = bort.runningColors();
       plateBg = c.bg;
@@ -84,12 +84,15 @@ class RoutinePlate extends ConsumerWidget {
       textSoft = c.mid;
       accent = c.fgsignal;
       scheduleColor = overdue || routine.flags != 0 ? c.fgsignal : c.fg;
+      final opp = bort.colorsForOpposite();
+      sheenTarget = opp?['bgsignal'] ?? bort.bgsignal;
     } else {
       plateBg = bort.bg;
       textMain = bort.fg;
       textSoft = bort.mid;
       accent = bort.fgsignal;
       scheduleColor = overdue || routine.flags != 0 ? bort.fgsignal : bort.fg;
+      sheenTarget = bort.bgsignal;
     }
 
     final nameSize = metrics.textSize(BortTextRole.base);
@@ -134,15 +137,6 @@ class RoutinePlate extends ConsumerWidget {
         ));
       }
     }
-
-    final frame = borderFor(
-      parity: parity,
-      active: attention,
-      strokeW: strokeW,
-      fg: textMain,
-      mid: textSoft,
-      fgsignal: accent,
-    );
 
     final IconData pulseIcon;
     final VoidCallback? pulseTap;
@@ -480,16 +474,24 @@ class RoutinePlate extends ConsumerWidget {
       ),
     );
 
+    // Sheen instead of a frame: a horizontal gradient from the plate
+    // background towards the palette's `bgsignal`, alternating with
+    // parity. The corners are square, matching the blocks.
+    final decoration = BoxDecoration(
+      gradient: sheenGradient(
+        bg: plateBg,
+        target: sheenTarget,
+        parity: parity,
+        inset: bort.sheenStep,
+      ),
+    );
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        decoration: BoxDecoration(
-          color: plateBg,
-          border: Border.all(color: frame.color, width: frame.width),
-          borderRadius: BorderRadius.circular(radiusW),
-        ),
+        decoration: decoration,
         padding: EdgeInsets.all(framePad),
         child: body,
       ),
