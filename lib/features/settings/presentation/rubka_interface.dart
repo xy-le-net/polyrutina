@@ -14,12 +14,14 @@ import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 class RubkaInterface extends ConsumerWidget {
   final void Function(String key, String value) onSet;
+  final int parity;
 
-  const RubkaInterface({super.key, required this.onSet});
+  const RubkaInterface({super.key, required this.onSet, this.parity = 1});
 
   // Timer slots a routine card can show. `summary` is gone: its data
   // now lives inside the `note` slot (see RoutineBlockView).
@@ -48,6 +50,7 @@ class RubkaInterface extends ConsumerWidget {
     final bg = bort.bg;
     final signal = bort.fgsignal;
     final side = PultScope.of(context).smallSide;
+    final sheenTarget = nearestSignal(bort.bg, bort.fgsignal, bort.bgsignal);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,6 +78,7 @@ class RubkaInterface extends ConsumerWidget {
           'bort.serial_actions',
           dim,
           side,
+          sheenTarget,
         ),
         _settingRow(
           context,
@@ -102,6 +106,7 @@ class RubkaInterface extends ConsumerWidget {
           'bort.default_slots',
           dim,
           side,
+          sheenTarget,
         ),
         ..._slotTicks(context, fg, dim, bg, signal, side),
       ],
@@ -114,6 +119,7 @@ class RubkaInterface extends ConsumerWidget {
     String helpKey,
     Color dim,
     double side,
+    Color sheenTarget,
   ) {
     final metrics = BortMetrics.of(context, compact: true);
     return RubkaSectionDivider(
@@ -128,6 +134,8 @@ class RubkaInterface extends ConsumerWidget {
       side: side,
       color: dim,
       lineWidth: metrics.stroke,
+      signal: sheenTarget,
+      parity: parity,
     );
   }
 

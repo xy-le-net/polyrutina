@@ -11,9 +11,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
+import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 class _PermEntry {
@@ -242,6 +243,7 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
     final side = PultScope.of(context).smallSide;
     final metrics = BortMetrics.of(context, compact: true);
     final isWindows = defaultTargetPlatform == TargetPlatform.windows;
+    final sheenTarget = nearestSignal(bort.bg, bort.fgsignal, bort.bgsignal);
 
     final rows = <Widget>[];
     for (final e in _entries) {
@@ -302,6 +304,8 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       strokeW: side * bort.kStroke,
       radiusW: side * bort.kRadius,
       parity: widget.parity,
+      sheen: true,
+      sheenTarget: sheenTarget,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: rows,

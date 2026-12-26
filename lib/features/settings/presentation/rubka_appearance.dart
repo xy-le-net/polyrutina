@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
@@ -50,6 +51,7 @@ class RubkaAppearance extends ConsumerWidget {
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
+    final sheenTarget = nearestSignal(bort.bg, bort.fgsignal, bort.bgsignal);
 
     void set(String key, String value) => bort.set(key, value);
 
@@ -123,6 +125,8 @@ class RubkaAppearance extends ConsumerWidget {
       strokeW: strokeW,
       radiusW: radiusW,
       parity: parity,
+      sheen: true,
+      sheenTarget: sheenTarget,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -149,6 +153,7 @@ class RubkaAppearance extends ConsumerWidget {
       listen: false,
     ).read(operationalLayerProvider);
     final metrics = BortMetrics.of(context, compact: true);
+    final sheenTarget = nearestSignal(bort.bg, bort.fgsignal, bort.bgsignal);
     return RubkaSectionDivider(
       title: HelpLabel(
         helpKey: 'theme.custom',
@@ -161,6 +166,8 @@ class RubkaAppearance extends ConsumerWidget {
       side: side,
       color: mid,
       lineWidth: metrics.stroke,
+      signal: sheenTarget,
+      parity: parity,
       rightHanded: bort.rightHanded,
     );
   }

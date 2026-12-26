@@ -9,6 +9,7 @@ import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/application/format.dart';
 import 'package:polyrutina/shared/presentation/help_label.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
@@ -39,6 +40,7 @@ class RubkaControl extends ConsumerWidget {
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
+    final sheenTarget = nearestSignal(bort.bg, bort.fgsignal, bort.bgsignal);
 
     final rowPad = EdgeInsets.symmetric(vertical: side * 0.1);
 
@@ -157,6 +159,8 @@ class RubkaControl extends ConsumerWidget {
           side: side,
           color: mid,
           lineWidth: strokeW,
+          signal: sheenTarget,
+          parity: parity,
           rightHanded: bort.rightHanded,
         ),
         row(
@@ -231,6 +235,8 @@ class RubkaControl extends ConsumerWidget {
       strokeW: strokeW,
       radiusW: radiusW,
       parity: parity,
+      sheen: true,
+      sheenTarget: sheenTarget,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [bortRow, shiftRow, mutexes],

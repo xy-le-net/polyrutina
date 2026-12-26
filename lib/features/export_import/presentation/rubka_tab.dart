@@ -9,6 +9,7 @@ import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_appearance.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_control.dart';
 import 'package:polyrutina/features/export_import/presentation/rubka_data.dart';
@@ -35,6 +36,7 @@ class RubkaTab extends ConsumerWidget {
     final gap = side * bort.kBlockGap;
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
+    final sheenTarget = nearestSignal(bort.bg, bort.fgsignal, bort.bgsignal);
 
     void set(String key, String value) => bort.set(key, value);
 
@@ -57,6 +59,8 @@ class RubkaTab extends ConsumerWidget {
       strokeW: strokeW,
       radiusW: radiusW,
       parity: 1,
+      sheen: true,
+      sheenTarget: sheenTarget,
       child: RubkaInterface(onSet: set),
     );
 
@@ -78,6 +82,8 @@ class RubkaTab extends ConsumerWidget {
       strokeW: strokeW,
       radiusW: radiusW,
       parity: 3,
+      sheen: true,
+      sheenTarget: sheenTarget,
       child: const RubkaData(),
     );
 

@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:polyrutina/shared/presentation/frame.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
 
 class Block extends StatefulWidget {
   final String title;
@@ -41,6 +42,13 @@ class Block extends StatefulWidget {
   final bool active;
   final int parity;
 
+  // Sheen: a gradient replaces the frame. When [sheen] is false the
+  // frame is drawn as before.
+  final bool sheen;
+
+  // Target colour of the sheen gradient; null means [signal].
+  final Color? sheenTarget;
+
   // Reserve at the bottom under the corner pult.
   final double reserveBottom;
 
@@ -73,6 +81,8 @@ class Block extends StatefulWidget {
     required this.radiusW,
     this.active = false,
     this.parity = 0,
+    this.sheen = false,
+    this.sheenTarget,
     this.reserveBottom = 0,
   });
 
@@ -128,14 +138,16 @@ class _BlockState extends State<Block> {
     final isCollapsed = widget.canCollapse && widget.collapsed;
     final markSize = (widget.expandMarkSize ?? widget.titleSize) * 1.2;
 
-    final frame = borderFor(
-      parity: widget.parity,
-      active: widget.active,
-      strokeW: widget.strokeW,
-      fg: widget.fg,
-      mid: widget.dim,
-      fgsignal: widget.signal,
-    );
+    final frame = widget.sheen
+        ? null
+        : borderFor(
+            parity: widget.parity,
+            active: widget.active,
+            strokeW: widget.strokeW,
+            fg: widget.fg,
+            mid: widget.dim,
+            fgsignal: widget.signal,
+          );
 
     final edgePad = widget.pad * 0.8;
     final headerGap = widget.gap * 1.5;
@@ -156,11 +168,20 @@ class _BlockState extends State<Block> {
 
     return Container(
       margin: EdgeInsets.only(bottom: widget.gap),
-      decoration: BoxDecoration(
-        color: widget.bg,
-        border: Border.all(color: frame.color, width: frame.width),
-        borderRadius: BorderRadius.circular(widget.radiusW),
-      ),
+      decoration: widget.sheen
+          ? BoxDecoration(
+              gradient: sheenGradient(
+                bg: widget.bg,
+                target: widget.sheenTarget ?? widget.signal,
+                parity: widget.parity,
+              ),
+              borderRadius: BorderRadius.circular(widget.radiusW),
+            )
+          : BoxDecoration(
+              color: widget.bg,
+              border: Border.all(color: frame!.color, width: frame.width),
+              borderRadius: BorderRadius.circular(widget.radiusW),
+            ),
       child: Stack(
         clipBehavior: Clip.none,
         children: [
