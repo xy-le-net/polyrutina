@@ -4,6 +4,8 @@ import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:polyrutina/shared/presentation/sheen.dart';
+
 class LinkText extends ConsumerWidget {
   final String text;
   final double fontSize;
@@ -117,19 +119,26 @@ class LinkText extends ConsumerWidget {
       // difference, so the overall plate size stays the same.
       final rimWidth = linkSize * 0.0525;
       final rimGap = linkSize * (0.12 - 0.0175);
+      // The plate fill is a sheen gradient towards the rim colour,
+      // running against the enclosing sheen (or left to right without
+      // one); the corners stay rounded.
+      final sheenReversed = SheenScope.of(context);
+      final plateDecoration = BoxDecoration(
+        gradient: sheenGradient(
+          bg: plateColor,
+          target: rimColor ?? bort.bgsignal,
+          parity: sheenReversed ? 1 : 0,
+          inset: bort.sheenLinkStep,
+        ),
+        borderRadius: BorderRadius.circular(linkSize * 0.22),
+      );
       plate = rimColor == null
           ? DecoratedBox(
-              decoration: BoxDecoration(
-                color: plateColor,
-                borderRadius: BorderRadius.circular(linkSize * 0.22),
-              ),
+              decoration: plateDecoration,
               child: padded,
             )
           : DecoratedBox(
-              decoration: BoxDecoration(
-                color: plateColor,
-                borderRadius: BorderRadius.circular(linkSize * 0.22),
-              ),
+              decoration: plateDecoration,
               child: Padding(
                 padding: EdgeInsets.all(rimGap),
                 child: DecoratedBox(

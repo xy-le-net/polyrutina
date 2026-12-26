@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
+import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 
 /// Shared ring geometry for a pult core. Both the feature pult and the
@@ -365,14 +366,30 @@ class Pult extends ConsumerWidget {
       glyph = Icon(spec.icon, color: iconColor, size: baseIconSize);
     }
 
-    // Core fill — the innermost square with the glyph.
+    // Core fill — the innermost square with the glyph. For a live pult
+    // the fill is a sheen gradient towards the signal colour, running
+    // against the enclosing sheen (or left to right without one); a
+    // disabled pult stays flat.
+    final sheenReversed = SheenScope.of(context);
+    final coreDecoration = spec.disabled
+        ? BoxDecoration(
+            color: coreColor,
+            borderRadius: BorderRadius.circular(PultGeometry.rCore(side)),
+          )
+        : BoxDecoration(
+            gradient: sheenGradient(
+              bg: coreColor,
+              target: signal,
+              parity: sheenReversed ? 1 : 0,
+              inset: bort.sheenPultStep,
+            ),
+            borderRadius: BorderRadius.circular(PultGeometry.rCore(side)),
+          );
+
     Widget core = Container(
       width: side,
       height: side,
-      decoration: BoxDecoration(
-        color: coreColor,
-        borderRadius: BorderRadius.circular(PultGeometry.rCore(side)),
-      ),
+      decoration: coreDecoration,
       child: Center(child: glyph),
     );
 

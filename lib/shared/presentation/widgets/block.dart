@@ -36,6 +36,8 @@ class Block extends ConsumerStatefulWidget {
   // Sizes.
   final double titleSize;
   final double? expandMarkSize;
+  // Kept for callers; horizontal/vertical inner padding now comes from
+  // `k_block_pad_h` / `k_block_pad_v` in the operational layer.
   final double pad;
   final double gap;
   final double strokeW;
@@ -138,7 +140,7 @@ class _BlockState extends ConsumerState<Block> {
 
     // The sheen reads its target and inset from the operational layer so
     // every block shares one style without per-panel wiring.
-    final bort = widget.sheen ? ref.watch(operationalLayerProvider) : null;
+    final bort = ref.watch(operationalLayerProvider);
     final frame = widget.sheen
         ? null
         : borderFor(
@@ -150,12 +152,17 @@ class _BlockState extends ConsumerState<Block> {
             fgsignal: widget.signal,
           );
 
-    final edgePad = widget.pad * 0.8;
+    final metrics = BortMetrics.of(context);
+    final em = metrics.textSize(BortTextRole.base);
+    // Inner padding comes from the layer: horizontal and vertical
+    // factors of the base text unit. Spacing between blocks is half an
+    // em.
+    final padH = bort.blockPadH * em;
+    final padV = bort.blockPadV * em;
+    final blockGap = em * 0.5;
     final headerGap = widget.gap * 1.5;
 
-    final bottomPad =
-        (widget.bottomStrip != null ? edgePad : widget.pad) +
-        widget.reserveBottom;
+    final bottomPad = padV + widget.reserveBottom;
 
     final double? trailingMaxHeight = (() {
       final h = _headerHeight;
@@ -167,16 +174,11 @@ class _BlockState extends ConsumerState<Block> {
       return sum < t ? null : sum;
     })();
 
-    // Spacing between blocks is half an em, derived from the base text
-    // size in the current scale.
-    final metrics = BortMetrics.of(context);
-    final blockGap = metrics.textSize(BortTextRole.base) * 0.5;
-
     final decoration = widget.sheen
         ? BoxDecoration(
             gradient: sheenGradient(
               bg: widget.bg,
-              target: bort!.bgsignal,
+              target: bort.bgsignal,
               parity: widget.parity,
               inset: bort.sheenStep,
             ),
@@ -186,19 +188,11 @@ class _BlockState extends ConsumerState<Block> {
             border: Border.all(color: frame!.color, width: frame.width),
           );
 
-    return Container(
-      margin: EdgeInsets.only(bottom: blockGap),
-      decoration: decoration,
-      child: Stack(
+    final Widget inner = Stack(
         clipBehavior: Clip.none,
         children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              widget.pad,
-              widget.pad,
-              widget.pad,
-              bottomPad,
-            ),
+            padding: EdgeInsets.fromLTRB(padH, padV, padH, bottomPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -239,7 +233,7 @@ class _BlockState extends ConsumerState<Block> {
                 if (!isCollapsed &&
                     (widget.child != null ||
                         widget.bodyTrailing != null)) ...[
-                  SizedBox(height: widget.pad * 0.5),
+                  SizedBox(height: widget.gap),
                   LayoutBuilder(
                     builder: (context, constraints) {
                       final trailingMaxWidth =
@@ -286,18 +280,25 @@ class _BlockState extends ConsumerState<Block> {
           ),
           if (widget.cornerRightBottom != null)
             PositionedDirectional(
-              end: edgePad,
-              bottom: edgePad,
+              end: padH,
+              bottom: bottomPad,
               child: widget.cornerRightBottom!,
             ),
           if (widget.cornerLeftBottom != null)
             PositionedDirectional(
-              start: edgePad,
-              bottom: edgePad,
+              start: padH,
+              bottom: bottomPad,
               child: widget.cornerLeftBottom!,
             ),
         ],
-      ),
+      );
+
+    return Container(
+      margin: EdgeInsets.only(bottom: blockGap),
+      decoration: decoration,
+      child: widget.sheen
+          ? SheenScope(reversed: widget.parity.isOdd, child: inner)
+          : inner,
     );
   }
 }

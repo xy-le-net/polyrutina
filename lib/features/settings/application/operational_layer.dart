@@ -200,7 +200,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   double kNumberSmall = 0.3;
   double kRadius = 0.15;
   double kStroke = 0.0075;
+  double blockPadH = 1.0;
+  double blockPadV = 0.5;
   double sheenStep = 0.2;
+  double sheenPultStep = 0.4;
+  double sheenLinkStep = 0.4;
 
   int _lastDayBoundaryCheck = 0;
 
@@ -512,7 +516,13 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
           (data['k_number_small'] as num?)?.toDouble() ?? kNumberSmall;
       kRadius = (data['k_radius'] as num?)?.toDouble() ?? kRadius;
       kStroke = (data['k_stroke'] as num?)?.toDouble() ?? kStroke;
+      blockPadH = (data['k_block_pad_h'] as num?)?.toDouble() ?? blockPadH;
+      blockPadV = (data['k_block_pad_v'] as num?)?.toDouble() ?? blockPadV;
       sheenStep = (data['sheen_step'] as num?)?.toDouble() ?? sheenStep;
+      sheenPultStep =
+          (data['sheen_pult_step'] as num?)?.toDouble() ?? sheenPultStep;
+      sheenLinkStep =
+          (data['sheen_link_step'] as num?)?.toDouble() ?? sheenLinkStep;
     } catch (_) {}
     _themes.ensureThemes();
   }
@@ -594,7 +604,13 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     kNumberSmall = (data['k_number_small'] as num?)?.toDouble() ?? kNumberSmall;
     kRadius = (data['k_radius'] as num?)?.toDouble() ?? kRadius;
     kStroke = (data['k_stroke'] as num?)?.toDouble() ?? kStroke;
+    blockPadH = (data['k_block_pad_h'] as num?)?.toDouble() ?? blockPadH;
+    blockPadV = (data['k_block_pad_v'] as num?)?.toDouble() ?? blockPadV;
     sheenStep = (data['sheen_step'] as num?)?.toDouble() ?? sheenStep;
+    sheenPultStep =
+        (data['sheen_pult_step'] as num?)?.toDouble() ?? sheenPultStep;
+    sheenLinkStep =
+        (data['sheen_link_step'] as num?)?.toDouble() ?? sheenLinkStep;
 
     final cb = data['collapsed_blocks'];
     if (cb is Map) {
@@ -893,7 +909,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     kFramePad = 0.1875;
     kRadius = 0.15;
     kStroke = 0.0075;
+    blockPadH = 1.0;
+    blockPadV = 0.5;
     sheenStep = 0.2;
+    sheenPultStep = 0.4;
+    sheenLinkStep = 0.4;
     await _loadDefaults();
     NotificationService.enabled = notificationsEnabled;
     _applyFirstLaunchLayout();
@@ -1128,8 +1148,20 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       case 'k_stroke':
         kStroke = double.tryParse(value) ?? kStroke;
         break;
+      case 'k_block_pad_h':
+        blockPadH = double.tryParse(value) ?? blockPadH;
+        break;
+      case 'k_block_pad_v':
+        blockPadV = double.tryParse(value) ?? blockPadV;
+        break;
       case 'sheen_step':
         sheenStep = double.tryParse(value) ?? sheenStep;
+        break;
+      case 'sheen_pult_step':
+        sheenPultStep = double.tryParse(value) ?? sheenPultStep;
+        break;
+      case 'sheen_link_step':
+        sheenLinkStep = double.tryParse(value) ?? sheenLinkStep;
         break;
     }
   }
@@ -1204,7 +1236,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'k_number_small': kNumberSmall,
       'k_radius': kRadius,
       'k_stroke': kStroke,
+      'k_block_pad_h': blockPadH,
+      'k_block_pad_v': blockPadV,
       'sheen_step': sheenStep,
+      'sheen_pult_step': sheenPultStep,
+      'sheen_link_step': sheenLinkStep,
       'collapsed_blocks': cbOut,
       'routine_tree_expanded': routineTreeExpanded.toList(),
       'routine_tree_done_expanded': routineTreeDoneExpanded.toList(),
@@ -1270,7 +1306,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['k_number_small'] = kNumberSmall.toStringAsFixed(4);
     out['k_radius'] = kRadius.toStringAsFixed(4);
     out['k_stroke'] = kStroke.toStringAsFixed(4);
+    out['k_block_pad_h'] = blockPadH.toStringAsFixed(2);
+    out['k_block_pad_v'] = blockPadV.toStringAsFixed(2);
     out['sheen_step'] = sheenStep.toStringAsFixed(2);
+    out['sheen_pult_step'] = sheenPultStep.toStringAsFixed(2);
+    out['sheen_link_step'] = sheenLinkStep.toStringAsFixed(2);
     return out;
   }
 
@@ -1300,7 +1340,11 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'k_number_small': 'string',
     'k_radius': 'string',
     'k_stroke': 'string',
+    'k_block_pad_h': 'string',
+    'k_block_pad_v': 'string',
     'sheen_step': 'string',
+    'sheen_pult_step': 'string',
+    'sheen_link_step': 'string',
   };
 
   static const Set<String> readOnlyKeys = {};

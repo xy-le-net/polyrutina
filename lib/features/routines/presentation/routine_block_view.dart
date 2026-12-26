@@ -640,6 +640,7 @@ class RoutineBlockView extends ConsumerWidget {
       radiusW: radiusW,
       active: running || routine.flags != 0 || routine.isOverdue,
       parity: parity,
+      sheen: true,
       reserveBottom: reserveBottom,
       child: body,
     );

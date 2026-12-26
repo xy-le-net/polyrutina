@@ -63,5 +63,9 @@
   "k_number_small": 0.3,
   "k_radius": 0.15,
   "k_stroke": 0.0075,
-  "sheen_step": 0.2
+  "k_block_pad_h": 1.0,
+  "k_block_pad_v": 0.5,
+  "sheen_step": 0.3,
+  "sheen_pult_step": 0.4,
+  "sheen_link_step": 0.4
 }

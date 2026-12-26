@@ -29,7 +29,7 @@ import 'package:polyrutina/features/routines/presentation/routine_plate.dart';
 import 'package:polyrutina/features/settings/presentation/shift_row.dart';
 
 typedef _RoutineSectionBuilder =
-    Widget Function(BuildContext context, int index);
+    Widget Function(BuildContext context, int localIndex, int globalIndex);
 
 class _RoutineListSection {
   const _RoutineListSection({
@@ -74,7 +74,7 @@ class _RoutineListModel {
     }
 
     final start = low == 0 ? 0 : _sectionEnds[low - 1];
-    return sections[low].itemBuilder(context, index - start);
+    return sections[low].itemBuilder(context, index - start, index);
   }
 }
 
@@ -1140,7 +1140,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  Widget _treeItemAt(BuildContext context, _FieldTreePlan plan, int itemIndex) {
+  Widget _treeItemAt(
+    BuildContext context,
+    _FieldTreePlan plan,
+    int itemIndex, {
+    int parity = 0,
+  }) {
     var index = itemIndex;
     final node = plan.node;
     final plateIndent = _indent(plan.depth + 1);
@@ -1167,7 +1172,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         bottom: 4,
         end: 4,
       ),
-      child: _routinePlate(routine),
+      child: _routinePlate(routine, parity: parity),
     );
 
     if (index < plan.groupItems.length) {
@@ -1223,7 +1228,12 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     }
     if (low < plan.children.length) {
       final start = low == 0 ? 0 : plan.childEnds[low - 1];
-      return _treeItemAt(context, plan.children[low], index - start);
+      return _treeItemAt(
+        context,
+        plan.children[low],
+        index - start,
+        parity: parity,
+      );
     }
 
     throw StateError('No field-tree row at index $itemIndex');
@@ -1236,7 +1246,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     sections.add(
       _RoutineListSection(
         itemCount: 1,
-        itemBuilder: (context, _) => itemBuilder(context),
+        itemBuilder: (context, _, __) => itemBuilder(context),
       ),
     );
   }
@@ -1250,14 +1260,14 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     sections.add(
       _RoutineListSection(
         itemCount: routines.length,
-        itemBuilder: (context, index) => Padding(
+        itemBuilder: (context, index, globalIndex) => Padding(
           padding: EdgeInsetsDirectional.only(
             start: indent,
             top: 4,
             bottom: 4,
             end: 4,
           ),
-          child: _routinePlate(routines[index]),
+          child: _routinePlate(routines[index], parity: globalIndex),
         ),
       ),
     );
@@ -1358,7 +1368,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
       sections.add(
         _RoutineListSection(
           itemCount: plan.itemCount,
-          itemBuilder: (context, index) => _treeItemAt(context, plan, index),
+          itemBuilder: (context, index, globalIndex) =>
+              _treeItemAt(context, plan, index, parity: globalIndex),
         ),
       );
     }
@@ -1475,9 +1486,10 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  Widget _routinePlate(Routine r) {
+  Widget _routinePlate(Routine r, {int parity = 0}) {
     return RoutinePlate(
       routine: r,
+      parity: parity,
       onTap: () => appActionsOf(context).openRoutine(r.id),
       onLongPress: () {
         FocusManager.instance.primaryFocus?.unfocus();
@@ -1553,7 +1565,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         sections.add(
           _RoutineListSection(
             itemCount: plan.itemCount,
-            itemBuilder: (context, index) => _treeItemAt(context, plan, index),
+            itemBuilder: (context, index, globalIndex) =>
+                _treeItemAt(context, plan, index, parity: globalIndex),
           ),
         );
       }
