@@ -1,6 +1,6 @@
 # LIBMAP audit
 
-Last run: 2026-12-25 21:42
+Last run: 2026-12-26 12:30
 
 ## Modified
 - lib/core/application/notification_service.dart — 2026-12-24 23:08
@@ -8,16 +8,19 @@ Last run: 2026-12-25 21:42
 - lib/core/data/journal_repository.dart — 2026-12-24 19:09
 - lib/core/domain/journal_types.dart — 2026-12-24 19:09
 - lib/features/days/presentation/days_tab.dart — 2026-12-23 22:49
-- lib/features/export_import/application/import_service.dart — 2026-12-25 18:58
+- lib/features/export_import/application/import_media_repository.dart — 2026-12-25 23:13
+- lib/features/export_import/application/import_service.dart — 2026-12-25 23:20
 - lib/features/export_import/application/journal_compactor.dart — 2026-12-25 19:56
+- lib/features/export_import/data/local_import_media_repository.dart — 2026-12-25 23:13
 - lib/features/export_import/presentation/incoming_archive_handler.dart — 2026-12-23 22:50
 - lib/features/export_import/presentation/rubka_data.dart — 2026-12-23 21:42
 - lib/features/fields/application/field_access.dart — 2026-12-24 23:56
-- lib/features/fields/application/field_layer.dart — 2026-12-24 23:57
+- lib/features/fields/application/field_layer.dart — 2026-12-25 22:19
 - lib/features/fields/application/field_repository.dart — 2026-12-24 23:57
 - lib/features/fields/data/json_field_repository.dart — 2026-12-24 23:58
 - lib/features/fields/domain/field_node.dart — 2026-12-24 23:58
 - lib/features/fields/domain/field_tree.dart — 2026-12-24 23:59
+- lib/features/routines/application/routine_layer.dart — 2026-12-25 22:20
 - lib/features/routines/presentation/routine_block_view.dart — 2026-12-23 22:29
 - lib/features/routines/presentation/routine_card.dart — 2026-12-23 22:31
 - lib/features/routines/presentation/routine_plate.dart — 2026-12-23 22:23
@@ -33,6 +36,7 @@ Last run: 2026-12-25 21:42
 - lib/features/settings/presentation/rubka_permissions.dart — 2026-12-25 10:17
 - lib/features/settings/presentation/rubka_tech.dart — 2026-12-24 23:08
 - lib/features/settings/presentation/time_log_dialog.dart — 2026-12-23 22:31
+- lib/features/traces/application/trace_layer.dart — 2026-12-25 22:31
 - lib/main.dart — 2026-12-23 21:48
 - lib/shared/presentation/control_row.dart — 2026-12-23 21:54
 - lib/shared/presentation/pults/pulse.dart — 2026-12-23 22:29

@@ -4,6 +4,10 @@ import 'dart:convert';
 
 import 'package:polyrutina/core/domain/journal_entry.dart';
 
+/// Archive paths always use forward slashes; this normalizes a path that
+/// may carry backslashes (for example, built on Windows).
+String normalizeArchiveSlashes(String value) => value.replaceAll('\\', '/');
+
 class JournalArchiveMedia {
   const JournalArchiveMedia({
     required this.originKey,
@@ -18,7 +22,9 @@ class JournalArchiveMedia {
   Map<String, Object> toJson() => {
     'origin_key': originKey,
     'source_path': sourcePath,
-    'archive_path': archivePath,
+    // Archive paths always use forward slashes; normalize on the way out
+    // so a Windows-built path never lands in the archive as-is.
+    'archive_path': normalizeArchiveSlashes(archivePath),
   };
 }
 
@@ -34,7 +40,15 @@ class JournalArchiveFormat {
   static const eventsName = 'journal.ndjson';
   static const mediaIndexName = 'media/index.json';
   static const formatName = 'polyrutina-journal-copy';
-  static const version = 1;
+  // Version 2: media archive paths are content-addressed
+  // (`media/<sha256>.<ext>`); version 1 archives are not read.
+  static const version = 2;
+
+  /// Archive media path: `media/` plus a 64-hex content hash plus an
+  /// optional short alphanumeric extension. No nested directories.
+  static final RegExp _archiveMediaPath = RegExp(
+    r'^media/[0-9a-f]{64}(\.[A-Za-z0-9]{1,10})?$',
+  );
 
   static String encodeManifest() => jsonEncode({
     'format': formatName,
@@ -141,14 +155,22 @@ class JournalArchiveFormat {
       final row = Map<String, dynamic>.from(value);
       final originKey = row['origin_key'];
       final sourcePath = row['source_path'];
-      final archivePath = row['archive_path'];
+      final rawArchivePath = row['archive_path'];
       if (originKey is! String ||
           originKey.isEmpty ||
           sourcePath is! String ||
           sourcePath.isEmpty ||
-          archivePath is! String ||
-          !archivePath.startsWith('media/')) {
+          rawArchivePath is! String) {
         throw const FormatException('Journal media mapping is invalid.');
+      }
+      // Normalize slashes before validating: archives built on Windows
+      // may carry backslashes, and the content-addressed pattern is
+      // defined with forward slashes.
+      final archivePath = normalizeArchiveSlashes(rawArchivePath);
+      if (!_archiveMediaPath.hasMatch(archivePath)) {
+        throw FormatException(
+          'Journal media archive path is not content-addressed: $archivePath',
+        );
       }
       if (!mediaSources.add('$originKey\n$sourcePath')) {
         throw const FormatException('Duplicate source media path.');

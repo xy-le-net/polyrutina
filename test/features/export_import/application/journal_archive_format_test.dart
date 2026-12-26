@@ -2,14 +2,21 @@
 // media-index decoding, and the strict structural checks the decoder
 // enforces (bad manifest, bad version, bad paths, duplicate identity,
 // duplicate source id, duplicate position, non-string body, malformed
-// media index entries). Duplicate position is a recent addition and is
-// the focus of its own group.
+// media index entries). Version 2: media archive paths are
+// content-addressed (`media/<sha256>.<ext>`); backslashes are normalized
+// before validation.
 
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:polyrutina/core/domain/journal_entry.dart';
 import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
+
+/// A 64-hex content hash used in archive media paths.
+const _hashA =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const _hashB =
+    'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
 
 /// Builds one valid entry with the given identity and source id.
 JournalEntry _entry({
@@ -98,7 +105,7 @@ void main() {
         const JournalArchiveMedia(
           originKey: 'origin-a',
           sourcePath: '/tmp/a.jpg',
-          archivePath: 'media/a.jpg',
+          archivePath: 'media/$_hashA.jpg',
         ),
       ]);
       final decoded = jsonDecode(text) as Map<String, dynamic>;
@@ -107,7 +114,20 @@ void main() {
       final file = (decoded['files'] as List).first as Map<String, dynamic>;
       expect(file['origin_key'], 'origin-a');
       expect(file['source_path'], '/tmp/a.jpg');
-      expect(file['archive_path'], 'media/a.jpg');
+      expect(file['archive_path'], 'media/$_hashA.jpg');
+    });
+
+    test('media archive path is written with forward slashes', () {
+      final text = JournalArchiveFormat.encodeMediaIndex([
+        const JournalArchiveMedia(
+          originKey: 'origin-a',
+          sourcePath: r'C:\tmp\a.jpg',
+          archivePath: r'media\$_hashA.jpg',
+        ),
+      ]);
+      final decoded = jsonDecode(text) as Map<String, dynamic>;
+      final file = (decoded['files'] as List).first as Map<String, dynamic>;
+      expect(file['archive_path'], 'media/$_hashA.jpg');
     });
   });
 
@@ -160,7 +180,7 @@ void main() {
       const media = JournalArchiveMedia(
         originKey: 'origin-a',
         sourcePath: '/src/pic.jpg',
-        archivePath: 'media/hash.jpg',
+        archivePath: 'media/$_hashA.jpg',
       );
       final p = _payloads(media: [media]);
       final decoded = _decode(
@@ -185,7 +205,7 @@ void main() {
         () => _decode(
           manifest: '[]',
           events: '',
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -202,7 +222,7 @@ void main() {
         () => _decode(
           manifest: bad,
           events: '',
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -219,7 +239,24 @@ void main() {
         () => _decode(
           manifest: bad,
           events: '',
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('rejects version 1 archives', () {
+      final bad = jsonEncode({
+        'format': JournalArchiveFormat.formatName,
+        'version': 1,
+        'events': JournalArchiveFormat.eventsName,
+        'media_index': JournalArchiveFormat.mediaIndexName,
+      });
+      expect(
+        () => _decode(
+          manifest: bad,
+          events: '',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -236,7 +273,7 @@ void main() {
         () => _decode(
           manifest: bad,
           events: '',
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -276,7 +313,7 @@ void main() {
         () => _decode(
           manifest: JournalArchiveFormat.encodeManifest(),
           events: events,
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -288,7 +325,7 @@ void main() {
         () => _decode(
           manifest: JournalArchiveFormat.encodeManifest(),
           events: events,
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -300,7 +337,7 @@ void main() {
         () => _decode(
           manifest: JournalArchiveFormat.encodeManifest(),
           events: events,
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -315,7 +352,7 @@ void main() {
         () => _decode(
           manifest: JournalArchiveFormat.encodeManifest(),
           events: events,
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -330,7 +367,7 @@ void main() {
         () => _decode(
           manifest: JournalArchiveFormat.encodeManifest(),
           events: events,
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -345,7 +382,7 @@ void main() {
         () => _decode(
           manifest: JournalArchiveFormat.encodeManifest(),
           events: events,
-          mediaIndex: '{"version":1,"files":[]}',
+          mediaIndex: '{"version":2,"files":[]}',
         ),
         throwsA(isA<FormatException>()),
       );
@@ -359,7 +396,7 @@ void main() {
       final decoded = _decode(
         manifest: JournalArchiveFormat.encodeManifest(),
         events: events,
-        mediaIndex: '{"version":1,"files":[]}',
+        mediaIndex: '{"version":2,"files":[]}',
       );
       expect(decoded.entries, hasLength(1));
     });
@@ -375,7 +412,7 @@ void main() {
     Map<String, Object?> file({
       String originKey = 'origin-a',
       String sourcePath = '/tmp/a.jpg',
-      String archivePath = 'media/a.jpg',
+      String archivePath = 'media/$_hashA.jpg',
     }) => {
       'origin_key': originKey,
       'source_path': sourcePath,
@@ -428,10 +465,61 @@ void main() {
         () => _decode(
           manifest: JournalArchiveFormat.encodeManifest(),
           events: '',
-          mediaIndex: index([file(archivePath: 'other/a.jpg')]),
+          mediaIndex: index([file(archivePath: 'media/not-a-hash.jpg')]),
         ),
         throwsA(isA<FormatException>()),
       );
+    });
+
+    test('rejects nested archive path', () {
+      expect(
+        () => _decode(
+          manifest: JournalArchiveFormat.encodeManifest(),
+          events: '',
+          mediaIndex: index([file(archivePath: 'media/sub/$_hashA.jpg')]),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('rejects short hash in archive path', () {
+      expect(
+        () => _decode(
+          manifest: JournalArchiveFormat.encodeManifest(),
+          events: '',
+          mediaIndex: index([file(archivePath: 'media/abc123.jpg')]),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('rejects a trailing extra segment after the hash', () {
+      expect(
+        () => _decode(
+          manifest: JournalArchiveFormat.encodeManifest(),
+          events: '',
+          mediaIndex: index([file(archivePath: 'media/$_hashA.jpg/extra')]),
+        ),
+        throwsA(isA<FormatException>()),
+      );
+    });
+
+    test('accepts an extensionless content-addressed path', () {
+      final decoded = _decode(
+        manifest: JournalArchiveFormat.encodeManifest(),
+        events: '',
+        mediaIndex: index([file(archivePath: 'media/$_hashA')]),
+      );
+      expect(decoded.media.single.archivePath, 'media/$_hashA');
+    });
+
+    test('normalizes backslashes before validating', () {
+      final decoded = _decode(
+        manifest: JournalArchiveFormat.encodeManifest(),
+        events: '',
+        mediaIndex: index([file(archivePath: r'media\$_hashA.jpg')]),
+      );
+      expect(decoded.media.single.archivePath, 'media/$_hashA.jpg');
     });
 
     test('rejects duplicate source media path', () {
@@ -440,8 +528,8 @@ void main() {
           manifest: JournalArchiveFormat.encodeManifest(),
           events: '',
           mediaIndex: index([
-            file(archivePath: 'media/a.jpg'),
-            file(archivePath: 'media/a2.jpg'),
+            file(archivePath: 'media/$_hashA.jpg'),
+            file(archivePath: 'media/$_hashB.jpg'),
           ]),
         ),
         throwsA(isA<FormatException>()),
@@ -454,8 +542,8 @@ void main() {
           manifest: JournalArchiveFormat.encodeManifest(),
           events: '',
           mediaIndex: index([
-            file(sourcePath: '/tmp/a.jpg', archivePath: 'media/same.jpg'),
-            file(sourcePath: '/tmp/b.jpg', archivePath: 'media/same.jpg'),
+            file(sourcePath: '/tmp/a.jpg', archivePath: 'media/$_hashA.jpg'),
+            file(sourcePath: '/tmp/b.jpg', archivePath: 'media/$_hashA.jpg'),
           ]),
         ),
         throwsA(isA<FormatException>()),
