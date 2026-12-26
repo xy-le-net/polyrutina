@@ -315,7 +315,8 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     return selected;
   }
 
-  double _indent(int depth) => depth <= 1 ? 4.0 : 4.0 + (depth - 1) * 20.0;
+  double _indent(int depth) =>
+      depth <= 1 ? 0.0 : (depth - 1) * 20.0;
 
   void _collectNodeSubs(
     int nodeId,
@@ -1482,7 +1483,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         ref.read(fieldLayerProvider).setActiveField(id);
         setState(() {});
       },
-      padding: const EdgeInsetsDirectional.only(start: 12, end: 12, bottom: 6),
+      padding: const EdgeInsetsDirectional.only(start: 0, end: 0, bottom: 6),
     );
   }
 
@@ -1598,7 +1599,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             },
             child: ListView.builder(
               controller: _listScroll,
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
+              padding: const EdgeInsets.fromLTRB(0, 4, 0, 96),
               itemCount: listModel.itemCount,
               itemBuilder: (context, index) {
                 return KeyedSubtree(
@@ -1697,7 +1698,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             Column(
               children: [
                 Padding(
-                  padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
+                  padding: const EdgeInsetsDirectional.only(bottom: 8, end: 0),
                   child: ControlRow(
                     rootSide: side,
                     alignment: AlignmentDirectional.centerStart,

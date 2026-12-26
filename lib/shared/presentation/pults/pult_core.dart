@@ -14,23 +14,19 @@ import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
 import 'package:polyrutina/shared/presentation/sheen.dart';
 import 'package:polyrutina/shared/presentation/widgets/confirm_dialog.dart';
 
-/// Shared ring geometry for a pult core. Both the feature pult and the
-/// root pult draw the same nested rings; keeping the ratios in one place
-/// prevents visual drift between the two.
+/// Shared ring geometry for a pult core.
 class PultGeometry {
   const PultGeometry._();
 
-  // Border width — one sixteenth of the side.
+  // Base rim width — one sixteenth of the side.
   static double stroke(double side) => side / 16;
-  // Outer ring corner radius.
+  // Outer corner radius.
   static double rOuter(double side) => side * 0.18;
-  // Middle ring corner radius.
-  static double rInner(double side) => side * 0.14;
   // Core fill corner radius.
   static double rCore(double side) => side * 0.10;
-  // Selected icon size: inscribed in the middle ring.
+  // Selected icon size.
   static double iconSelected(double side) => side * 0.85;
-  // Idle icon size: inscribed in the middle ring.
+  // Idle icon size.
   static double iconIdle(double side) => side * 0.70;
   // Diameter of the small "has children" indicator.
   static double indicator(double side) =>
@@ -41,22 +37,16 @@ class PultGeometry {
 class PultSpec {
   final String id;
   final IconData icon;
-  // Optional text sign drawn instead of the icon (e.g. ⚒ for busted);
-  // the icon still serves as the fallback when sign is null.
+  // Optional text sign drawn instead of the icon.
   final String? sign;
   final String? label;
-  final Color? labelBg;
   final String? centerText;
   final bool selected;
-  // Disabled pults are drawn muted (mid colour) and ignore taps.
+  // Disabled pults are drawn muted (mid → fg) and ignore taps.
   final bool disabled;
   final List<PultSpec> Function()? subsBuilder;
   final List<PultSpec> Function()? longSubs;
   final bool confirm;
-  // Context of the confirmation dialog shown on the second tap of a
-  // confirm pult. All optional; the dialog defaults to a generic
-  // "confirm" title, an "ok" confirm label, a "cancel" label, and no
-  // subtitle.
   final String? confirmTitle;
   final String? confirmSubtitle;
   final String? confirmLabel;
@@ -75,7 +65,6 @@ class PultSpec {
     required this.icon,
     this.sign,
     this.label,
-    this.labelBg,
     this.centerText,
     this.selected = false,
     this.disabled = false,
@@ -164,27 +153,18 @@ class Pult extends ConsumerWidget {
     } catch (_) {}
   }
 
-  // Closes the sheet before running the action: the sheet lives in an
-  // overlay entry placed above routes, so a dialog opened by the action
-  // would be hidden under it.
   void _closeSheetIfNeeded(BuildContext context) {
     if (spec.stayOpen) return;
     final scope = PultSheetScope.maybeOf(context);
     scope?.closeSheet();
   }
 
-  // Runs the pult action. The sheet (if any) is closed first, so the
-  // action can open a dialog or another sheet.
   void _run(BuildContext context, PultState state) {
     state.setConfirming(null);
     _closeSheetIfNeeded(context);
     spec.onTap?.call();
   }
 
-  // Second tap on a confirm pult: close the sheet, show the dialog on
-  // the root navigator's context (it survives the sheet removal), and
-  // run the action only after "ok". "Cancel" just drops the confirming
-  // mark; the sheet is not reopened.
   Future<void> _confirm(BuildContext context, PultState state) async {
     final i18n = readProvider(context, i18nProvider)!;
     final ok = await showConfirm(
@@ -196,8 +176,6 @@ class Pult extends ConsumerWidget {
     );
     state.setConfirming(null);
     if (ok) {
-      // The action runs once, right after "ok": callers must not wrap
-      // it into a second confirmation of their own.
       spec.onTap?.call();
     }
   }
@@ -217,7 +195,6 @@ class Pult extends ConsumerWidget {
   }
 
   void _handleTap(BuildContext context, PultState state) {
-    // Disabled pults ignore taps entirely.
     if (spec.disabled) return;
     _pulseBort(context);
 
@@ -317,20 +294,42 @@ class Pult extends ConsumerWidget {
     final rightHanded = bort.rightHanded;
 
     final selected = spec.selected;
-    // Disabled pults are drawn in the muted colour regardless of state.
-    final coreColor = spec.disabled
-        ? bort.mid
-        : ((selected || confirming) ? signal : fg);
-    final iconColor = bg;
+    final signalOn = selected || confirming;
+    final sheenReversed = SheenScope.of(context);
 
-    final borderW = PultGeometry.stroke(side);
+    final pair = sheenPair(
+      bg: bg,
+      bgsignal: bort.bgsignal,
+      fg: fg,
+      fgsignal: signal,
+      mid: bort.mid,
+      signal: signalOn,
+      disabled: spec.disabled,
+    );
+    final rimPair = sheenRimPair(
+      from: pair.from,
+      to: pair.to,
+      bg: bg,
+      bgsignal: bort.bgsignal,
+      fg: fg,
+      fgsignal: signal,
+      mid: bort.mid,
+      signal: signalOn,
+      disabled: spec.disabled,
+    );
+
+    // Content colour: bg on the signal pair, fg on the idle pair, mid
+    // when disabled.
+    final iconColor = spec.disabled
+        ? bort.mid
+        : (signalOn ? pair.from == fg ? bg : pair.from : fg);
+
     final baseIconSize = selected
         ? PultGeometry.iconSelected(side)
         : PultGeometry.iconIdle(side);
 
     final hasCenter = spec.centerText != null;
 
-    // Core glyph: centered text wins, then a text sign, then the icon.
     Widget glyph;
     if (hasCenter) {
       glyph = Padding(
@@ -366,66 +365,52 @@ class Pult extends ConsumerWidget {
       glyph = Icon(spec.icon, color: iconColor, size: baseIconSize);
     }
 
-    // Core fill — the innermost square with the glyph. For a live pult
-    // the fill is a sheen gradient towards the signal colour, running
-    // against the enclosing sheen (or left to right without one); a
-    // disabled pult stays flat.
-    final sheenReversed = SheenScope.of(context);
-    final coreDecoration = spec.disabled
-        ? BoxDecoration(
-            color: coreColor,
-            borderRadius: BorderRadius.circular(PultGeometry.rCore(side)),
-          )
-        : BoxDecoration(
-            gradient: sheenGradient(
-              bg: coreColor,
-              target: signal,
-              parity: sheenReversed ? 1 : 0,
-              inset: bort.sheenPultStep,
-            ),
-            borderRadius: BorderRadius.circular(PultGeometry.rCore(side)),
-          );
+    // Core: sheen fill and a single outer rim, 1.5× the base stroke,
+    // paid for by shrinking the outer gap so the overall size stays.
+    final rimStroke = PultGeometry.stroke(side) * 1.5;
+    final gap = PultGeometry.stroke(side) * 0.25;
+    final coreRadius = PultGeometry.rCore(side);
 
-    Widget core = Container(
+    final coreFill = Container(
       width: side,
       height: side,
-      decoration: coreDecoration,
+      decoration: BoxDecoration(
+        gradient: sheenGradient(
+          from: pair.from,
+          to: pair.to,
+          parity: sheenReversed ? 1 : 0,
+          inset: bort.sheenPultStep,
+        ),
+        borderRadius: BorderRadius.circular(coreRadius),
+      ),
       child: Center(child: glyph),
     );
 
-    // Middle ring — bordered, sits between the core and outer ring.
-    // In signal state (selected or confirming) it takes the icon colour
-    // — the counter-signal rim; no extra outer border is added, so the
-    // pult size stays the same.
-    core = Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(PultGeometry.rInner(side)),
-        border: Border.all(
-          color: selected ? iconColor : coreColor,
-          width: borderW,
-        ),
+    Widget core = Padding(
+      padding: EdgeInsets.all(gap),
+      child: Stack(
+        children: [
+          Positioned.fill(child: coreFill),
+          Positioned.fill(
+            child: SheenRim(
+              from: rimPair.from,
+              to: rimPair.to,
+              parity: sheenReversed ? 0 : 1,
+              stroke: rimStroke,
+              radius: coreRadius,
+              inset: bort.sheenPultStep,
+            ),
+          ),
+        ],
       ),
-      child: core,
     );
 
-    // Outer ring — bordered, the visible rim.
-    core = Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(PultGeometry.rOuter(side)),
-        border: Border.all(color: coreColor, width: borderW),
-      ),
-      child: core,
-    );
-
-    // Small indicator dot for pults that open a submenu or handle a
-    // long press. The corner is where the finger is not; it mirrors
-    // for the left hand.
     if (spec.longSubs != null ||
         spec.subsBuilder != null ||
         spec.onLongPress != null) {
       final dotD = PultGeometry.indicator(side);
-      final dotColor = selected ? iconColor : signal;
-      final dotOutline = selected ? signal : bg;
+      final dotColor = signalOn ? pair.from : signal;
+      final dotOutline = signalOn ? bort.bgsignal : bg;
       core = Stack(
         clipBehavior: Clip.none,
         children: [
@@ -448,7 +433,6 @@ class Pult extends ConsumerWidget {
       );
     }
 
-    // Apply scale ONLY to the core, preserving label size and layout.
     Widget scaledCore = AnimatedScale(
       scale: confirming ? 1.25 : 1.0,
       duration: const Duration(milliseconds: 150),
@@ -488,13 +472,17 @@ class Pult extends ConsumerWidget {
           ? desired.clamp(side * 0.8, maxLabelW)
           : desired.clamp(side * 1.5, maxLabelW);
 
-      // Rounded end faces away from the core; the side flips with the
-      // hand so the label mirrors together with the pult.
+      // The label plate shares the same sheen as the core.
       final labelWidget = Container(
         height: side * 0.75,
         width: labelWidth,
         decoration: BoxDecoration(
-          color: spec.labelBg ?? coreColor,
+          gradient: sheenGradient(
+            from: pair.from,
+            to: pair.to,
+            parity: sheenReversed ? 1 : 0,
+            inset: bort.sheenPultStep,
+          ),
           borderRadius: BorderRadiusDirectional.horizontal(
             start: rightHanded ? Radius.zero : const Radius.circular(6),
             end: rightHanded ? const Radius.circular(6) : Radius.zero,

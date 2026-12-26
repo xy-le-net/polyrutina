@@ -25,9 +25,6 @@ import 'package:polyrutina/features/routines/presentation/timer_text.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 
-// The edited-time mark is an underline in signal colour (see
-// TimerText); no extra glyph is drawn next to the time.
-
 /// Monochrome repeat mark; U+FE0E keeps the text form.
 const String _repeatSign = '↻\uFE0E';
 
@@ -68,7 +65,6 @@ class RoutinePlate extends ConsumerWidget {
 
     final overdue = !running && routine.isOverdue;
 
-    // A routine with any manually edited block marks its total time.
     final anyEdited = routine.blocks.any((b) => b.timeEdited);
 
     final Color plateBg;
@@ -76,7 +72,8 @@ class RoutinePlate extends ConsumerWidget {
     final Color textSoft;
     final Color accent;
     final Color scheduleColor;
-    final Color sheenTarget;
+    final Color plateFg;
+    final Color plateSignal;
     if (running) {
       final c = bort.runningColors();
       plateBg = c.bg;
@@ -84,20 +81,19 @@ class RoutinePlate extends ConsumerWidget {
       textSoft = c.mid;
       accent = c.fgsignal;
       scheduleColor = overdue || routine.flags != 0 ? c.fgsignal : c.fg;
-      final opp = bort.colorsForOpposite();
-      sheenTarget = opp?['bgsignal'] ?? bort.bgsignal;
+      plateFg = c.fg;
+      plateSignal = c.fgsignal;
     } else {
       plateBg = bort.bg;
       textMain = bort.fg;
       textSoft = bort.mid;
       accent = bort.fgsignal;
       scheduleColor = overdue || routine.flags != 0 ? bort.fgsignal : bort.fg;
-      sheenTarget = bort.bgsignal;
+      plateFg = bort.fg;
+      plateSignal = bort.fgsignal;
     }
 
     final nameSize = metrics.textSize(BortTextRole.base);
-    // Trace chips share the caption size with the block rows, so a
-    // counter on the plate matches the symbols inside a slot.
     final dateSize = metrics.textSize(BortTextRole.caption);
     final numberSize = metrics.textSize(BortTextRole.caption);
     final pultSide = side;
@@ -105,15 +101,10 @@ class RoutinePlate extends ConsumerWidget {
     final radiusW = side * bort.kRadius;
     final framePad = side * bort.kFramePad * 0.6;
     final hasTicker = routine.hasTicker;
-    // Completed and deleted routines paint their ticker in the soft
-    // colour, so live work stands out in the list.
     final tickerColor = (routine.completed || routine.deleted)
         ? textSoft
         : textMain;
 
-    // Collect which trace kinds are present and group media by kind
-    // for the plate chips. Text and checklist are boolean flags; media
-    // stays grouped by kind so each present kind gets its own chip.
     var hasTextTrace = false;
     var hasChecklistTrace = false;
     final mediaByKind = <String, List<({Trace trace, int index})>>{};
@@ -141,8 +132,6 @@ class RoutinePlate extends ConsumerWidget {
     final IconData pulseIcon;
     final VoidCallback? pulseTap;
     if (routine.deleted) {
-      // Tombstone: the pult restores the routine; opening the card for
-      // inspection happens on a plain tap on the plate itself.
       pulseIcon = Icons.restore;
       pulseTap = () async {
         await routineLayer.restoreRoutine(
@@ -181,9 +170,6 @@ class RoutinePlate extends ConsumerWidget {
       };
     }
 
-    // For a tombstone the right control is always the restore pult,
-    // regardless of whether the routine ever had a ticker. Live
-    // routines keep the completion tick when there is no ticker.
     final rightControlFallback = routine.deleted
         ? Pult(
             spec: PultSpec(
@@ -218,8 +204,6 @@ class RoutinePlate extends ConsumerWidget {
               id: 'routine_${routine.id}',
               icon: pulseIcon,
               selected: false,
-              // Restoring is destructive to the tombstone marker, so
-              // it asks for a second tap.
               confirm: routine.deleted,
               onTap: pulseTap,
               onLongPress: onLongPress,
@@ -231,10 +215,6 @@ class RoutinePlate extends ConsumerWidget {
           )
         : completionTick;
 
-    // The flags column appears only when a live flag bit is set. Bits
-    // kept for the journal (disputable, anchored, correction, ...) do
-    // not paint the column: an empty plate with an accent rim used to
-    // show up for routines that only carried such bits.
     final hasVisibleFlags = (routine.flags & kFlagBitsMask) != 0;
     final Widget? flagsColumn = !hasVisibleFlags
         ? null
@@ -275,13 +255,6 @@ class RoutinePlate extends ConsumerWidget {
           )
         : null;
 
-    // First line: ticker pult with its time. Second line: one row of
-    // trace and media signs. The row order is fixed, so the plate
-    // keeps a stable height across routines. In right-handed mode the
-    // time sits to the left of the pult; in left-handed mode it sits
-    // to the right. The row opts out of the mirror and places the
-    // children explicitly. An edited total carries the correction sign
-    // next to its time.
     final tickerRow = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -323,11 +296,6 @@ class RoutinePlate extends ConsumerWidget {
       ],
     );
 
-    // One chip per present trace kind and per present media kind,
-    // laid out in a single row. Text and checklist chips open the
-    // card; a checklist chip opens the last open checklist instead. A
-    // media chip opens the viewer at the last file of its kind. Only a
-    // checklist with open items is signal-coloured.
     IconData mediaIcon(String kind) => switch (kind) {
       MediaKind.audio => Icons.mic_none,
       MediaKind.photo => Icons.photo_camera_outlined,
@@ -395,9 +363,6 @@ class RoutinePlate extends ConsumerWidget {
       ],
     );
 
-    // Date line with an optional repeat mark before the date. The mark
-    // opens the schedule editor (the routine card with the date field
-    // focused), and is signal-coloured like a link.
     Widget scheduleLabel() {
       final label = routine.scheduledAt != null
           ? Container(
@@ -474,13 +439,23 @@ class RoutinePlate extends ConsumerWidget {
       ),
     );
 
-    // Sheen instead of a frame: a horizontal gradient from the plate
-    // background towards the palette's `bgsignal`, alternating with
-    // parity. The corners are square, matching the blocks.
+    // Colour pair by state: idle bg → bgsignal, signal (overdue or
+    // flagged) fg → fgsignal; the plate's own palette is used (for a
+    // running routine it is the opposite one).
+    final pair = sheenPair(
+      bg: plateBg,
+      bgsignal: running
+          ? (bort.colorsForOpposite()?['bgsignal'] ?? bort.bgsignal)
+          : bort.bgsignal,
+      fg: plateFg,
+      fgsignal: plateSignal,
+      mid: textSoft,
+      signal: overdue || routine.flags != 0,
+    );
     final decoration = BoxDecoration(
       gradient: sheenGradient(
-        bg: plateBg,
-        target: sheenTarget,
+        from: pair.from,
+        to: pair.to,
         parity: parity,
         inset: bort.sheenStep,
       ),
@@ -493,14 +468,14 @@ class RoutinePlate extends ConsumerWidget {
       child: Container(
         decoration: decoration,
         padding: EdgeInsets.all(framePad),
-        child: body,
+        child: SheenScope(
+          reversed: parity.isOdd,
+          child: body,
+        ),
       ),
     );
   }
 
-  // Plate trace pointer: one LinkText, no count, opens media when
-  // present, otherwise the plate's own tap. Keeps the chip plate for
-  // visual consistency with the routine row, but the label is empty.
   Widget _traceLink({
     required IconData icon,
     required Color iconColor,
@@ -525,9 +500,6 @@ class RoutinePlate extends ConsumerWidget {
     );
   }
 
-  // Opens the last open checklist (the one with unanswered items) in
-  // the slot where it lives, or falls back to the routine card when
-  // every checklist is closed.
   void _openChecklist(BuildContext context, dynamic traceLayer) {
     final i18n = ProviderScope.containerOf(
       context,
@@ -543,7 +515,7 @@ class RoutinePlate extends ConsumerWidget {
       final hasOpen = t.items.any(
         (it) => it.text.trim().isNotEmpty && !it.done,
       );
-      if (hasOpen) target = t; // later checklists win — the last open one
+      if (hasOpen) target = t;
     }
     if (target == null) {
       onTap();
@@ -565,7 +537,6 @@ class RoutinePlate extends ConsumerWidget {
     );
   }
 
-  // Media chip opens the viewer at the last file of its kind.
   void _openMedia(
     BuildContext context,
     List<({Trace trace, int index})> entries,

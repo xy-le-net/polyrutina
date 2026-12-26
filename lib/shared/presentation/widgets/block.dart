@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
-import 'package:polyrutina/shared/presentation/frame.dart';
 import 'package:polyrutina/shared/presentation/sheen.dart';
 
 class Block extends ConsumerStatefulWidget {
@@ -36,19 +35,18 @@ class Block extends ConsumerStatefulWidget {
   // Sizes.
   final double titleSize;
   final double? expandMarkSize;
-  // Kept for callers; horizontal/vertical inner padding now comes from
+  // Kept for callers; horizontal/vertical inner padding comes from
   // `k_block_pad_h` / `k_block_pad_v` in the operational layer.
   final double pad;
   final double gap;
   final double strokeW;
   final double radiusW;
 
-  // Frame state.
+  // State.
   final bool active;
   final int parity;
 
-  // Sheen: a gradient replaces the frame. When [sheen] is false the
-  // frame is drawn as before.
+  // Sheen flag kept for compatibility; the block always draws the sheen.
   final bool sheen;
 
   // Reserve at the bottom under the corner pult.
@@ -83,7 +81,7 @@ class Block extends ConsumerStatefulWidget {
     required this.radiusW,
     this.active = false,
     this.parity = 0,
-    this.sheen = false,
+    this.sheen = true,
     this.reserveBottom = 0,
   });
 
@@ -138,20 +136,7 @@ class _BlockState extends ConsumerState<Block> {
   Widget build(BuildContext context) {
     final isCollapsed = widget.canCollapse && widget.collapsed;
 
-    // The sheen reads its target and inset from the operational layer so
-    // every block shares one style without per-panel wiring.
     final bort = ref.watch(operationalLayerProvider);
-    final frame = widget.sheen
-        ? null
-        : borderFor(
-            parity: widget.parity,
-            active: widget.active,
-            strokeW: widget.strokeW,
-            fg: widget.fg,
-            mid: widget.dim,
-            fgsignal: widget.signal,
-          );
-
     final metrics = BortMetrics.of(context);
     final em = metrics.textSize(BortTextRole.base);
     // Inner padding comes from the layer: horizontal and vertical
@@ -161,7 +146,6 @@ class _BlockState extends ConsumerState<Block> {
     final padV = bort.blockPadV * em;
     final blockGap = em * 0.5;
     final headerGap = widget.gap * 1.5;
-
     final bottomPad = padV + widget.reserveBottom;
 
     final double? trailingMaxHeight = (() {
@@ -174,131 +158,133 @@ class _BlockState extends ConsumerState<Block> {
       return sum < t ? null : sum;
     })();
 
-    final decoration = widget.sheen
-        ? BoxDecoration(
-            gradient: sheenGradient(
-              bg: widget.bg,
-              target: bort.bgsignal,
-              parity: widget.parity,
-              inset: bort.sheenStep,
-            ),
-          )
-        : BoxDecoration(
-            color: widget.bg,
-            border: Border.all(color: frame!.color, width: frame.width),
-          );
+    // Colour pair by state: idle bg → bgsignal, active fg → fgsignal.
+    final pair = sheenPair(
+      bg: widget.bg,
+      bgsignal: bort.bgsignal,
+      fg: widget.fg,
+      fgsignal: widget.signal,
+      mid: widget.dim,
+      signal: widget.active,
+    );
+    final decoration = BoxDecoration(
+      gradient: sheenGradient(
+        from: pair.from,
+        to: pair.to,
+        parity: widget.parity,
+        inset: bort.sheenStep,
+      ),
+    );
 
     final Widget inner = Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(padH, padV, padH, bottomPad),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: double.infinity,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.canCollapse
-                        ? widget.onToggleCollapsed
-                        : null,
-                    child: Row(
+      clipBehavior: Clip.none,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(padH, padV, padH, bottomPad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.canCollapse
+                      ? widget.onToggleCollapsed
+                      : null,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: KeyedSubtree(
+                          key: _headerKey,
+                          child:
+                              widget.titleWidget ??
+                              Text(
+                                widget.title,
+                                style: TextStyle(
+                                  color: widget.titleColor ?? widget.dim,
+                                  fontSize: widget.titleSize,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                        ),
+                      ),
+                      if (widget.cornerRightTop != null) ...[
+                        SizedBox(width: headerGap),
+                        widget.cornerRightTop!,
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              if (!isCollapsed &&
+                  (widget.child != null ||
+                      widget.bodyTrailing != null)) ...[
+                SizedBox(height: widget.gap),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final trailingMaxWidth =
+                        constraints.maxWidth * Block.trailingWidthFactor;
+                    if (widget.bodyTrailing == null) {
+                      return KeyedSubtree(
+                        key: _bodyKey,
+                        child: widget.child!,
+                      );
+                    }
+                    final trailing = ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: trailingMaxWidth,
+                        maxHeight: trailingMaxHeight ?? double.infinity,
+                      ),
+                      child: KeyedSubtree(
+                        key: _trailingKey,
+                        child: widget.bodyTrailing!,
+                      ),
+                    );
+                    if (widget.child == null) return trailing;
+                    _scheduleMeasure();
+                    return Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: KeyedSubtree(
-                            key: _headerKey,
-                            child:
-                                widget.titleWidget ??
-                                Text(
-                                  widget.title,
-                                  style: TextStyle(
-                                    color: widget.titleColor ?? widget.dim,
-                                    fontSize: widget.titleSize,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                            key: _bodyKey,
+                            child: widget.child!,
                           ),
                         ),
-                        if (widget.cornerRightTop != null) ...[
-                          SizedBox(width: headerGap),
-                          widget.cornerRightTop!,
-                        ],
+                        SizedBox(width: widget.gap * 1.5),
+                        trailing,
                       ],
-                    ),
-                  ),
+                    );
+                  },
                 ),
-                if (!isCollapsed &&
-                    (widget.child != null ||
-                        widget.bodyTrailing != null)) ...[
-                  SizedBox(height: widget.gap),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final trailingMaxWidth =
-                          constraints.maxWidth * Block.trailingWidthFactor;
-                      if (widget.bodyTrailing == null) {
-                        return KeyedSubtree(
-                          key: _bodyKey,
-                          child: widget.child!,
-                        );
-                      }
-                      final trailing = ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: trailingMaxWidth,
-                          maxHeight: trailingMaxHeight ?? double.infinity,
-                        ),
-                        child: KeyedSubtree(
-                          key: _trailingKey,
-                          child: widget.bodyTrailing!,
-                        ),
-                      );
-                      if (widget.child == null) return trailing;
-                      _scheduleMeasure();
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: KeyedSubtree(
-                              key: _bodyKey,
-                              child: widget.child!,
-                            ),
-                          ),
-                          SizedBox(width: widget.gap * 1.5),
-                          trailing,
-                        ],
-                      );
-                    },
-                  ),
-                ],
-                if (widget.bottomStrip != null && !isCollapsed) ...[
-                  widget.bottomStrip!,
-                ],
               ],
-            ),
+              if (widget.bottomStrip != null && !isCollapsed) ...[
+                widget.bottomStrip!,
+              ],
+            ],
           ),
-          if (widget.cornerRightBottom != null)
-            PositionedDirectional(
-              end: padH,
-              bottom: bottomPad,
-              child: widget.cornerRightBottom!,
-            ),
-          if (widget.cornerLeftBottom != null)
-            PositionedDirectional(
-              start: padH,
-              bottom: bottomPad,
-              child: widget.cornerLeftBottom!,
-            ),
-        ],
-      );
+        ),
+        if (widget.cornerRightBottom != null)
+          PositionedDirectional(
+            end: padH,
+            bottom: bottomPad,
+            child: widget.cornerRightBottom!,
+          ),
+        if (widget.cornerLeftBottom != null)
+          PositionedDirectional(
+            start: padH,
+            bottom: bottomPad,
+            child: widget.cornerLeftBottom!,
+          ),
+      ],
+    );
 
     return Container(
       margin: EdgeInsets.only(bottom: blockGap),
       decoration: decoration,
-      child: widget.sheen
-          ? SheenScope(reversed: widget.parity.isOdd, child: inner)
-          : inner,
+      child: SheenScope(reversed: widget.parity.isOdd, child: inner),
     );
   }
 }

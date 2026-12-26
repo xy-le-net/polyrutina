@@ -21,6 +21,9 @@ class LinkText extends ConsumerWidget {
   // Plain link: no plate, no rim, no inner padding — just the text
   // (and an optional icon) in the accent color.
   final bool plain;
+  // Signal (dangerous) link: the plate takes the fg → fgsignal pair
+  // and the rim the bgsignal → bg pair.
+  final bool dangerous;
   // Truncate: single line, no soft wrap, ellipsis on overflow. Used in
   // LinkPath for long branch names.
   final bool truncate;
@@ -37,6 +40,7 @@ class LinkText extends ConsumerWidget {
     this.bgColor,
     this.color,
     this.plain = false,
+    this.dangerous = false,
     this.truncate = false,
   });
 
@@ -51,9 +55,9 @@ class LinkText extends ConsumerWidget {
     final content = fontSize * (icon ? 1.15 : 1.0);
     final inner = content + fontSize * 0.15 * 2;
     if (!rim) return inner;
-    final rimWidth = fontSize * 0.0525;
-    final rimGap = fontSize * (0.12 - 0.0175);
-    return inner + (rimGap + rimWidth) * 2;
+    final rimStroke = fontSize * 0.07875;
+    final gap = fontSize * 0.03;
+    return inner + (rimStroke + gap) * 2;
   }
 
   @override
@@ -63,17 +67,27 @@ class LinkText extends ConsumerWidget {
     final iconSize = linkSize * 1.15;
 
     // Resolve the palette once; overrides win.
-    final textColor = color ?? (plain ? bort.fgsignal : bort.bgsignal);
-    final plateColor = bgColor ?? bort.fgsignal;
+    final textColor = color ?? (plain ? bort.fgsignal : bort.fg);
+    final plateColor = bgColor ?? bort.bgsignal;
 
-    // Counter-signal rim: a plate in fgsignal takes a bgsignal rim and
-    // vice versa; it is drawn inside the plate, so the size does not
-    // change.
-    final Color? rimColor = plateColor == bort.fgsignal
-        ? bort.bgsignal
-        : plateColor == bort.bgsignal
-        ? bort.fgsignal
-        : null;
+    final pair = sheenPair(
+      bg: plateColor,
+      bgsignal: bort.bgsignal,
+      fg: bort.fg,
+      fgsignal: bort.fgsignal,
+      mid: bort.mid,
+      signal: dangerous,
+    );
+    final rimPair = sheenRimPair(
+      from: pair.from,
+      to: pair.to,
+      bg: plateColor,
+      bgsignal: bort.bgsignal,
+      fg: bort.fg,
+      fgsignal: bort.fgsignal,
+      mid: bort.mid,
+      signal: dangerous,
+    );
 
     final label = Text(
       text,
@@ -115,41 +129,42 @@ class LinkText extends ConsumerWidget {
         ),
         child: IntrinsicWidth(child: content),
       );
-      // Rim 1.5x thicker; the gap before it is reduced by the same
-      // difference, so the overall plate size stays the same.
-      final rimWidth = linkSize * 0.0525;
-      final rimGap = linkSize * (0.12 - 0.0175);
-      // The plate fill is a sheen gradient towards the rim colour,
-      // running against the enclosing sheen (or left to right without
-      // one); the corners stay rounded.
       final sheenReversed = SheenScope.of(context);
       final plateDecoration = BoxDecoration(
         gradient: sheenGradient(
-          bg: plateColor,
-          target: rimColor ?? bort.bgsignal,
+          from: pair.from,
+          to: pair.to,
           parity: sheenReversed ? 1 : 0,
           inset: bort.sheenLinkStep,
         ),
         borderRadius: BorderRadius.circular(linkSize * 0.22),
       );
-      plate = rimColor == null
-          ? DecoratedBox(
-              decoration: plateDecoration,
-              child: padded,
-            )
-          : DecoratedBox(
-              decoration: plateDecoration,
-              child: Padding(
-                padding: EdgeInsets.all(rimGap),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(linkSize * 0.16),
-                    border: Border.all(color: rimColor, width: rimWidth),
-                  ),
-                  child: padded,
+      // The rim is a gradient frame of the opposite pair and direction;
+      // its stroke is 1.5× thicker, paid for by shrinking the outer gap
+      // so the overall plate size stays the same.
+      final rimStroke = linkSize * 0.07875;
+      final gap = linkSize * 0.03;
+      plate = DecoratedBox(
+        decoration: plateDecoration,
+        child: Padding(
+          padding: EdgeInsets.all(gap),
+          child: Stack(
+            children: [
+              padded,
+              Positioned.fill(
+                child: SheenRim(
+                  from: rimPair.from,
+                  to: rimPair.to,
+                  parity: sheenReversed ? 0 : 1,
+                  stroke: rimStroke,
+                  radius: linkSize * 0.16,
+                  inset: bort.sheenLinkStep,
                 ),
               ),
-            );
+            ],
+          ),
+        ),
+      );
     }
 
     // Link only on the plate (not on the surrounding padding): the

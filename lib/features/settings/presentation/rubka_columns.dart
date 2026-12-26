@@ -65,13 +65,12 @@ class RubkaSectionDivider extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The strip takes its target and inset from the operational layer,
-    // matching the block sheen without per-panel wiring. The two halves
-    // run against the parent's sheen.
+    // The strip pairs `color` with the palette's `bgsignal` and runs
+    // against the parent's sheen.
     final bort = ref.watch(operationalLayerProvider);
     final gradient = sheenGradient(
-      bg: color,
-      target: bort.bgsignal,
+      from: color,
+      to: bort.bgsignal,
       parity: parity + 1,
       inset: bort.sheenStep,
     );
