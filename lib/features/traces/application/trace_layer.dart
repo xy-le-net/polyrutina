@@ -416,14 +416,14 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       parents: List<int>.from(parents),
       fieldParents: List<int>.from(fieldParents),
     );
+    // Inside a transaction the new trace lives in the draft; outside it
+    // is published by the pump. The operation never writes the published
+    // map by hand.
     if (journal.inTransaction) {
       _ensureDraft(journal);
       _draftTraces[id] = t;
-    } else {
-      traces[id] = t;
-      _updateIndexForTrace(t);
-      _afterMutation(journal);
     }
+    _afterMutation(journal);
     return id;
   }
 
@@ -456,14 +456,13 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
       parents: List<int>.from(parents),
       fieldParents: List<int>.from(fieldParents),
     );
+    // Inside a transaction the new trace lives in the draft; outside it
+    // is published by the pump.
     if (journal.inTransaction) {
       _ensureDraft(journal);
       _draftTraces[id] = t;
-    } else {
-      traces[id] = t;
-      _updateIndexForTrace(t);
-      _afterMutation(journal);
     }
+    _afterMutation(journal);
     return id;
   }
 
@@ -514,6 +513,9 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
         parents: [objectId],
         at: at,
       );
+      // Outside a transaction the created trace is published by the pump;
+      // wait for it before reading the view. Inside, the draft has it.
+      if (!journal.inTransaction) await journal.pump();
       final created = _view(id);
       if (created == null) {
         throw StateError('Failed to project the created text container.');
@@ -545,6 +547,7 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
           at: at,
         );
         if (trace.files.isNotEmpty) {
+          if (!journal.inTransaction) await journal.pump();
           final copiedTrace = _view(copiedId);
           if (copiedTrace == null) {
             throw StateError('Copied trace $copiedId is not projected.');

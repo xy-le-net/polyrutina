@@ -1,12 +1,51 @@
-// Defines the versioned full-history ZIP manifest and immutable event records.
+// Defines the versioned full-history ZIP manifest and immutable event records,
+// plus the shared content-addressed media archive path helpers.
 
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:polyrutina/core/domain/journal_entry.dart';
 
 /// Archive paths always use forward slashes; this normalizes a path that
 /// may carry backslashes (for example, built on Windows).
 String normalizeArchiveSlashes(String value) => value.replaceAll('\\', '/');
+
+/// Keeps a short alphanumeric extension with a leading dot; anything else
+/// is dropped so the content hash stays the whole file name.
+String safeArchiveExtension(String extension) {
+  final trimmed = extension.trim();
+  if (trimmed.isEmpty) return '';
+  final withDot = trimmed.startsWith('.') ? trimmed : '.$trimmed';
+  return RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(withDot) ? withDot : '';
+}
+
+/// Archive path for media content: `media/<sha256>.<ext>`, the SHA-256 of
+/// the file bytes and a sanitized extension from [sourceName]. Identical
+/// content maps to the same archive path.
+Future<String> archivePathFor(File file, String sourceName) async {
+  final bytes = await file.readAsBytes();
+  final digest = sha256.convert(bytes).toString();
+  final extension = safeArchiveExtension(_extensionOf(sourceName));
+  return 'media/$digest$extension';
+}
+
+/// Archive path for media content already in memory.
+String archivePathForBytes(List<int> bytes, String sourceName) {
+  final digest = sha256.convert(bytes).toString();
+  final extension = safeArchiveExtension(_extensionOf(sourceName));
+  return 'media/$digest$extension';
+}
+
+/// Extension including the leading dot, or an empty string when the name
+/// has none. Uses the last dot after the last path separator.
+String _extensionOf(String name) {
+  final slashed = normalizeArchiveSlashes(name);
+  final slash = slashed.lastIndexOf('/');
+  final dot = slashed.lastIndexOf('.');
+  if (dot <= slash || dot == slashed.length - 1) return '';
+  return slashed.substring(dot);
+}
 
 class JournalArchiveMedia {
   const JournalArchiveMedia({

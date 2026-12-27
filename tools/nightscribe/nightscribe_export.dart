@@ -4,9 +4,9 @@
 // JournalArchiveFormat.encodeManifest / encodeEvents / encodeMediaIndex
 // and reads back through decode, matching what ArchiveImportService
 // expects. Media files referenced by traces are collected once each and
-// added under the format's archive paths. Missing files on disk are
-// logged and skipped; a broken reference is a test surface, not an
-// export failure.
+// added under the content-addressed archive paths `media/<sha256>.<ext>`.
+// Missing files on disk are logged and skipped; a broken reference is a
+// test surface, not an export failure.
 //
 // Both exporters return the number of files actually added to their
 // archive, so the report carries real counts rather than a directory
@@ -16,7 +16,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:polyrutina/features/export_import/application/export_context.dart';
@@ -62,16 +61,16 @@ class NightscribeExportReport {
 
 /// One media file queued for inclusion in a ZIP.
 class _MediaFile {
-  final String archiveName;
+  final String archivePath;
   final String sourcePath;
-  const _MediaFile({required this.archiveName, required this.sourcePath});
+  const _MediaFile({required this.archivePath, required this.sourcePath});
 }
 
 /// Writes a state ZIP to [outDir]/[name] through ReportJson. Returns the
 /// ZIP path and the number of media files actually added. The ZIP
 /// contains data.json with schema, fields, series, and routines, plus
-/// media/<name> files, matching what ArchiveImportService reads in its
-/// `_importZip` branch.
+/// content-addressed media files under `media/<sha256>.<ext>`, matching
+/// what ArchiveImportService reads in its `_importZip` branch.
 Future<({String path, int media})> exportStateZip({
   required NightscribeLayers layers,
   required Directory outDir,
@@ -86,37 +85,29 @@ Future<({String path, int media})> exportStateZip({
   );
 
   // Collect media referenced by any non-deleted trace attached to a
-  // routine. Names are deduplicated: a repeated basename gets a numeric
-  // suffix so two archive files never collide.
+  // routine. The archive path is derived from the content hash, so
+  // identical bytes share one file and no name suffixing is needed.
   final media = <_MediaFile>[];
-  final seenNames = <String>{};
-  final seenPaths = <String>{};
+  final mediaNamesByPath = <String, String>{};
+  final archivePaths = <String>{};
   final routineIds = layers.routineLayer.routines.map((r) => r.id).toSet();
   for (final t in layers.traceLayer.traces.values) {
     if (t.deleted) continue;
     if (!t.parents.any(routineIds.contains)) continue;
     for (final f in t.files) {
-      if (f.path.isEmpty || !seenPaths.add(f.path)) continue;
+      if (f.path.isEmpty) continue;
       final file = File(f.path);
       if (!await file.exists()) {
         stderr.writeln('nightscribe: missing media ${f.path}, skipping');
         continue;
       }
-      var fileName = f.name.isEmpty ? p.basename(f.path) : f.name;
-      if (seenNames.contains(fileName)) {
-        var i = 1;
-        final base = p.basenameWithoutExtension(fileName);
-        final ext = p.extension(fileName);
-        while (seenNames.contains('${base}_$i$ext')) {
-          i++;
-        }
-        fileName = '${base}_$i$ext';
-      }
-      seenNames.add(fileName);
-      media.add(_MediaFile(archiveName: fileName, sourcePath: file.path));
+      final sourceName = f.name.isEmpty ? p.basename(f.path) : f.name;
+      final archivePath = await archivePathFor(file, sourceName);
+      mediaNamesByPath[f.path] = archivePath;
+      if (!archivePaths.add(archivePath)) continue;
+      media.add(_MediaFile(archivePath: archivePath, sourcePath: file.path));
     }
   }
-  final mediaNamesByPath = {for (final m in media) m.sourcePath: m.archiveName};
 
   final json = <String, dynamic>{
     'schema': ReportJson.schemaVersion,
@@ -141,7 +132,7 @@ Future<({String path, int media})> exportStateZip({
     await dataFile.writeAsString(jsonEncode(json));
     encoder.addFile(dataFile, 'data.json');
     for (final m in media) {
-      encoder.addFile(File(m.sourcePath), 'media/${m.archiveName}');
+      encoder.addFile(File(m.sourcePath), m.archivePath);
     }
   } finally {
     encoder.close();
@@ -153,8 +144,8 @@ Future<({String path, int media})> exportStateZip({
 /// Writes a journal-copy ZIP to [outDir]/[name] through
 /// JournalArchiveFormat. Returns the ZIP path and the number of media
 /// files actually added. The ZIP contains the manifest, NDJSON events,
-/// media index, and media files under the archive paths declared in the
-/// index.
+/// media index, and media files under the content-addressed archive paths
+/// declared in the index.
 Future<({String path, int media})> exportJournalCopy({
   required NightscribeLayers layers,
   required Directory outDir,
@@ -163,9 +154,11 @@ Future<({String path, int media})> exportJournalCopy({
   final entries = await layers.journal.repository.all();
 
   // Media referenced by trace entries; keyed by origin_key + source path
-  // so the same file across two entries is added once.
+  // so the same file across two entries is added once. The archive path
+  // is content-addressed, so identical bytes from different source paths
+  // share one archive file.
   final mediaBySource = <String, JournalArchiveMedia>{};
-  final mediaFiles = <_MediaFile>[];
+  final mediaFilesByPath = <String, _MediaFile>{};
   for (final entry in entries) {
     if (entry.type != 0) continue; // trace only
     Object? decoded;
@@ -188,17 +181,15 @@ Future<({String path, int media})> exportJournalCopy({
         stderr.writeln('nightscribe: missing media $sourcePath, skipping');
         continue;
       }
-      var ext = p.extension(sourcePath);
-      if (!RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(ext)) ext = '';
-      final digest = sha256.convert(key.codeUnits).toString();
-      final archivePath = 'media/${digest.substring(0, 40)}$ext';
+      final archivePath = await archivePathFor(file, sourcePath);
       mediaBySource[key] = JournalArchiveMedia(
         originKey: entry.originKey,
         sourcePath: sourcePath,
         archivePath: archivePath,
       );
-      mediaFiles.add(
-        _MediaFile(archiveName: archivePath, sourcePath: sourcePath),
+      mediaFilesByPath.putIfAbsent(
+        archivePath,
+        () => _MediaFile(archivePath: archivePath, sourcePath: sourcePath),
       );
     }
   }
@@ -226,14 +217,14 @@ Future<({String path, int media})> exportJournalCopy({
     );
     encoder.addFile(mediaIndexFile, JournalArchiveFormat.mediaIndexName);
 
-    for (final m in mediaFiles) {
-      encoder.addFile(File(m.sourcePath), m.archiveName);
+    for (final m in mediaFilesByPath.values) {
+      encoder.addFile(File(m.sourcePath), m.archivePath);
     }
   } finally {
     encoder.close();
     if (await tmpDir.exists()) await tmpDir.delete(recursive: true);
   }
-  return (path: zipPath, media: mediaFiles.length);
+  return (path: zipPath, media: mediaFilesByPath.length);
 }
 
 /// Reads a journal-copy ZIP back through JournalArchiveFormat.decode.

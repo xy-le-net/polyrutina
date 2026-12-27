@@ -1,35 +1,75 @@
-// Audits MD/LIBMAP.md against the current lib/ tree.
-// The result lives next to this script in `libmap.md`: a cumulative list of
-// pending updates (modified with their actual mtime, new, deleted) meant for
-// a separate tool that applies them to LIBMAP.md.
-// On each run the previous result is read and merged; new findings are added,
-// known findings are updated to the latest date, resolved ones are dropped.
-// Run from the repository root with no arguments.
+// tools/audit/libmap.dart
+// Audits MD/libmap/ (source of truth) or MD/LIBMAP.md (fallback) against lib/.
+// Modes:
+//   (no args) / --check   compare baselines, write tools/audit/libmap.md
+//   --build               assemble MD/LIBMAP.md from MD/libmap/
+//   --listall             list all lib/**/*.dart to tools/audit/libmap_all.md
+//   --cut [--yes]         split MD/LIBMAP.md into MD/libmap/ (prompts before
+//                         overwriting existing files)
+// Run from the repository root.
 
 import 'dart:io';
 
 const _reportName = 'libmap.md';
+const _listAllName = 'libmap_all.md';
+const _libmapDir = 'MD/libmap';
+const _libmapFile = 'MD/LIBMAP.md';
 
-void main() {
+void main(List<String> args) {
+  final flags = args.toSet();
+  if (flags.contains('--help') || flags.contains('-h')) {
+    _usage();
+    return;
+  }
+  if (flags.contains('--build')) {
+    _build();
+    return;
+  }
+  if (flags.contains('--listall')) {
+    _listAll();
+    return;
+  }
+  if (flags.contains('--cut')) {
+    _cut(confirmed: flags.contains('--yes'));
+    return;
+  }
+  _check();
+}
+
+void _usage() {
+  stdout.writeln('usage: dart run tools/audit/libmap.dart [mode]');
+  stdout.writeln(
+    '  (no args), --check   compare baselines, write tools/audit/libmap.md',
+  );
+  stdout.writeln(
+    '  --build               assemble MD/LIBMAP.md from MD/libmap/',
+  );
+  stdout.writeln(
+    '  --listall             list all lib/**/*.dart to tools/audit/libmap_all.md',
+  );
+  stdout.writeln(
+    '  --cut [--yes]         split MD/LIBMAP.md into MD/libmap/ '
+    '(prompts before overwrite)',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// --check (default)
+// ---------------------------------------------------------------------------
+
+void _check() {
   final root = Directory.current.path;
   final scriptDir = File.fromUri(Platform.script).parent.path;
   final reportFile = File('$scriptDir/$_reportName');
 
-  // Accept both the MD/-relative link form and the root-level one.
-  final mdPath = '$root/MD/LIBMAP.md';
-  final mapFile = File(mdPath).existsSync()
-      ? File(mdPath)
-      : File('$root/LIBMAP.md');
-  if (!mapFile.existsSync()) {
-    stderr.writeln('LIBMAP.md not found');
+  final baselines = _readBaselines(root);
+  if (baselines == null) {
+    stderr.writeln('LIBMAP.md or MD/libmap/ not found');
     exitCode = 2;
     return;
   }
-
-  final baselines = _parseBaselines(mapFile.readAsLinesSync());
   final onDisk = _walkLib(root);
 
-  // Current findings: compare the baselines with the actual dates.
   final currentModified = <String, DateTime>{};
   final currentNew = <String, DateTime>{};
   final currentDeleted = <String>{};
@@ -48,8 +88,6 @@ void main() {
     }
   }
 
-  // Read the previous result and merge: resolved entries drop, pending ones
-  // keep the latest date, new findings are added.
   final previous = _parseReport(reportFile);
   final mergedModified = <String, DateTime>{};
   for (final entry in currentModified.entries) {
@@ -65,22 +103,335 @@ void main() {
         ? prev
         : entry.value;
   }
-  final mergedDeleted = {...currentDeleted};
 
   _writeReport(
     reportFile,
     modified: mergedModified,
     added: mergedNew,
-    deleted: mergedDeleted,
+    deleted: currentDeleted,
   );
 
   stdout.writeln(
     'modified: ${mergedModified.length}, '
     'new: ${mergedNew.length}, '
-    'deleted: ${mergedDeleted.length}',
+    'deleted: ${currentDeleted.length}',
   );
   stdout.writeln('report: ${reportFile.path}');
 }
+
+/// Reads baselines: from MD/libmap/ (all .md recursively) if it has entries,
+/// else from MD/LIBMAP.md, else from LIBMAP.md at the root.
+Map<String, DateTime>? _readBaselines(String root) {
+  final dir = Directory('$root/$_libmapDir');
+  if (dir.existsSync()) {
+    final result = <String, DateTime>{};
+    for (final entity in dir.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.md')) continue;
+      result.addAll(_parseBaselines(entity.readAsLinesSync()));
+    }
+    if (result.isNotEmpty) return result;
+  }
+  for (final candidate in ['$root/$_libmapFile', '$root/LIBMAP.md']) {
+    final f = File(candidate);
+    if (f.existsSync()) return _parseBaselines(f.readAsLinesSync());
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// --build
+// ---------------------------------------------------------------------------
+
+void _build() {
+  final root = Directory.current.path;
+  final dir = Directory('$root/$_libmapDir');
+  if (!dir.existsSync()) {
+    stderr.writeln('$_libmapDir/ not found');
+    exitCode = 2;
+    return;
+  }
+  final files = <File>[];
+  for (final entity in dir.listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.md')) continue;
+    files.add(entity);
+  }
+  files.sort((a, b) {
+    final ao = _buildOrder(_baseName(a.path));
+    final bo = _buildOrder(_baseName(b.path));
+    if (ao != bo) return ao.compareTo(bo);
+    return _normPath(a.path).compareTo(_normPath(b.path));
+  });
+  final buf = StringBuffer();
+  var first = true;
+  for (final f in files) {
+    if (!first) buf.writeln();
+    var content = f.readAsStringSync();
+    if (!content.endsWith('\n')) content += '\n';
+    buf.write(content);
+    first = false;
+  }
+  final built = _fixGenerated(buf.toString());
+  final out = File('$root/$_libmapFile');
+  out.writeAsStringSync(built);
+  stdout.writeln('build: ${out.path} <- ${files.length} file(s)');
+}
+
+/// Build order: .__lib.md first, .__where.md last, others lexically.
+int _buildOrder(String base) {
+  if (base == '.__lib.md') return 0;
+  if (base == '.__where.md') return 2;
+  return 1;
+}
+
+String _baseName(String path) {
+  final i = path.lastIndexOf(RegExp(r'[/\\]'));
+  return i < 0 ? path : path.substring(i + 1);
+}
+
+String _normPath(String p) => p.replaceAll('\\', '/');
+
+/// Replaces the "Generated: ..." line with the build date.
+String _fixGenerated(String content) {
+  final now = _fmt(DateTime.now());
+  return content.replaceFirst(
+    RegExp(r'^Generated:.*?\.\s*', multiLine: true),
+    'Generated: $now. Built from `MD/libmap/`; do not edit by hand. ',
+  );
+}
+
+// ---------------------------------------------------------------------------
+// --listall
+// ---------------------------------------------------------------------------
+
+void _listAll() {
+  final root = Directory.current.path;
+  final lib = Directory('$root/lib');
+  if (!lib.existsSync()) {
+    stderr.writeln('lib/ not found');
+    exitCode = 2;
+    return;
+  }
+  final out = <String>[];
+  for (final entity in lib.listSync(recursive: true)) {
+    if (entity is! File) continue;
+    final name = entity.uri.pathSegments.last;
+    if (name.startsWith('.')) continue;
+    final rel = entity.path.substring(root.length + 1).replaceAll('\\', '/');
+    if (rel.endsWith('.dart')) out.add(rel);
+  }
+  out.sort();
+  final buf = StringBuffer();
+  for (final p in out) {
+    buf.writeln(p);
+  }
+  final f = File('$root/tools/audit/$_listAllName');
+  f.parent.createSync(recursive: true);
+  f.writeAsStringSync(buf.toString());
+  stdout.writeln('listall: ${out.length} file(s) -> ${f.path}');
+}
+
+// ---------------------------------------------------------------------------
+// --cut
+// ---------------------------------------------------------------------------
+
+class _Chunk {
+  final String header;
+  final List<String> lines;
+  _Chunk(this.header, this.lines);
+}
+
+class _Entry {
+  final String path;
+  final String text;
+  _Entry(this.path, this.text);
+}
+
+void _cut({required bool confirmed}) {
+  final root = Directory.current.path;
+  final libmapFile = File('$root/$_libmapFile');
+  if (!libmapFile.existsSync()) {
+    stderr.writeln('$_libmapFile not found');
+    exitCode = 2;
+    return;
+  }
+  final chunks = _splitChunks(libmapFile.readAsLinesSync());
+
+  final libChunks = <_Chunk>[];
+  final whereChunks = <_Chunk>[];
+  final dirEntries = <String, List<_Entry>>{};
+  final dirHeaders = <String, String>{};
+
+  for (final c in chunks) {
+    final htext = _headerText(c);
+    if (htext == 'Where to start') {
+      whereChunks.add(c);
+    } else if (_isDirHeader(htext)) {
+      final dir = htext.endsWith('/') ? htext : '$htext/';
+      if (c.lines.isNotEmpty) dirHeaders[dir] = c.lines.first;
+      for (final e in _parseEntries(c.lines)) {
+        final edir = _dirOfEntry(e.path);
+        dirEntries.putIfAbsent(edir, () => []).add(e);
+      }
+    } else {
+      libChunks.add(c);
+    }
+  }
+
+  final targets = <String, String>{};
+  targets['$_libmapDir/.__lib.md'] = _fixGenerated(_joinChunks(libChunks));
+  if (whereChunks.isNotEmpty) {
+    targets['$_libmapDir/.__where.md'] = _joinChunks(whereChunks);
+  }
+  // Header-only files for dirs that have a header but no entries directly.
+  for (final dir in dirHeaders.keys) {
+    if (dirEntries.containsKey(dir)) continue;
+    targets['$_libmapDir/${_dirFileRel(dir)}'] = '${dirHeaders[dir]}\n';
+  }
+  for (final entry in dirEntries.entries) {
+    targets['$_libmapDir/${_dirFileRel(entry.key)}'] = _dirContent(
+      entry.key,
+      entry.value,
+    );
+  }
+
+  // Confirmation before overwriting existing files.
+  final existing =
+      targets.keys.where((rel) => File('$root/$rel').existsSync()).toList()
+        ..sort();
+  if (existing.isNotEmpty && !confirmed) {
+    stdout.writeln(
+      '--cut will rewrite ${existing.length} existing file(s) in $_libmapDir/:',
+    );
+    for (final rel in existing) {
+      stdout.writeln('  $rel');
+    }
+    stdout.write('Continue? [y/N] ');
+    final answer = (stdin.readLineSync() ?? '').trim().toLowerCase();
+    if (answer != 'y' && answer != 'yes') {
+      stdout.writeln('aborted.');
+      exitCode = 1;
+      return;
+    }
+  }
+
+  for (final e in targets.entries) {
+    final f = File('$root/${e.key}');
+    f.parent.createSync(recursive: true);
+    f.writeAsStringSync(e.value);
+  }
+  stdout.writeln('cut: ${targets.length} file(s) -> $_libmapDir/');
+}
+
+List<_Chunk> _splitChunks(List<String> lines) {
+  final chunks = <_Chunk>[];
+  var buf = <String>[];
+  var header = '';
+  for (final line in lines) {
+    if (line.startsWith('## ')) {
+      if (buf.isNotEmpty || header.isNotEmpty) {
+        chunks.add(_Chunk(header, buf));
+      }
+      header = line;
+      buf = [line];
+    } else {
+      buf.add(line);
+    }
+  }
+  if (buf.isNotEmpty || header.isNotEmpty) {
+    chunks.add(_Chunk(header, buf));
+  }
+  return chunks;
+}
+
+String _headerText(_Chunk c) {
+  if (c.header.isEmpty) return '';
+  return c.header
+      .replaceFirst(RegExp(r'^##\s+'), '')
+      .replaceAll('`', '')
+      .trim();
+}
+
+bool _isDirHeader(String htext) {
+  return htext.startsWith('core/') ||
+      htext.startsWith('features/') ||
+      htext.startsWith('shared/');
+}
+
+List<_Entry> _parseEntries(List<String> lines) {
+  final entries = <_Entry>[];
+  final entryRe = RegExp(r'^\*\*\[`(?:\.\./)?(lib/[^`]+)`\]');
+  final headerRe = RegExp(r'^#{1,6}\s');
+  var i = 0;
+  while (i < lines.length) {
+    final m = entryRe.firstMatch(lines[i]);
+    if (m == null) {
+      i++;
+      continue;
+    }
+    final path = m.group(1)!;
+    final start = i;
+    i++;
+    while (i < lines.length) {
+      final line = lines[i];
+      if (entryRe.hasMatch(line) || headerRe.hasMatch(line)) break;
+      i++;
+    }
+    var end = i;
+    while (end > start && lines[end - 1].trim().isEmpty) {
+      end--;
+    }
+    entries.add(_Entry(path, lines.sublist(start, end).join('\n')));
+  }
+  return entries;
+}
+
+String _dirOfEntry(String path) {
+  var p = path;
+  if (p.startsWith('lib/')) p = p.substring(4);
+  final i = p.lastIndexOf('/');
+  if (i < 0) return '';
+  return p.substring(0, i + 1);
+}
+
+String _dirFileRel(String dir) {
+  final t = dir.endsWith('/') ? dir.substring(0, dir.length - 1) : dir;
+  final i = t.lastIndexOf('/');
+  final name = i < 0 ? t : t.substring(i + 1);
+  return '$t/.__$name.md';
+}
+
+String _dirContent(String dir, List<_Entry> entries) {
+  final t = dir.endsWith('/') ? dir.substring(0, dir.length - 1) : dir;
+  final depth = t.split('/').length;
+  final hashes = '#' * (depth + 1);
+  final buf = StringBuffer();
+  buf.writeln('$hashes `$t/`');
+  buf.writeln();
+  for (final e in entries) {
+    buf.writeln(e.text);
+    buf.writeln();
+  }
+  return buf.toString();
+}
+
+String _joinChunks(List<_Chunk> chunks) {
+  final buf = StringBuffer();
+  for (final c in chunks) {
+    final lines = List<String>.of(c.lines);
+    while (lines.isNotEmpty && lines.last.trim().isEmpty) {
+      lines.removeLast();
+    }
+    for (final line in lines) {
+      buf.writeln(line);
+    }
+    buf.writeln();
+  }
+  return buf.toString();
+}
+
+// ---------------------------------------------------------------------------
+// Shared helpers (unchanged from the previous version)
+// ---------------------------------------------------------------------------
 
 /// Parses a previous report into its three sections.
 ({

@@ -314,25 +314,20 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       body: jsonEncode({'action': 'create', 'name': name, 'is_root': true}),
       time: at,
     );
+    final node = Field(
+      id: id,
+      name: name,
+      parents: const [],
+      isRoot: true,
+    );
     if (journal.inTransaction) {
       _ensureDraft(journal);
-      final node = Field(
-        id: id,
-        name: name,
-        parents: const [],
-        isRoot: true,
-      );
       _draftNodes[id] = node;
       _draftRootId ??= id;
       _draftActiveFieldId ??= id;
-      return node;
     }
-    final existing = nodes[id];
-    if (existing != null) {
-      _afterMutation(journal);
-      return existing;
-    }
-    throw StateError('Field $id was not projected after create.');
+    _afterMutation(journal);
+    return node;
   }
 
   Future<Field> createField(
@@ -345,25 +340,20 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       body: jsonEncode({'action': 'create', 'name': name, 'is_root': true}),
       time: at,
     );
+    final node = Field(
+      id: id,
+      name: name,
+      parents: const [],
+      isRoot: true,
+    );
     if (journal.inTransaction) {
       _ensureDraft(journal);
-      final node = Field(
-        id: id,
-        name: name,
-        parents: const [],
-        isRoot: true,
-      );
       _draftNodes[id] = node;
       _draftRootId ??= id;
       _draftActiveFieldId ??= id;
-      return node;
     }
-    final existing = nodes[id];
-    if (existing != null) {
-      _afterMutation(journal);
-      return existing;
-    }
-    throw StateError('Field $id was not projected after create.');
+    _afterMutation(journal);
+    return node;
   }
 
   Future<Field> createNode(
@@ -381,27 +371,22 @@ class FieldLayer extends ChangeNotifier implements FieldAccess {
       }),
       time: at,
     );
+    final node = Field(
+      id: id,
+      name: name,
+      parents: [parentId],
+      isRoot: false,
+    );
     if (journal.inTransaction) {
       _ensureDraft(journal);
-      final node = Field(
-        id: id,
-        name: name,
-        parents: [parentId],
-        isRoot: false,
-      );
       _draftNodes[id] = node;
       final parent = _writable(journal, parentId);
       if (parent != null && !parent.children.contains(id)) {
         parent.children.add(id);
       }
-      return node;
     }
-    final existing = nodes[id];
-    if (existing != null) {
-      _afterMutation(journal);
-      return existing;
-    }
-    throw StateError('Field $id was not projected after create.');
+    _afterMutation(journal);
+    return node;
   }
 
   Future<void> renameNode(

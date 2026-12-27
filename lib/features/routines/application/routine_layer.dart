@@ -727,22 +727,19 @@ class RoutineLayer extends ChangeNotifier implements RoutineAccess {
       body: jsonEncode(bodyMap),
       time: journalAt,
     );
+    // The created routine is returned directly: inside a transaction it is
+    // the draft copy, outside it is the constructed object. Publishing is
+    // the pump's job; the operation never depends on the projection having
+    // caught up.
+    final r = Routine.create(
+      id,
+      at: journalAt,
+      sourceKey: sourceKey,
+      createdAt: createdAt,
+      fieldParents: parentList,
+    );
     if (journal.inTransaction) {
-      // Inside a transaction the pump has not run yet; the new routine
-      // lives in the draft and is published on commit.
-      final r = Routine.create(
-        id,
-        at: journalAt,
-        sourceKey: sourceKey,
-        createdAt: createdAt,
-        fieldParents: parentList,
-      );
       _draftRoutines[id] = r;
-      return r;
-    }
-    final r = findRoutine(id);
-    if (r == null) {
-      throw StateError('Routine $id was not projected after create.');
     }
     _afterMutation(journal);
     return r;
