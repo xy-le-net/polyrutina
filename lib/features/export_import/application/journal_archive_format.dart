@@ -186,7 +186,6 @@ class JournalArchiveFormat {
     }
     final media = <JournalArchiveMedia>[];
     final mediaSources = <String>{};
-    final archivePaths = <String>{};
     for (final value in mediaIndex['files'] as List) {
       if (value is! Map) {
         throw const FormatException('Journal media index entry is invalid.');
@@ -214,9 +213,9 @@ class JournalArchiveFormat {
       if (!mediaSources.add('$originKey\n$sourcePath')) {
         throw const FormatException('Duplicate source media path.');
       }
-      if (!archivePaths.add(archivePath)) {
-        throw const FormatException('Duplicate archive media path.');
-      }
+      // Several source paths may share one archive file: the archive path
+      // is content-addressed, so uniqueness applies to the source path,
+      // not to the archive path.
       media.add(
         JournalArchiveMedia(
           originKey: originKey,

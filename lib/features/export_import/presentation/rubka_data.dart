@@ -538,6 +538,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     FocusManager.instance.primaryFocus?.unfocus();
     if (!mounted) return;
     final token = ProgressToken()..setIndeterminate(true);
+    final nav = Navigator.of(context, rootNavigator: true);
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -545,13 +546,22 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       builder: (_) =>
           ProgressDialog(token: token, title: i18n.t('bort.delete')),
     );
-    await journal.clearAll();
-    bort.setLastRereadId(await journal.lastEntryId());
-    await afterJournalReset();
-    await _refreshSize();
-    if (mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
-      setState(() {});
+    Object? error;
+    try {
+      await journal.clearAll();
+      bort.setLastRereadId(await journal.lastEntryId());
+      await afterJournalReset();
+      await _refreshSize();
+    } catch (e) {
+      error = e;
+    } finally {
+      if (mounted) {
+        if (nav.canPop()) nav.pop();
+        setState(() {});
+      }
+    }
+    if (error != null && mounted) {
+      await showNotice(context, title: '${i18n.t('bort.delete')}: $error');
     }
   }
 

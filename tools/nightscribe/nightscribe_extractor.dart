@@ -29,10 +29,22 @@ Future<void> main(List<String> args) async {
     stderr.writeln('nightscribe_extractor: out dir not found: $outDir');
     exit(2);
   }
+  await runExtractor(Directory(outDir));
+}
+
+/// Collects the digest of [outDir] into extract.json and extract.md and
+/// prints a short summary. Used by the CLI main and by the smoke harness
+/// at the end of a run, so the digest is produced automatically.
+Future<void> runExtractor(Directory outDir) async {
+  if (!outDir.existsSync()) {
+    stderr.writeln('nightscribe_extractor: out dir not found: ${outDir.path}');
+    return;
+  }
+  final outDirPath = outDir.path;
 
   final out = <String, dynamic>{
     'generated_at': DateTime.now().toUtc().toIso8601String(),
-    'out_dir': outDir,
+    'out_dir': outDirPath,
   };
 
   final cfg = _readJson(_configPath);
@@ -40,9 +52,9 @@ Future<void> main(List<String> args) async {
   final state = _readJson(_statePath);
   if (state != null) out['state'] = state;
 
-  final pipeline = _readJson(p.join(outDir, 'pipeline_result.json'));
+  final pipeline = _readJson(p.join(outDirPath, 'pipeline_result.json'));
   if (pipeline != null) out['pipeline'] = pipeline;
-  final smoke = _readJson(p.join(outDir, 'smoke_report.json'));
+  final smoke = _readJson(p.join(outDirPath, 'smoke_report.json'));
   if (smoke != null) out['smoke'] = smoke;
 
   final trees = <String, dynamic>{};
@@ -51,7 +63,7 @@ Future<void> main(List<String> args) async {
   final stateZips = <String, dynamic>{};
   Map<String, dynamic>? dlo;
 
-  for (final e in Directory(outDir).listSync()) {
+  for (final e in Directory(outDirPath).listSync()) {
     if (e is! File) continue;
     final name = p.basename(e.path);
     final size = e.lengthSync();
@@ -79,7 +91,7 @@ Future<void> main(List<String> args) async {
   // Sizes across the whole out tree (recursive).
   final byExt = <String, int>{};
   var total = 0;
-  for (final e in Directory(outDir).listSync(recursive: true)) {
+  for (final e in Directory(outDirPath).listSync(recursive: true)) {
     if (e is! File) continue;
     final ext = p.extension(e.path).replaceFirst('.', '').toLowerCase();
     final key = ext.isEmpty ? '(none)' : ext;
@@ -89,12 +101,12 @@ Future<void> main(List<String> args) async {
   }
   out['sizes'] = {'total_bytes': total, 'by_ext': byExt};
 
-  final jsonPath = p.join(outDir, 'extract.json');
+  final jsonPath = p.join(outDirPath, 'extract.json');
   File(jsonPath).writeAsStringSync(
     const JsonEncoder.withIndent('  ').convert(out),
     flush: true,
   );
-  final mdPath = p.join(outDir, 'extract.md');
+  final mdPath = p.join(outDirPath, 'extract.md');
   File(mdPath).writeAsStringSync(_renderMarkdown(out), flush: true);
 
   stdout.writeln('extract: $jsonPath');

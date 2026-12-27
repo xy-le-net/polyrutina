@@ -506,21 +506,30 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
     if (found != null) {
       t = found;
     } else {
-      final id = await createText(
-        journal,
+      // No text container at this slot yet: create it here, without
+      // reading the projection back. The created trace is constructed
+      // directly, written as a create entry, and then corrected with the
+      // file; the pump publishes it, so no read-after-write race.
+      final body = jsonEncode({
+        'kind': TraceKind.text,
+        'slot': slot,
+        'text': '',
+        'items': <dynamic>[],
+        'parents': [objectId],
+        'children': <dynamic>[],
+        'files': <dynamic>[],
+        'field_parents': <dynamic>[],
+      });
+      final id = await journal.log(type: JournalType.trace, body: body, time: at);
+      t = Trace(
+        id: id,
         slot: slot,
-        text: '',
         parents: [objectId],
-        at: at,
       );
-      // Outside a transaction the created trace is published by the pump;
-      // wait for it before reading the view. Inside, the draft has it.
-      if (!journal.inTransaction) await journal.pump();
-      final created = _view(id);
-      if (created == null) {
-        throw StateError('Failed to project the created text container.');
+      if (journal.inTransaction) {
+        _ensureDraft(journal);
+        _draftTraces[id] = t;
       }
-      t = created;
     }
     final copy = _copyOf(t)..files = [...t.files, file];
     await _writeCorrection(journal, copy, at: at);

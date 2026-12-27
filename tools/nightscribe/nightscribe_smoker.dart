@@ -58,6 +58,7 @@ import 'package:polyrutina/features/export_import/application/journal_archive_fo
 import 'nightscribe.dart' show NightscribePassResult, runOnePass;
 import 'nightscribe_config.dart';
 import 'nightscribe_cursor.dart';
+import 'nightscribe_extractor.dart' show runExtractor;
 import 'nightscribe_state.dart';
 
 /// Per-pass summary retained for the smoke report.
@@ -75,6 +76,11 @@ class PassSummary {
   final int blocksAttempted;
   final int blocksSucceeded;
   final int blocksFailed;
+
+  /// Entries in the journal-copy media index (distinct source paths);
+  /// the number of archive files may be smaller because of content
+  /// deduplication.
+  final int mediaIndex;
   final int dloDisputable;
   final int dloNoop;
   final int dloConflicts;
@@ -117,6 +123,7 @@ class PassSummary {
     required this.blocksAttempted,
     required this.blocksSucceeded,
     required this.blocksFailed,
+    required this.mediaIndex,
     required this.dloDisputable,
     required this.dloNoop,
     required this.dloConflicts,
@@ -145,6 +152,7 @@ class PassSummary {
     'blocks_attempted': blocksAttempted,
     'blocks_succeeded': blocksSucceeded,
     'blocks_failed': blocksFailed,
+    'media_index': mediaIndex,
     'dlo_disputable': dloDisputable,
     'dlo_noop': dloNoop,
     'dlo_conflicts': dloConflicts,
@@ -164,6 +172,7 @@ class PassSummary {
       '[$pass] seq $startSeq..$endSeq, rows=$rows, routines=$routines, '
       'fields=$fields, actions=$actionsExecuted, '
       'blocks=$blocksSucceeded/$blocksAttempted, '
+      'mediaIndex=$mediaIndex, '
       'failures=$failures, conflicts=$conflicts, '
       'unknown=$unknownActions, '
       'dlo(disputable=$dloDisputable, noop=$dloNoop, '
@@ -275,6 +284,7 @@ PassSummary _summarize(
     blocksAttempted: result.blocksAttempted,
     blocksSucceeded: result.blocksSucceeded,
     blocksFailed: result.blocksFailed,
+    mediaIndex: result.mediaIndex,
     dloDisputable: dloDisputable,
     dloNoop: dloNoop,
     dloConflicts: dloConflicts,
@@ -300,8 +310,32 @@ bool _isInjectionArtifact(String message) {
 }
 
 /// Runs the three passes against a shared state and returns their
-/// summaries. The driver asserts on them.
+/// summaries. The driver asserts on them. The extractor runs at the end
+/// regardless of the outcome, so the output directory always gets a
+/// digest of whatever the passes produced.
 Future<List<PassSummary>> runSmoke({
+  required NightscribeConfig config,
+  required NightscribeState initialState,
+  required Directory outDir,
+  bool verbose = false,
+}) async {
+  try {
+    return await _runSmokePasses(
+      config: config,
+      initialState: initialState,
+      outDir: outDir,
+      verbose: verbose,
+    );
+  } finally {
+    try {
+      await runExtractor(outDir);
+    } catch (error) {
+      stderr.writeln('nightscribe: extractor failed: $error');
+    }
+  }
+}
+
+Future<List<PassSummary>> _runSmokePasses({
   required NightscribeConfig config,
   required NightscribeState initialState,
   required Directory outDir,

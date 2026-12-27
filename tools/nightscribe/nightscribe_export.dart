@@ -41,6 +41,10 @@ class NightscribeExportReport {
   /// Files actually added to the journal-copy ZIP under media/.
   final int journalMedia;
 
+  /// Entries in the journal-copy media index: distinct source paths,
+  /// which may share one content-addressed archive file.
+  final int mediaIndex;
+
   const NightscribeExportReport({
     this.stateZipPath,
     this.journalCopyPath,
@@ -49,6 +53,7 @@ class NightscribeExportReport {
     this.stateMedia = 0,
     this.journalEntries = 0,
     this.journalMedia = 0,
+    this.mediaIndex = 0,
   });
 
   @override
@@ -56,7 +61,7 @@ class NightscribeExportReport {
       'export(stateZip: $stateZipPath [$stateRoutines routines, '
       '$stateFields fields, $stateMedia media], '
       'journalCopy: $journalCopyPath [$journalEntries entries, '
-      '$journalMedia media])';
+      '$journalMedia media files, $mediaIndex media index])';
 }
 
 /// One media file queued for inclusion in a ZIP.
@@ -293,5 +298,6 @@ Future<NightscribeExportReport> exportBoth({
     stateMedia: stateResult.media,
     journalEntries: copyStats?.entries ?? 0,
     journalMedia: copyResult.media,
+    mediaIndex: copyStats?.media ?? 0,
   );
 }

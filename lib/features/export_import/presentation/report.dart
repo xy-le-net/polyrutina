@@ -5,7 +5,6 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
-import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -20,6 +19,9 @@ import 'package:polyrutina/shared/presentation/widgets/progress_dialog.dart';
 import 'package:polyrutina/features/export_import/application/report_json.dart';
 import 'package:polyrutina/features/export_import/application/journal_archive_format.dart';
 
+/// Builds the state ZIP: report, data.json, and content-addressed media
+/// files under `media/<sha256>.<ext>`. The isolate receives only strings
+/// and plain maps.
 Future<void> _buildArchiveIsolate(Map<String, dynamic> args) async {
   final zipPath = args['zipPath'] as String;
   final reportText = args['report'] as String;
@@ -46,7 +48,7 @@ Future<void> _buildArchiveIsolate(Map<String, dynamic> args) async {
     for (final m in mediaList) {
       final f = File(m['path']!);
       if (await f.exists()) {
-        encoder.addFile(f, 'media/${m['name']}');
+        encoder.addFile(f, m['archive']!);
       }
     }
   } finally {
@@ -57,6 +59,8 @@ Future<void> _buildArchiveIsolate(Map<String, dynamic> args) async {
   }
 }
 
+/// Builds the journal-copy ZIP: manifest, events, media index, and media
+/// files under the archive paths declared in the index.
 Future<void> _buildJournalCopyIsolate(Map<String, dynamic> args) async {
   final zipPath = args['zipPath'] as String;
   final mediaFiles = (args['media'] as List).cast<Map<String, String>>();
@@ -154,7 +158,9 @@ class ReportBuilder {
       token.report(0.05);
       final entries = await app.journal.repository.all();
       final mediaBySource = <String, JournalArchiveMedia>{};
-      final archiveFiles = <Map<String, String>>[];
+      // One archive entry per content hash; several source paths with the
+      // same bytes share it.
+      final archiveFilesByPath = <String, Map<String, String>>{};
       for (final entry in entries) {
         if (entry.type != 0) continue;
         final decoded = jsonDecode(entry.body);
@@ -177,19 +183,17 @@ class ReportBuilder {
               localPath,
             );
           }
-          var extension = p.extension(sourcePath);
-          if (!RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(extension)) {
-            extension = '';
-          }
-          final digest = sha256.convert(key.codeUnits).toString();
-          final archivePath = 'media/${digest.substring(0, 40)}$extension';
+          final archivePath = await archivePathFor(file, sourcePath);
           final media = JournalArchiveMedia(
             originKey: entry.originKey,
             sourcePath: sourcePath,
             archivePath: archivePath,
           );
           mediaBySource[key] = media;
-          archiveFiles.add({'archive': archivePath, 'source': localPath});
+          archiveFilesByPath.putIfAbsent(
+            archivePath,
+            () => {'archive': archivePath, 'source': localPath},
+          );
         }
       }
       token.report(0.35);
@@ -213,7 +217,7 @@ class ReportBuilder {
       final mediaIndex = JournalArchiveFormat.encodeMediaIndex(
         mediaBySource.values,
       );
-      final media = List<Map<String, String>>.from(archiveFiles);
+      final media = List<Map<String, String>>.of(archiveFilesByPath.values);
       await Isolate.run(
         () => _buildJournalCopyIsolate({
           'zipPath': zipFile.path,
@@ -326,39 +330,26 @@ class ReportBuilder {
     if (token.cancelled) return null;
 
     report(0.05);
-    final mediaFiles = <({String name, File file})>[];
-    final seenNames = <String>{};
-    final seenPaths = <String>{};
+    // Media files go into the archive by content hash: the same bytes
+    // produce the same path, so no name collisions and no suffixing.
+    final mediaList = <Map<String, String>>[];
+    final mediaNamesByPath = <String, String>{};
     final routineIds = routines.map((r) => r.id).toSet();
     for (final t in app.traceLayer.traces.values) {
       if (t.deleted) continue;
       if (!t.parents.any(routineIds.contains)) continue;
       for (final f in t.files) {
-        if (f.path.isEmpty || !seenPaths.add(f.path)) continue;
+        if (f.path.isEmpty) continue;
         final file = File(f.path);
         if (!await file.exists()) continue;
-        var name = f.name.isEmpty ? p.basename(f.path) : f.name;
-        if (seenNames.contains(name)) {
-          var i = 1;
-          final base = p.basenameWithoutExtension(name);
-          final ext = p.extension(name);
-          while (seenNames.contains('${base}_$i$ext')) {
-            i++;
-          }
-          name = '${base}_$i$ext';
-        }
-        seenNames.add(name);
-        mediaFiles.add((name: name, file: file));
+        final sourceName = f.name.isEmpty ? p.basename(f.path) : f.name;
+        final archivePath = await archivePathFor(file, sourceName);
+        mediaNamesByPath[f.path] = archivePath;
+        if (mediaList.any((m) => m['archive'] == archivePath)) continue;
+        mediaList.add({'archive': archivePath, 'path': file.path});
       }
     }
     if (token.cancelled) return null;
-
-    final mediaList = <Map<String, String>>[];
-    final mediaNamesByPath = <String, String>{};
-    for (final m in mediaFiles) {
-      mediaList.add({'name': m.name, 'path': m.file.path});
-      mediaNamesByPath[m.file.path] = m.name;
-    }
 
     final jsonObj = <String, dynamic>{
       'schema': ReportJson.schemaVersion,

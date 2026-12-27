@@ -1,6 +1,6 @@
 // tools/go.dart
 // Single entry point for local tooling: check, prepare, build, quarantine,
-// and the `full` run of every tool.
+// extract, and the `full` run of every tool.
 // Run from the repository root: `dart run tools/go.dart <command> [args]`.
 // Every run appends a human-readable report to tools/go.md.
 
@@ -28,8 +28,10 @@ void main(List<String> args) {
         ok = _build(targets, rest);
       case 'quarantine':
         ok = _delegate('tools/audit/test.dart', args.sublist(1));
+      case 'extract':
+        ok = _delegate('tools/nightscribe/nightscribe_extractor.dart', args.sublist(1));
       case 'full':
-        ok = _full();
+        ok = _full(args.sublist(1));
       default:
         _usage();
     }
@@ -202,7 +204,7 @@ String _exe(String name) => Platform.isWindows ? '$name.bat' : name;
 bool _run(String exe, List<String> args) {
   final cmdline = '$exe ${args.join(' ')}';
   _out('> $cmdline');
-  _log?.writeStringSync('```\n\$ \$cmdline\n');
+  _log?.writeStringSync('```\n\$ $cmdline\n');
   final r = Process.runSync(exe, args, runInShell: Platform.isWindows);
   final out = r.stdout.toString();
   final err = r.stderr.toString();
@@ -219,24 +221,34 @@ bool _run(String exe, List<String> args) {
 /// Runs every tool in order. A failing tool does not stop the sequence:
 /// the point of `full` is the summary at the end. Tests run once, here,
 /// through the quarantine audit — which is destructive: files that
-/// fail are moved to test/_invalid/. nightscribe is deliberately
-/// absent — its pass takes minutes and runs on demand.
-bool _full() {
+/// fail are moved to test/_invalid/. The nightscribe smoke runs unless
+/// `--noscribe` is passed; its extractor is built into the smoke.
+bool _full(List<String> args) {
+  final noScribe = args.contains('--noscribe');
   // Order: environment first (prepare), then audits and the test
-  // quarantine, and the heavy build last.
+  // quarantine, nightscribe, and the heavy build last.
   final summary = <String, String>{};
   _prepare(summary);
   _stage('check', _check, summary);
   _stage('quarantine', () => _delegate('tools/audit/test.dart', const []), summary);
+  if (!noScribe) {
+    _stage(
+      'nightscribe',
+      () => _delegate('tools/nightscribe/nightscribe_smoker.dart', const []),
+      summary,
+    );
+  } else {
+    summary['nightscribe'] = 'skipped';
+  }
   _build('all', const [], summary);
   _heading('full summary');
   for (final e in summary.entries) {
     stdout.writeln('  ${e.key}: ${e.value}');
     _log?.writeStringSync(
-      '- **${e.key}**: ${e.value == 'ok' ? 'ok' : '**FAIL**'}\n',
+      '- **${e.key}**: ${e.value == 'ok' ? 'ok' : e.value == 'skipped' ? 'skipped' : '**FAIL**'}\n',
     );
   }
-  return summary.values.every((v) => v == 'ok');
+  return summary.values.every((v) => v == 'ok' || v == 'skipped');
 }
 
 /// Prints the command list.
@@ -254,7 +266,11 @@ void _usage() {
     'test/_invalid/ (delegates to tools/audit/test.dart)',
   );
   _out(
-    '  full        run every tool in order, summary at the end; '
-    'quarantine is destructive',
+    '  extract     run the nightscribe extractor on the out dir '
+    '(delegates to tools/nightscribe/nightscribe_extractor.dart)',
+  );
+  _out(
+    '  full [--noscribe]  run every tool in order, summary at the end; '
+    'quarantine is destructive; nightscribe smoke runs unless --noscribe',
   );
 }

@@ -243,6 +243,10 @@ class NightscribePassResult {
   final int endSeq;
   final int journalRows;
   final int journalMedia;
+
+  /// Entries in the journal-copy media index: distinct source paths,
+  /// which may share one content-addressed archive file.
+  final int mediaIndex;
   final int stateRoutines;
   final int stateFields;
   final int failures;
@@ -270,6 +274,7 @@ class NightscribePassResult {
     required this.endSeq,
     required this.journalRows,
     required this.journalMedia,
+    required this.mediaIndex,
     required this.stateRoutines,
     required this.stateFields,
     required this.failures,
@@ -298,6 +303,7 @@ class NightscribePassResult {
     'end_seq': endSeq,
     'journal_rows': journalRows,
     'journal_media': journalMedia,
+    'media_index': mediaIndex,
     'state_routines': stateRoutines,
     'state_fields': stateFields,
     'failures': failures,
@@ -323,7 +329,8 @@ class NightscribePassResult {
   @override
   String toString() =>
       'NightscribePassResult($passName, seq $startSeq..$endSeq, '
-      'rows=$journalRows, routines=$stateRoutines, fields=$stateFields, '
+      'rows=$journalRows, journalMedia=$journalMedia, '
+      'mediaIndex=$mediaIndex, routines=$stateRoutines, fields=$stateFields, '
       'actions=$actionsExecuted, blocks=$blocksSucceeded/$blocksAttempted, '
       'failures=$failures, conflicts=$conflicts, '
       'conflict_copy=${conflictCopyPath ?? "-"}, '
@@ -544,6 +551,7 @@ Future<NightscribePassResult> runOnePass({
       endSeq: endSeq,
       journalRows: export.journalEntries,
       journalMedia: export.journalMedia,
+      mediaIndex: export.mediaIndex,
       stateRoutines: export.stateRoutines,
       stateFields: export.stateFields,
       failures: plan.injectedFailures,
