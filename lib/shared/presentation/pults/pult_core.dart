@@ -37,12 +37,11 @@ class PultGeometry {
 class PultSpec {
   final String id;
   final IconData icon;
-  // Optional text sign drawn instead of the icon.
   final String? sign;
   final String? label;
+  final Color? labelBg;
   final String? centerText;
   final bool selected;
-  // Disabled pults are drawn muted (mid → fg) and ignore taps.
   final bool disabled;
   final List<PultSpec> Function()? subsBuilder;
   final List<PultSpec> Function()? longSubs;
@@ -55,7 +54,6 @@ class PultSpec {
   final VoidCallback? onLongPress;
   final bool stayOpen;
   final bool compactLabel;
-  // Show the label plate even when global button labels are off.
   final bool alwaysLabel;
   final Listenable? rebuildOn;
   final double indent;
@@ -65,6 +63,7 @@ class PultSpec {
     required this.icon,
     this.sign,
     this.label,
+    this.labelBg,
     this.centerText,
     this.selected = false,
     this.disabled = false,
@@ -135,6 +134,8 @@ class Pult extends ConsumerWidget {
   final Color fg;
   final Color bg;
   final Color signal;
+  // Optional bgsignal; defaults to the palette's own.
+  final Color? bgsignal;
 
   const Pult({
     super.key,
@@ -142,6 +143,7 @@ class Pult extends ConsumerWidget {
     required this.fg,
     required this.bg,
     required this.signal,
+    this.bgsignal,
     this.overrideSize,
   });
 
@@ -295,34 +297,16 @@ class Pult extends ConsumerWidget {
 
     final selected = spec.selected;
     final signalOn = selected || confirming;
-    final sheenReversed = SheenScope.of(context);
 
-    final pair = sheenPair(
+    final colors = stateColors(
       bg: bg,
-      bgsignal: bort.bgsignal,
+      bgsignal: bgsignal ?? bort.bgsignal,
       fg: fg,
       fgsignal: signal,
       mid: bort.mid,
       signal: signalOn,
       disabled: spec.disabled,
     );
-    final rimPair = sheenRimPair(
-      from: pair.from,
-      to: pair.to,
-      bg: bg,
-      bgsignal: bort.bgsignal,
-      fg: fg,
-      fgsignal: signal,
-      mid: bort.mid,
-      signal: signalOn,
-      disabled: spec.disabled,
-    );
-
-    // Content colour: bg on the signal pair, fg on the idle pair, mid
-    // when disabled.
-    final iconColor = spec.disabled
-        ? bort.mid
-        : (signalOn ? pair.from == fg ? bg : pair.from : fg);
 
     final baseIconSize = selected
         ? PultGeometry.iconSelected(side)
@@ -339,7 +323,7 @@ class Pult extends ConsumerWidget {
           child: Text(
             spec.centerText!,
             style: TextStyle(
-              color: iconColor,
+              color: colors.content,
               fontFamily: 'monospace',
               fontSize: metrics.textSize(BortTextRole.base),
               height: 1.0,
@@ -354,7 +338,7 @@ class Pult extends ConsumerWidget {
         child: Text(
           spec.sign!,
           style: TextStyle(
-            color: iconColor,
+            color: colors.content,
             fontSize: baseIconSize,
             height: 1.0,
             decoration: TextDecoration.none,
@@ -362,26 +346,21 @@ class Pult extends ConsumerWidget {
         ),
       );
     } else {
-      glyph = Icon(spec.icon, color: iconColor, size: baseIconSize);
+      glyph = Icon(spec.icon, color: colors.content, size: baseIconSize);
     }
 
-    // Core: sheen fill and a single outer rim, 1.5× the base stroke,
-    // paid for by shrinking the outer gap so the overall size stays.
-    final rimStroke = PultGeometry.stroke(side) * 1.5;
+    // Core: plain fill + one outer rim, half as thick as the base
+    // stroke, paid for by the outer gap so the overall size stays.
+    final rimStroke = PultGeometry.stroke(side) * 0.75;
     final gap = PultGeometry.stroke(side) * 0.25;
     final coreRadius = PultGeometry.rCore(side);
-
     final inner = side - gap * 2;
+
     final coreFill = Container(
       width: inner,
       height: inner,
       decoration: BoxDecoration(
-        gradient: sheenGradient(
-          from: pair.from,
-          to: pair.to,
-          parity: sheenReversed ? 1 : 0,
-          inset: bort.sheenPultStep,
-        ),
+        color: colors.fill,
         borderRadius: BorderRadius.circular(coreRadius),
       ),
       child: Center(child: glyph),
@@ -393,13 +372,13 @@ class Pult extends ConsumerWidget {
         children: [
           coreFill,
           Positioned.fill(
-            child: SheenRim(
-              from: rimPair.from,
-              to: rimPair.to,
-              parity: sheenReversed ? 0 : 1,
-              stroke: rimStroke,
-              radius: coreRadius,
-              inset: bort.sheenPultStep,
+            child: IgnorePointer(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(coreRadius),
+                  border: Border.all(color: colors.rim, width: rimStroke),
+                ),
+              ),
             ),
           ),
         ],
@@ -410,8 +389,8 @@ class Pult extends ConsumerWidget {
         spec.subsBuilder != null ||
         spec.onLongPress != null) {
       final dotD = PultGeometry.indicator(side);
-      final dotColor = signalOn ? pair.from : signal;
-      final dotOutline = signalOn ? bort.bgsignal : bg;
+      final dotColor = signalOn ? colors.rim : signal;
+      final dotOutline = signalOn ? colors.fill : bg;
       core = Stack(
         clipBehavior: Clip.none,
         children: [
@@ -473,17 +452,12 @@ class Pult extends ConsumerWidget {
           ? desired.clamp(side * 0.8, maxLabelW)
           : desired.clamp(side * 1.5, maxLabelW);
 
-      // The label plate shares the same sheen as the core.
+      // The label plate is plain: `labelBg` or the palette's `bg`.
       final labelWidget = Container(
         height: side * 0.75,
         width: labelWidth,
         decoration: BoxDecoration(
-          gradient: sheenGradient(
-            from: pair.from,
-            to: pair.to,
-            parity: sheenReversed ? 1 : 0,
-            inset: bort.sheenPultStep,
-          ),
+          color: spec.labelBg ?? bg,
           borderRadius: BorderRadiusDirectional.horizontal(
             start: rightHanded ? Radius.zero : const Radius.circular(6),
             end: rightHanded ? const Radius.circular(6) : Radius.zero,
@@ -500,11 +474,11 @@ class Pult extends ConsumerWidget {
               spec.label!,
               style:
                   labelStyle?.copyWith(
-                    color: iconColor,
+                    color: fg,
                     decoration: TextDecoration.none,
                   ) ??
                   TextStyle(
-                    color: iconColor,
+                    color: fg,
                     fontSize: metrics.textSize(BortTextRole.base),
                     fontWeight: FontWeight.normal,
                     decoration: TextDecoration.none,

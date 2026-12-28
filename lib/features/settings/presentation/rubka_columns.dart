@@ -72,7 +72,8 @@ class RubkaSectionDivider extends ConsumerWidget {
       from: color,
       to: bort.bgsignal,
       parity: parity + 1,
-      inset: bort.sheenStep,
+      insetStart: bort.sheenStart,
+      insetEnd: bort.sheenEnd,
     );
     Widget strip() => Container(
       height: lineWidth,

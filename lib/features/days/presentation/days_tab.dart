@@ -286,7 +286,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   Widget build(BuildContext context) {
     ref.watch(operationalLayerProvider);
     ref.watch(routineLayerProvider);
-    ref.listen<int>(calendarTodayTickProvider, (_, __) => _goToday());
+    ref.listen<int>(calendarTodayTickProvider, (_, __) {
+      Future.microtask(_goToday);
+    });
     final bort = ref.read(operationalLayerProvider);
     final i18n = ref.watch(i18nProvider)!;
     final pultState = PultScope.of(context);
@@ -299,6 +301,16 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     final monthLabelSize = BortMetrics.of(
       context,
     ).textSize(BortTextRole.caption);
+
+    // Today's routines are collected once, outside the month pager.
+    final now = DateTime.now();
+    final todayMonth = DateTime(now.year, now.month, 1);
+    final todayRoutines = <Routine>[];
+    for (final r in ref.read(routineLayerProvider).routines) {
+      final d = _dayOf(todayMonth, r);
+      if (d == now.day) todayRoutines.add(r);
+    }
+    final todaySection = _todaySection(bort, i18n, side, todayRoutines);
 
     return Column(
       children: [
@@ -384,12 +396,20 @@ class _DaysTabState extends ConsumerState<DaysTab> {
           ),
         ),
         Expanded(
+          flex: 3,
           child: PageView.builder(
             controller: _controller,
             itemCount: null,
             itemBuilder: (context, index) {
               return _buildMonthPage(index, bort, i18n, side);
             },
+          ),
+        ),
+        Expanded(
+          flex: 2,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 0),
+            child: todaySection,
           ),
         ),
       ],
@@ -405,13 +425,11 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     final month = _monthOf(pageIndex);
 
     final now = DateTime.now();
-    final todayMonth = DateTime(now.year, now.month, 1);
 
     final cells = <int, List<Routine>>{};
     final scheduledRoutines = <Routine>[];
     final unfinishedRoutines = <Routine>[];
     final completedRoutines = <Routine>[];
-    final todayRoutines = <Routine>[];
     final repeatDays = <int>{};
     final monthRoutines = <int, Routine>{};
     final deletedRoutines = <Routine>[];
@@ -436,8 +454,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
         }
       }
       repeatDays.addAll(_repeatDaysInMonth(month, r));
-      final todayDayNum = _dayOf(todayMonth, r);
-      if (todayDayNum == now.day) todayRoutines.add(r);
       if (r.deleted) {
         final d = _dayOf(month, r);
         if (d != null) deletedRoutines.add(r);
@@ -492,8 +508,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       deleted: deletedRoutines,
     );
 
-    final todaySection = _todaySection(bort, i18n, side, todayRoutines);
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final pagePadding = side * 0.3;
@@ -503,25 +517,18 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
         return SingleChildScrollView(
           padding: EdgeInsets.all(pagePadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: SizedBox(
-                  width: calendarWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      gridWidget,
-                      SizedBox(height: side * 0.6),
-                      Center(child: legendWidget),
-                    ],
-                  ),
-                ),
+          child: Center(
+            child: SizedBox(
+              width: calendarWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  gridWidget,
+                  SizedBox(height: side * 0.6),
+                  Center(child: legendWidget),
+                ],
               ),
-              SizedBox(height: side * 0.4),
-              todaySection,
-            ],
+            ),
           ),
         );
       },
@@ -534,9 +541,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     double side,
     List<Routine> routines,
   ) {
-    final metrics = BortMetrics.of(context);
-    final caption = metrics.textSize(BortTextRole.caption);
-
     final sorted = List<Routine>.from(routines);
     sorted.sort((a, b) {
       final aDone = a.completed;
@@ -550,10 +554,8 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
     final openRoutine = appActionsOf(context).openRoutine;
 
-    // Group by the same field path: one LinkPath header per group of
-    // routines sharing the path (caption size). Routines without a
-    // field go under the "no field" group.
-    final groups = <String, ({List<({int id, String name})> path, List<Routine> list})>{};
+    final groups =
+        <String, ({List<({int id, String name})> path, List<Routine> list})>{};
     for (final r in sorted) {
       final path = _routineFieldPath(r);
       final key = path.map((e) => '${e.id}:${e.name}').join('/');
@@ -573,13 +575,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: EdgeInsets.only(top: side * 0.2, bottom: side * 0.15),
-          child: Text(
-            i18n.t('days.today'),
-            style: TextStyle(color: bort.mid, fontSize: caption),
-          ),
-        ),
         for (final g in groups.values) ...[
           if (g.path.isNotEmpty)
             LinkPath(
@@ -605,8 +600,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
-  // Path of the routine's first field parent up to the root, in
-  // root → branch order.
   List<({int id, String name})> _routineFieldPath(Routine r) {
     if (r.fieldParents.isEmpty) return const [];
     final nodes = ref.read(fieldLayerProvider).nodes;
@@ -654,6 +647,10 @@ class _DaysTabState extends ConsumerState<DaysTab> {
           text: '${flagged.length}',
           icon: kFlagIcons[i],
           fontSize: fontSize,
+          dangerous: true,
+          bgColor: bort.fgsignal,
+          color: bort.bgsignal,
+          rim: bort.fgsignal,
           onTap: () => _showFlaggedSheet(bit, allRoutines),
         ),
       );
@@ -735,8 +732,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       return const SizedBox.shrink();
     }
 
-    // One horizontal mosaic of all tiles (flags, then type marks,
-    // then the deleted counter), centred; tiles fold by width.
     return Center(
       child: PultMosaic(
         tileSize: tile,

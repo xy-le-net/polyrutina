@@ -273,7 +273,7 @@ it. Snapshot frequency: midnight UTC plus an event-count threshold `N`
 Response: `{"keys": [{"key_id": "…", "public_key": "base64url(Ed25519)"}]}` —
 the server's public keys (for verifying `dispute` events).
 
-### PUT /media/<sha256> and GET /media/<sha256>
+### PUT /polyx/<sha256> and GET /polyx/<sha256>
 
 `PUT` uploads the binary body (≤64 MB); `GET` returns it. The object is
 addressed by its SHA-256 hash; the MinIO key is `artel/<id>/<sha256>`. No
@@ -405,7 +405,7 @@ event_blocks(
   `dead_letter` closes or marks it; `disputable` is the single switch of
   application; DLO shows the muted row and after closure, with separate
   counters for unresolved and closed.
-- media: full deduplication; locally and in archives `media/<sha256>.<ext>`;
+- media: full deduplication; locally and in archives `polyx/<sha256>.<ext>`;
   on the server `artel/<id>/<sha256>`; `kind`, name, and slot are metadata.
 
 ## Open questions

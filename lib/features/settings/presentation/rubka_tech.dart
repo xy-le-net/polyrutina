@@ -14,7 +14,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/widgets/bort_field.dart';
 import 'package:polyrutina/shared/presentation/widgets/block.dart';
+import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
 class RubkaTech extends ConsumerStatefulWidget {
   final int parity;
@@ -53,7 +55,6 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
     final strokeW = side * bort.kStroke;
     final radiusW = side * bort.kRadius;
 
-    // Deep counters, derived synchronously from the live layers.
     final allRoutines = routines.routines;
     final liveRoutines = allRoutines.where((r) => !r.deleted).length;
     final doneRoutines = allRoutines.where((r) => r.completed).length;
@@ -119,9 +120,56 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
       ('first_run', _date(bort.firstRunUnixSec)),
     ];
 
+    final sheenFields = <Widget>[
+      for (final key in const [
+        'sheen_start',
+        'sheen_end',
+        'sheen_signal_start',
+        'sheen_signal_end',
+        'sheen_disabled_start',
+        'sheen_disabled_end',
+      ])
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: side * 0.06),
+          child: Row(
+            children: [
+              SizedBox(
+                width: side * 5,
+                child: Text(
+                  key,
+                  style: TextStyle(
+                    color: bort.mid,
+                    fontFamily: 'monospace',
+                    fontSize: metrics.smallFontSize,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: BortField(
+                  initial: bort.allAsStrings[key] ?? '',
+                  fg: bort.fg,
+                  readOnly: false,
+                  onCommit: (v) async => bort.set(key, v),
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Temporary: live-tunable sheen insets come first.
+        ...sheenFields,
+        RubkaSectionDivider(
+          title: const SizedBox.shrink(),
+          side: side,
+          color: bort.mid,
+          lineWidth: metrics.stroke,
+          parity: widget.parity,
+          rightHanded: bort.rightHanded,
+        ),
         for (final row in rows)
           Padding(
             padding: EdgeInsets.symmetric(vertical: side * 0.03),

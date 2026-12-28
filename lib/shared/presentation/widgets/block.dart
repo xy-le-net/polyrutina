@@ -158,23 +158,15 @@ class _BlockState extends ConsumerState<Block> {
       return sum < t ? null : sum;
     })();
 
-    // Colour pair by state: idle bg → bgsignal, active fg → fgsignal.
+    // Colour pair by state: ordinary and signal share bg → bgsignal;
+    // the ranges differ.
     final pair = sheenPair(
       bg: widget.bg,
       bgsignal: bort.bgsignal,
-      fg: widget.fg,
-      fgsignal: widget.signal,
       mid: widget.dim,
-      signal: widget.active,
     );
-    final decoration = BoxDecoration(
-      gradient: sheenGradient(
-        from: pair.from,
-        to: pair.to,
-        parity: widget.parity,
-        inset: bort.sheenStep,
-      ),
-    );
+    final insetStart = widget.active ? bort.sheenSignalStart : bort.sheenStart;
+    final insetEnd = widget.active ? bort.sheenSignalEnd : bort.sheenEnd;
 
     final Widget inner = Stack(
       clipBehavior: Clip.none,
@@ -283,8 +275,14 @@ class _BlockState extends ConsumerState<Block> {
 
     return Container(
       margin: EdgeInsets.only(bottom: blockGap),
-      decoration: decoration,
-      child: SheenScope(reversed: widget.parity.isOdd, child: inner),
+      child: SheenSurface(
+        from: pair.from,
+        to: pair.to,
+        parity: widget.parity,
+        insetStart: insetStart,
+        insetEnd: insetEnd,
+        child: inner,
+      ),
     );
   }
 }

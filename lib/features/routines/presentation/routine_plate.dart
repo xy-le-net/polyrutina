@@ -62,36 +62,46 @@ class RoutinePlate extends ConsumerWidget {
     final metrics = BortMetrics.of(context);
     final side = pult.smallSide;
     final running = routine.runningBlock != null;
-
     final overdue = !running && routine.isOverdue;
-
-    final anyEdited = routine.blocks.any((b) => b.timeEdited);
+    final signalOn = overdue || routine.flags != 0;
 
     final Color plateBg;
+    final Color plateFgsignal;
+    final Color plateBgsignal;
     final Color textMain;
     final Color textSoft;
     final Color accent;
     final Color scheduleColor;
-    final Color plateFg;
-    final Color plateSignal;
     if (running) {
       final c = bort.runningColors();
+      final opp = bort.colorsForOpposite();
       plateBg = c.bg;
+      plateFgsignal = c.fgsignal;
+      plateBgsignal = opp?['bgsignal'] ?? bort.bgsignal;
       textMain = c.fg;
       textSoft = c.mid;
       accent = c.fgsignal;
       scheduleColor = overdue || routine.flags != 0 ? c.fgsignal : c.fg;
-      plateFg = c.fg;
-      plateSignal = c.fgsignal;
     } else {
       plateBg = bort.bg;
+      plateFgsignal = bort.fgsignal;
+      plateBgsignal = bort.bgsignal;
       textMain = bort.fg;
       textSoft = bort.mid;
       accent = bort.fgsignal;
       scheduleColor = overdue || routine.flags != 0 ? bort.fgsignal : bort.fg;
-      plateFg = bort.fg;
-      plateSignal = bort.fgsignal;
     }
+
+    final colors = stateColors(
+      bg: plateBg,
+      bgsignal: plateBgsignal,
+      fg: textMain,
+      fgsignal: plateFgsignal,
+      mid: textSoft,
+      signal: signalOn,
+    );
+
+    final anyEdited = routine.blocks.any((b) => b.timeEdited);
 
     final nameSize = metrics.textSize(BortTextRole.base);
     final dateSize = metrics.textSize(BortTextRole.caption);
@@ -103,7 +113,7 @@ class RoutinePlate extends ConsumerWidget {
     final hasTicker = routine.hasTicker;
     final tickerColor = (routine.completed || routine.deleted)
         ? textSoft
-        : textMain;
+        : colors.content;
 
     var hasTextTrace = false;
     var hasChecklistTrace = false;
@@ -178,18 +188,20 @@ class RoutinePlate extends ConsumerWidget {
               confirm: true,
               onTap: pulseTap,
             ),
-            fg: tickerColor,
+            fg: textMain,
             bg: plateBg,
-            signal: accent,
+            signal: plateFgsignal,
+            bgsignal: plateBgsignal,
             overrideSize: pultSide,
           )
         : PultTick(
             id: 'list_complete_${routine.id}',
             value: routine.completed,
             binary: true,
-            fg: tickerColor,
+            fg: textMain,
             bg: plateBg,
-            signal: accent,
+            signal: plateFgsignal,
+            bgsignal: plateBgsignal,
             overrideSize: pultSide,
             onTap: () => routineLayer.setCompleted(
               readProvider(context, journalLayerProvider),
@@ -197,23 +209,23 @@ class RoutinePlate extends ConsumerWidget {
               !routine.completed,
             ),
           );
-    final completionTick = rightControlFallback;
     final rightControl = hasTicker
         ? Pult(
             spec: PultSpec(
               id: 'routine_${routine.id}',
               icon: pulseIcon,
-              selected: false,
+              selected: running,
               confirm: routine.deleted,
               onTap: pulseTap,
               onLongPress: onLongPress,
             ),
-            fg: tickerColor,
+            fg: textMain,
             bg: plateBg,
-            signal: accent,
+            signal: plateFgsignal,
+            bgsignal: plateBgsignal,
             overrideSize: pultSide,
           )
-        : completionTick;
+        : rightControlFallback;
 
     final hasVisibleFlags = (routine.flags & kFlagBitsMask) != 0;
     final Widget? flagsColumn = !hasVisibleFlags
@@ -224,7 +236,7 @@ class RoutinePlate extends ConsumerWidget {
               vertical: side * 0.05,
             ),
             decoration: BoxDecoration(
-              color: accent,
+              color: colors.rim,
               borderRadius: BorderRadius.circular(radiusW * 0.4),
             ),
             child: Column(
@@ -237,7 +249,7 @@ class RoutinePlate extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: side * 0.03),
                       child: Icon(
                         kFlagIcons[i],
-                        color: plateBg,
+                        color: colors.fill,
                         size: nameSize * 1.125,
                       ),
                     ),
@@ -250,7 +262,7 @@ class RoutinePlate extends ConsumerWidget {
             padding: EdgeInsets.only(top: dateSize * 0.3),
             child: Text(
               i18n.t('routine.overdue'),
-              style: TextStyle(color: accent, fontSize: dateSize),
+              style: TextStyle(color: colors.content, fontSize: dateSize),
             ),
           )
         : null;
@@ -309,8 +321,8 @@ class RoutinePlate extends ConsumerWidget {
       chips.add(
         _traceLink(
           icon: Icons.edit_note,
-          iconColor: plateBg,
-          chipBg: textMain,
+          iconColor: colors.content,
+          chipBg: colors.fill,
           dateSize: dateSize,
           onTap: onTap,
         ),
@@ -320,8 +332,8 @@ class RoutinePlate extends ConsumerWidget {
       chips.add(
         _traceLink(
           icon: Icons.check_box_outlined,
-          iconColor: plateBg,
-          chipBg: openChecklist > 0 ? accent : textMain,
+          iconColor: colors.fill,
+          chipBg: openChecklist > 0 ? colors.rim : colors.content,
           dateSize: dateSize,
           onTap: openChecklist > 0
               ? () => _openChecklist(context, traceLayer)
@@ -335,8 +347,8 @@ class RoutinePlate extends ConsumerWidget {
       chips.add(
         _traceLink(
           icon: mediaIcon(kind),
-          iconColor: plateBg,
-          chipBg: textMain,
+          iconColor: colors.fill,
+          chipBg: colors.content,
           dateSize: dateSize,
           onTap: () => _openMedia(context, entries, i18n),
         ),
@@ -371,7 +383,10 @@ class RoutinePlate extends ConsumerWidget {
                 vertical: dateSize * 0.1,
               ),
               decoration: BoxDecoration(
-                border: Border.all(color: scheduleColor, width: strokeW * 2),
+                border: Border.all(
+                  color: scheduleColor,
+                  width: strokeW * 2,
+                ),
                 borderRadius: BorderRadius.circular(radiusW * 0.3),
               ),
               child: Text(
@@ -420,7 +435,7 @@ class RoutinePlate extends ConsumerWidget {
                         ? i18n.t('routine.no_name')
                         : routine.name,
                     style: TextStyle(
-                      color: hasVisibleFlags ? accent : textMain,
+                      color: colors.content,
                       fontSize: nameSize,
                     ),
                     maxLines: 2,
@@ -439,39 +454,18 @@ class RoutinePlate extends ConsumerWidget {
       ),
     );
 
-    // Colour pair by state: idle bg → bgsignal, signal (overdue or
-    // flagged) fg → fgsignal; the plate's own palette is used (for a
-    // running routine it is the opposite one).
-    final pair = sheenPair(
-      bg: plateBg,
-      bgsignal: running
-          ? (bort.colorsForOpposite()?['bgsignal'] ?? bort.bgsignal)
-          : bort.bgsignal,
-      fg: plateFg,
-      fgsignal: plateSignal,
-      mid: textSoft,
-      signal: overdue || routine.flags != 0,
-    );
-    final decoration = BoxDecoration(
-      gradient: sheenGradient(
-        from: pair.from,
-        to: pair.to,
-        parity: parity,
-        inset: bort.sheenStep,
-      ),
-    );
-
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        decoration: decoration,
-        padding: EdgeInsets.all(framePad),
-        child: SheenScope(
-          reversed: parity.isOdd,
-          child: body,
+        decoration: BoxDecoration(
+          color: colors.fill,
+          border: Border.all(color: colors.rim, width: strokeW * 2),
+          borderRadius: BorderRadius.circular(radiusW),
         ),
+        padding: EdgeInsets.all(framePad),
+        child: body,
       ),
     );
   }

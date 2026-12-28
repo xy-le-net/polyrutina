@@ -202,9 +202,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
   double kStroke = 0.0075;
   double blockPadH = 1.0;
   double blockPadV = 0.5;
-  double sheenStep = 0.2;
-  double sheenPultStep = 0.4;
-  double sheenLinkStep = 0.4;
+  double sheenStart = 0.6;
+  double sheenEnd = 0.8;
+  double sheenSignalStart = 0.6;
+  double sheenSignalEnd = 0.8;
+  double sheenDisabledStart = 0.2;
+  double sheenDisabledEnd = 0.4;
 
   int _lastDayBoundaryCheck = 0;
 
@@ -358,8 +361,7 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     if (journal != null && journal.inTransaction) {
       journal.afterTransaction(
         s.saveNow,
-        onRollback: () async =>
-            s.restoreDays(fieldId, year, month, snapshot),
+        onRollback: () async => s.restoreDays(fieldId, year, month, snapshot),
       );
     } else {
       await s.saveNow();
@@ -518,11 +520,17 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       kStroke = (data['k_stroke'] as num?)?.toDouble() ?? kStroke;
       blockPadH = (data['k_block_pad_h'] as num?)?.toDouble() ?? blockPadH;
       blockPadV = (data['k_block_pad_v'] as num?)?.toDouble() ?? blockPadV;
-      sheenStep = (data['sheen_step'] as num?)?.toDouble() ?? sheenStep;
-      sheenPultStep =
-          (data['sheen_pult_step'] as num?)?.toDouble() ?? sheenPultStep;
-      sheenLinkStep =
-          (data['sheen_link_step'] as num?)?.toDouble() ?? sheenLinkStep;
+      sheenStart = (data['sheen_start'] as num?)?.toDouble() ?? sheenStart;
+      sheenEnd = (data['sheen_end'] as num?)?.toDouble() ?? sheenEnd;
+      sheenSignalStart =
+          (data['sheen_signal_start'] as num?)?.toDouble() ?? sheenSignalStart;
+      sheenSignalEnd =
+          (data['sheen_signal_end'] as num?)?.toDouble() ?? sheenSignalEnd;
+      sheenDisabledStart =
+          (data['sheen_disabled_start'] as num?)?.toDouble() ??
+          sheenDisabledStart;
+      sheenDisabledEnd =
+          (data['sheen_disabled_end'] as num?)?.toDouble() ?? sheenDisabledEnd;
     } catch (_) {}
     _themes.ensureThemes();
   }
@@ -606,11 +614,17 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     kStroke = (data['k_stroke'] as num?)?.toDouble() ?? kStroke;
     blockPadH = (data['k_block_pad_h'] as num?)?.toDouble() ?? blockPadH;
     blockPadV = (data['k_block_pad_v'] as num?)?.toDouble() ?? blockPadV;
-    sheenStep = (data['sheen_step'] as num?)?.toDouble() ?? sheenStep;
-    sheenPultStep =
-        (data['sheen_pult_step'] as num?)?.toDouble() ?? sheenPultStep;
-    sheenLinkStep =
-        (data['sheen_link_step'] as num?)?.toDouble() ?? sheenLinkStep;
+    sheenStart = (data['sheen_start'] as num?)?.toDouble() ?? sheenStart;
+    sheenEnd = (data['sheen_end'] as num?)?.toDouble() ?? sheenEnd;
+    sheenSignalStart =
+        (data['sheen_signal_start'] as num?)?.toDouble() ?? sheenSignalStart;
+    sheenSignalEnd =
+        (data['sheen_signal_end'] as num?)?.toDouble() ?? sheenSignalEnd;
+    sheenDisabledStart =
+        (data['sheen_disabled_start'] as num?)?.toDouble() ??
+        sheenDisabledStart;
+    sheenDisabledEnd =
+        (data['sheen_disabled_end'] as num?)?.toDouble() ?? sheenDisabledEnd;
 
     final cb = data['collapsed_blocks'];
     if (cb is Map) {
@@ -911,9 +925,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     kStroke = 0.0075;
     blockPadH = 1.0;
     blockPadV = 0.5;
-    sheenStep = 0.2;
-    sheenPultStep = 0.4;
-    sheenLinkStep = 0.4;
+    sheenStart = 0.6;
+    sheenEnd = 0.8;
+    sheenSignalStart = 0.6;
+    sheenSignalEnd = 0.8;
+    sheenDisabledStart = 0.2;
+    sheenDisabledEnd = 0.4;
     await _loadDefaults();
     NotificationService.enabled = notificationsEnabled;
     _applyFirstLaunchLayout();
@@ -1154,14 +1171,23 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       case 'k_block_pad_v':
         blockPadV = double.tryParse(value) ?? blockPadV;
         break;
-      case 'sheen_step':
-        sheenStep = double.tryParse(value) ?? sheenStep;
+      case 'sheen_start':
+        sheenStart = double.tryParse(value) ?? sheenStart;
         break;
-      case 'sheen_pult_step':
-        sheenPultStep = double.tryParse(value) ?? sheenPultStep;
+      case 'sheen_end':
+        sheenEnd = double.tryParse(value) ?? sheenEnd;
         break;
-      case 'sheen_link_step':
-        sheenLinkStep = double.tryParse(value) ?? sheenLinkStep;
+      case 'sheen_signal_start':
+        sheenSignalStart = double.tryParse(value) ?? sheenSignalStart;
+        break;
+      case 'sheen_signal_end':
+        sheenSignalEnd = double.tryParse(value) ?? sheenSignalEnd;
+        break;
+      case 'sheen_disabled_start':
+        sheenDisabledStart = double.tryParse(value) ?? sheenDisabledStart;
+        break;
+      case 'sheen_disabled_end':
+        sheenDisabledEnd = double.tryParse(value) ?? sheenDisabledEnd;
         break;
     }
   }
@@ -1238,9 +1264,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
       'k_stroke': kStroke,
       'k_block_pad_h': blockPadH,
       'k_block_pad_v': blockPadV,
-      'sheen_step': sheenStep,
-      'sheen_pult_step': sheenPultStep,
-      'sheen_link_step': sheenLinkStep,
+      'sheen_start': sheenStart,
+      'sheen_end': sheenEnd,
+      'sheen_signal_start': sheenSignalStart,
+      'sheen_signal_end': sheenSignalEnd,
+      'sheen_disabled_start': sheenDisabledStart,
+      'sheen_disabled_end': sheenDisabledEnd,
       'collapsed_blocks': cbOut,
       'routine_tree_expanded': routineTreeExpanded.toList(),
       'routine_tree_done_expanded': routineTreeDoneExpanded.toList(),
@@ -1308,9 +1337,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     out['k_stroke'] = kStroke.toStringAsFixed(4);
     out['k_block_pad_h'] = blockPadH.toStringAsFixed(2);
     out['k_block_pad_v'] = blockPadV.toStringAsFixed(2);
-    out['sheen_step'] = sheenStep.toStringAsFixed(2);
-    out['sheen_pult_step'] = sheenPultStep.toStringAsFixed(2);
-    out['sheen_link_step'] = sheenLinkStep.toStringAsFixed(2);
+    out['sheen_start'] = sheenStart.toStringAsFixed(2);
+    out['sheen_end'] = sheenEnd.toStringAsFixed(2);
+    out['sheen_signal_start'] = sheenSignalStart.toStringAsFixed(2);
+    out['sheen_signal_end'] = sheenSignalEnd.toStringAsFixed(2);
+    out['sheen_disabled_start'] = sheenDisabledStart.toStringAsFixed(2);
+    out['sheen_disabled_end'] = sheenDisabledEnd.toStringAsFixed(2);
     return out;
   }
 
@@ -1342,9 +1374,12 @@ class OperationalLayer extends ChangeNotifier implements OperationalAccess {
     'k_stroke': 'string',
     'k_block_pad_h': 'string',
     'k_block_pad_v': 'string',
-    'sheen_step': 'string',
-    'sheen_pult_step': 'string',
-    'sheen_link_step': 'string',
+    'sheen_start': 'string',
+    'sheen_end': 'string',
+    'sheen_signal_start': 'string',
+    'sheen_signal_end': 'string',
+    'sheen_disabled_start': 'string',
+    'sheen_disabled_end': 'string',
   };
 
   static const Set<String> readOnlyKeys = {};

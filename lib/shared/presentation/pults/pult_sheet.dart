@@ -1,231 +1,199 @@
-// Pult action sheet used by app and feature screens.
+// Sheet presentation for pult action groups.
+//
+// The sheet is an OverlayEntry in the root overlay (not a route) with
+// an explicit OverlayState, a translucent barrier, and a top inset from
+// `smallSide`. Back and Escape close the sheet first: `closePultSheet`
+// is called from the app-level handlers, and an in-sheet focus shortcut
+// closes it too without letting the key event reach the route below.
 
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
-import 'package:polyrutina/shared/presentation/control_row.dart';
+import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
-// The open sheet entry and its completer, so the sheet can be closed
-// from outside (the back/escape handler) and replaced on re-open.
-OverlayEntry? _currentSheetEntry;
-Completer<void>? _currentSheetCompleter;
+OverlayEntry? _activeSheet;
+OverlayEntry? get activePultSheet => _activeSheet;
 
-/// Closes the currently open pult sheet, if any. Returns true when a
-/// sheet was closed.
+/// Closes the active pult sheet, if any. Safe to call from back/Escape
+/// handlers; returns true when a sheet was closed.
 bool closePultSheet() {
-  final entry = _currentSheetEntry;
+  final entry = _activeSheet;
   if (entry == null) return false;
-  _currentSheetEntry = null;
-  final completer = _currentSheetCompleter;
-  _currentSheetCompleter = null;
+  _activeSheet = null;
   if (entry.mounted) entry.remove();
-  if (completer != null && !completer.isCompleted) completer.complete();
   return true;
 }
 
-/// Shows the action sheet for [subs].
-///
-/// The sheet is inserted into an [Overlay] rather than pushed as a
-/// route, so the screen below stays scrollable: the translucent barrier
-/// only closes on a tap; a drag is claimed by the scrollable below.
-///
-/// [rightHanded] places the sheet on the right-hand side (left edge)
-/// for the right hand, and on the opposite side for the left hand.
+/// Shows a pult sheet and returns a future completed when it is closed.
 Future<void> showPultSheet({
   required BuildContext context,
-  required List<PultSpec> subs,
+  List<PultSpec>? subs,
   List<PultSpec> Function()? subsBuilder,
   required Color fg,
   required Color bg,
   required Color signal,
   required double side,
+  OverlayState? overlay,
   Listenable? rebuildOn,
   bool rightHanded = true,
-  OverlayState? overlay,
-}) async {
-  if (subs.isEmpty) return;
-  final state = PultScope.of(context);
-  final targetOverlay =
+}) {
+  // Replace any previously open sheet.
+  final previous = _activeSheet;
+  if (previous != null) {
+    _activeSheet = null;
+    if (previous.mounted) previous.remove();
+  }
+
+  final overlayState =
       overlay ?? Overlay.of(context, rootOverlay: true);
-
-  // Replace the previous sheet, if one is open.
-  if (_currentSheetEntry != null) {
-    closePultSheet();
-    await Future<void>.delayed(Duration.zero);
-    if (!context.mounted) return;
-  }
-
   final completer = Completer<void>();
-  _currentSheetCompleter = completer;
-
   late final OverlayEntry entry;
-
-  void closeNow() {
-    if (!identical(_currentSheetEntry, entry)) return;
-    _currentSheetEntry = null;
-    _currentSheetCompleter = null;
-    if (entry.mounted) entry.remove();
-    if (!completer.isCompleted) completer.complete();
-  }
-
   entry = OverlayEntry(
-    builder: (ctx) {
-      final body = _SheetBody(
+    builder: (overlayContext) {
+      return _PultSheetOverlay(
         subs: subs,
+        subsBuilder: subsBuilder,
         fg: fg,
         bg: bg,
         signal: signal,
         side: side,
-        state: state,
-        closeSheet: closeNow,
+        rebuildOn: rebuildOn,
         rightHanded: rightHanded,
-      );
-      final content = rebuildOn == null || subsBuilder == null
-          ? body
-          : ListenableBuilder(
-              listenable: rebuildOn,
-              builder: (_, __) => _SheetBody(
-                subs: subsBuilder(),
-                fg: fg,
-                bg: bg,
-                signal: signal,
-                side: side,
-                state: state,
-                closeSheet: closeNow,
-                rightHanded: rightHanded,
-              ),
-            );
-      return Stack(
-        children: [
-          // Translucent barrier: a tap outside the sheet closes it; a
-          // drag passes to the scrollable below.
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onTap: closeNow,
-              child: const SizedBox.expand(),
-            ),
-          ),
-          // The sheet sits on the hand's side: right hand → left edge;
-          // left hand → right edge.
-          Align(
-            alignment: rightHanded
-                ? Alignment.centerLeft
-                : Alignment.centerRight,
-            child: Padding(
-              padding: EdgeInsets.only(
-                top: ControlRow.reserve(state.smallSide),
-              ),
-              child: content,
-            ),
-          ),
-        ],
+        onClosed: () {
+          if (_activeSheet == entry) _activeSheet = null;
+          if (entry.mounted) entry.remove();
+          if (!completer.isCompleted) completer.complete();
+        },
       );
     },
   );
-
-  _currentSheetEntry = entry;
-  targetOverlay.insert(entry);
-  try {
-    await completer.future;
-  } finally {
-    if (identical(_currentSheetEntry, entry)) {
-      _currentSheetEntry = null;
-      _currentSheetCompleter = null;
-    }
-    state.setConfirming(null);
-  }
+  _activeSheet = entry;
+  overlayState.insert(entry);
+  return completer.future;
 }
 
-class _SheetBody extends StatelessWidget {
-  final List<PultSpec> subs;
+class _PultSheetOverlay extends StatefulWidget {
+  final List<PultSpec>? subs;
+  final List<PultSpec> Function()? subsBuilder;
   final Color fg;
   final Color bg;
   final Color signal;
   final double side;
-  final PultState state;
-  final VoidCallback closeSheet;
+  final Listenable? rebuildOn;
   final bool rightHanded;
+  final VoidCallback onClosed;
 
-  const _SheetBody({
+  const _PultSheetOverlay({
     required this.subs,
+    required this.subsBuilder,
     required this.fg,
     required this.bg,
     required this.signal,
     required this.side,
-    required this.state,
-    required this.closeSheet,
+    required this.rebuildOn,
     required this.rightHanded,
+    required this.onClosed,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final strokeW = side / 16;
-    final radiusR = side * 0.3;
+  State<_PultSheetOverlay> createState() => _PultSheetOverlayState();
+}
 
-    final items = <Widget>[
-      for (final s in subs)
-        Padding(
-          padding: EdgeInsets.only(
-            top: 6,
-            bottom: 6,
-            left: 8 + s.indent,
-            right: 8,
-          ),
-          child: Pult(
-            spec: s,
-            fg: fg,
-            bg: bg,
-            signal: signal,
-            overrideSize: side,
+class _PultSheetOverlayState extends State<_PultSheetOverlay> {
+  @override
+  void initState() {
+    super.initState();
+    widget.rebuildOn?.addListener(_onRebuild);
+  }
+
+  @override
+  void didUpdateWidget(covariant _PultSheetOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rebuildOn != widget.rebuildOn) {
+      oldWidget.rebuildOn?.removeListener(_onRebuild);
+      widget.rebuildOn?.addListener(_onRebuild);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.rebuildOn?.removeListener(_onRebuild);
+    super.dispose();
+  }
+
+  void _onRebuild() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = BortMetrics.of(context, compact: true);
+    final inset = widget.side * 0.4;
+    final subs = widget.subsBuilder != null
+        ? widget.subsBuilder!()
+        : (widget.subs ?? const <PultSpec>[]);
+
+    // Place the sheet near the control cluster edge, inset from the top
+    // by `smallSide`, and close on a tap outside.
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onClosed,
+            child: Container(color: Colors.transparent),
           ),
         ),
-    ];
-
-    return PultSheetScope(
-      closeSheet: closeSheet,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => state.setConfirming(null),
-        child: Container(
-          decoration: BoxDecoration(
-            color: bg,
-            // Flat edge against the screen side, rounded edge facing
-            // content: right hand → flat on the left, left hand → flat
-            // on the right.
-            borderRadius: BorderRadius.only(
-              topRight: rightHanded ? Radius.circular(radiusR) : Radius.zero,
-              bottomRight: rightHanded ? Radius.circular(radiusR) : Radius.zero,
-              topLeft: rightHanded ? Radius.zero : Radius.circular(radiusR),
-              bottomLeft: rightHanded ? Radius.zero : Radius.circular(radiusR),
-            ),
-            border: Border(
-              top: BorderSide(color: signal, width: strokeW),
-              bottom: BorderSide(color: signal, width: strokeW),
-              left: rightHanded
-                  ? BorderSide(color: signal, width: strokeW)
-                  : BorderSide.none,
-              right: rightHanded
-                  ? BorderSide.none
-                  : BorderSide(color: signal, width: strokeW),
-            ),
-          ),
-          child: SafeArea(
-            child: IntrinsicWidth(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: items,
+        Positioned(
+          top: widget.side + inset,
+          left: widget.rightHanded ? inset : null,
+          right: widget.rightHanded ? null : inset,
+          child: CallbackShortcuts(
+            bindings: <ShortcutActivator, VoidCallback>{
+              const SingleActivator(LogicalKeyboardKey.escape):
+                  widget.onClosed,
+            },
+            child: Focus(
+              autofocus: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: widget.bg,
+                  border: Border.all(color: widget.signal, width: 1),
+                  borderRadius: BorderRadius.circular(metrics.radius * 0.6),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.all(widget.side * 0.2),
+                  child: PultSheetScope(
+                    closeSheet: widget.onClosed,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final spec in subs)
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: widget.side * 0.05,
+                            ),
+                            child: Pult(
+                              spec: spec,
+                              fg: widget.fg,
+                              bg: widget.bg,
+                              signal: widget.signal,
+                              overrideSize: widget.side,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

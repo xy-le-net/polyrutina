@@ -61,7 +61,7 @@ synchronization is deployed.
   shared with the prefix `artel/<id>/<sha256>`. Full deduplication within the
   artel: one object per hash, no extension in the key; `kind`, original name,
   and slot are metadata in the event. Locally and in archives the path is
-  `media/<sha256>.<ext>`. The server does not store media in the database; no
+  `polyx/<sha256>.<ext>`. The server does not store media in the database; no
   separate media signature (the hash is in the signed event).
 
 ## Signatures and roles
@@ -154,15 +154,15 @@ restore check is done once.
 
 The contract and schema are in [`SYNC_API.md`](SYNC_API.md). Key limits:
 `POST /events` ≤512 events or 1 MB, whichever comes first; `GET /events`
-limit default 256, max 1024; media ≤64 MB; `PUT/GET /media/<sha256>`. Endpoints:
+limit default 256, max 1024; media ≤64 MB; `PUT/GET /polyx/<sha256>`. Endpoints:
 `POST /auth/register`, `POST /auth/recover`, `POST /events`,
-`GET /events?since&limit`, `GET /snapshots/latest`, `PUT/GET /media/<sha256>`,
+`GET /events?since&limit`, `GET /snapshots/latest`, `PUT/GET /polyx/<sha256>`,
 `GET /health`, `GET /meta`. Errors: `bad_signature`, `malformed`,
 `unauthorized`, `too_large`, `unsupported_version`; HTTP 400/401/413/415/500;
 body `{"error":{"code","message"}}`. Client model: pull snapshot → cursor
 `covered_to_seq` → tail; push pending → `global_seq` → mark; local unsent
 events applied optimistically; after `global_seq` — order reconciliation.
-Media uses full deduplication; locally and in archives `media/<sha256>.<ext>`,
+Media uses full deduplication; locally and in archives `polyx/<sha256>.<ext>`,
 on the server `artel/<id>/<sha256>`.
 
 ## Requirements on the owner side

@@ -12,6 +12,7 @@ class PultTick extends StatelessWidget {
   final Color fg;
   final Color bg;
   final Color signal;
+  final Color? bgsignal;
   final double? overrideSize;
   final VoidCallback? onTap;
 
@@ -24,6 +25,7 @@ class PultTick extends StatelessWidget {
     required this.fg,
     required this.bg,
     required this.signal,
+    this.bgsignal,
     this.overrideSize,
     this.onTap,
   });
@@ -64,6 +66,7 @@ class PultTick extends StatelessWidget {
       fg: fg,
       bg: bg,
       signal: signal,
+      bgsignal: bgsignal,
       overrideSize: overrideSize,
     );
   }

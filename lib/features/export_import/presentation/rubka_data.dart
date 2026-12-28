@@ -526,6 +526,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
     await journal.reread();
     bort.setLastRereadId(await journal.lastEntryId());
     await reloadI18n();
+    bumpDataRefresh(ref);
     await _refreshSize();
     if (mounted) setState(() {});
   }

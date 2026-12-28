@@ -1,47 +1,42 @@
-// Shared "sheen" decoration: a soft horizontal gradient replacing the
-// frame.
+// Shared "sheen" decoration: a smooth horizontal gradient replacing
+// the frame on blocks, plus the unified state colour triplets for
+// pults, plates, and links.
 //
-// One edge is the pair start, the other is the pair end:
-//  - idle:     bg  → bgsignal
-//  - signal:   fg  → fgsignal
-//  - disabled: mid → fg
-// The first `inset` of the length stays the start colour and the last
-// `inset` stays the end colour. Direction alternates with `parity`
-// (even — left to right, odd — the other way); a hosted field, link,
-// or pult runs against the enclosing sheen (see `SheenScope`).
+// The pair is chosen by state via [sheenPair]:
+//  - ordinary / signal: bg  → bgsignal
+//  - disabled:          mid → bg
+// The insets are sample points on that ramp, not positions of the
+// gradient: the colour at the near edge is `lerp(from, to, insetStart)`
+// and at the far edge `lerp(from, to, insetEnd)`, and the transition
+// runs linearly across the whole length. Either order is accepted
+// (the colour runs from the start sample to the end sample); equal
+// values produce a flat colour. `parity` flips the direction (even —
+// left to right, odd — the other way). A hosted field, link, or pult
+// runs against the enclosing sheen (see [SheenScope]).
 //
-// The rim is the opposite pair and the opposite direction: for
-// `bg → bgsignal` the rim is `fgsignal → fg`, for `fg → fgsignal` it
-// is `bgsignal → bg`, for `mid → fg` it is `fg → mid`.
+// [stateColors] is the single source of the three-state palette:
+//  - ordinary: fill fg,        rim bg,        content bg
+//  - signal:   fill bgsignal,  rim fgsignal,  content fgsignal
+//  - disabled: fill mid,       rim mid,       content bg
 
 import 'package:material_ui/material_ui.dart';
 
-/// Default inset of the transition from both edges.
+/// Default inset of the transition from the edges.
 const double kSheenInsetDefault = 0.2;
-
-/// Largest inset; beyond it the transition collapses.
-const double kSheenInsetMax = 0.45;
 
 /// The pair of colours for a sheen by the item's state.
 ({Color from, Color to}) sheenPair({
   required Color bg,
   required Color bgsignal,
-  required Color fg,
-  required Color fgsignal,
   required Color mid,
-  bool signal = false,
   bool disabled = false,
 }) {
-  if (disabled) return (from: mid, to: fg);
-  if (signal) return (from: fg, to: fgsignal);
+  if (disabled) return (from: mid, to: bg);
   return (from: bg, to: bgsignal);
 }
 
-/// The opposite pair for the rim: the end's partner to the start's
-/// partner, in reverse order.
-({Color from, Color to}) sheenRimPair({
-  required Color from,
-  required Color to,
+/// Unified state colours for pults, plates, and links.
+({Color fill, Color rim, Color content}) stateColors({
   required Color bg,
   required Color bgsignal,
   required Color fg,
@@ -50,43 +45,49 @@ const double kSheenInsetMax = 0.45;
   bool signal = false,
   bool disabled = false,
 }) {
-  // Partner colours: bg <-> bgsignal, fg <-> fgsignal, mid <-> fg.
-  Color partner(Color c) {
-    if (c == bg) return bgsignal;
-    if (c == bgsignal) return bg;
-    if (c == fg) return fgsignal;
-    if (c == fgsignal) return fg;
-    if (c == mid) return fg;
-    return c;
-  }
-
-  // The rim runs from the partner of the end colour to the partner of
-  // the start colour.
-  return (from: partner(to), to: partner(from));
+  if (disabled) return (fill: mid, rim: mid, content: bg);
+  if (signal) return (fill: bgsignal, rim: fgsignal, content: fgsignal);
+  return (fill: fg, rim: bg, content: bg);
 }
 
 /// Horizontal sheen gradient for one item.
 ///
-/// [from] — the colour on the near edge.
-/// [to] — the colour on the far edge.
+/// [from] — the colour at inset 0 of the ramp.
+/// [to] — the colour at inset 1 of the ramp.
 /// [parity] — 0 for even, 1 for odd; flips the direction.
-/// [inset] — the fraction of the length that stays a pure colour at
-/// each edge; clamped to [0, kSheenInsetMax].
+/// [insetStart], [insetEnd] — sample positions on the ramp, in
+/// [0, 1]; either order is accepted. Equal values produce a flat
+/// colour.
 LinearGradient sheenGradient({
   required Color from,
   required Color to,
   required int parity,
-  double inset = kSheenInsetDefault,
+  double insetStart = kSheenInsetDefault,
+  double insetEnd = kSheenInsetDefault,
 }) {
-  final p = inset.isFinite
-      ? inset.clamp(0.0, kSheenInsetMax).toDouble()
+  final a = insetStart.isFinite
+      ? insetStart.clamp(0.0, 1.0).toDouble()
+      : kSheenInsetDefault;
+  final b = insetEnd.isFinite
+      ? insetEnd.clamp(0.0, 1.0).toDouble()
       : kSheenInsetDefault;
   final reverse = parity.isOdd;
+  final c0 = Color.lerp(from, to, a) ?? from;
+  final c1 = Color.lerp(from, to, b) ?? to;
+
+  if ((a - b).abs() < 1e-6) {
+    return LinearGradient(
+      begin: reverse ? Alignment.centerRight : Alignment.centerLeft,
+      end: reverse ? Alignment.centerLeft : Alignment.centerRight,
+      colors: [c0, c0],
+      stops: const [0.0, 1.0],
+    );
+  }
+
   return LinearGradient(
     begin: reverse ? Alignment.centerRight : Alignment.centerLeft,
     end: reverse ? Alignment.centerLeft : Alignment.centerRight,
-    colors: [from, to],
-    stops: [p, 1 - p],
+    colors: [c0, c1],
   );
 }
 
@@ -114,71 +115,44 @@ class SheenScope extends InheritedWidget {
       reversed != oldWidget.reversed;
 }
 
-/// Paints a sheen rim: a rounded-rect stroke filled with a horizontal
-/// gradient. [stroke] is the rim width; the rect is the outer edge of
-/// the rim.
-class SheenRimPainter extends CustomPainter {
-  final LinearGradient gradient;
-  final double stroke;
-  final double radius;
-
-  const SheenRimPainter({
-    required this.gradient,
-    required this.stroke,
-    required this.radius,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final inset = stroke / 2;
-    final rrect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(inset, inset, size.width - stroke, size.height - stroke),
-      Radius.circular(radius),
-    );
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..shader = gradient.createShader(rect);
-    canvas.drawRRect(rrect, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant SheenRimPainter old) =>
-      old.gradient != gradient || old.stroke != stroke || old.radius != radius;
-}
-
-/// Convenience: paints a sheen rim widget filling its parent.
-class SheenRim extends StatelessWidget {
+/// A surface that paints the sheen gradient and exposes its direction
+/// to the hosted widgets via [SheenScope].
+class SheenSurface extends StatelessWidget {
   final Color from;
   final Color to;
   final int parity;
-  final double inset;
-  final double stroke;
-  final double radius;
+  final double insetStart;
+  final double insetEnd;
+  final BorderRadius? borderRadius;
+  final Widget? child;
 
-  const SheenRim({
+  const SheenSurface({
     super.key,
     required this.from,
     required this.to,
     required this.parity,
-    required this.stroke,
-    required this.radius,
-    this.inset = kSheenInsetDefault,
+    this.insetStart = kSheenInsetDefault,
+    this.insetEnd = kSheenInsetDefault,
+    this.borderRadius,
+    this.child,
   });
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      painter: SheenRimPainter(
+    return DecoratedBox(
+      decoration: BoxDecoration(
         gradient: sheenGradient(
           from: from,
           to: to,
           parity: parity,
-          inset: inset,
+          insetStart: insetStart,
+          insetEnd: insetEnd,
         ),
-        stroke: stroke,
-        radius: radius,
+        borderRadius: borderRadius,
+      ),
+      child: SheenScope(
+        reversed: parity.isOdd,
+        child: child ?? const SizedBox.shrink(),
       ),
     );
   }

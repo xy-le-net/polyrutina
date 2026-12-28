@@ -65,7 +65,10 @@
   "k_stroke": 0.0075,
   "k_block_pad_h": 1.0,
   "k_block_pad_v": 0.5,
-  "sheen_step": 0.3,
-  "sheen_pult_step": 0.4,
-  "sheen_link_step": 0.4
+  "sheen_start": 0.6,
+  "sheen_end": 0.8,
+  "sheen_signal_start": 0.6,
+  "sheen_signal_end": 0.8,
+  "sheen_disabled_start": 0.2,
+  "sheen_disabled_end": 0.4
 }

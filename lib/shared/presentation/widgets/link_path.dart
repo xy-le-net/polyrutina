@@ -34,26 +34,35 @@ class LinkPath extends StatelessWidget {
     final size = fontSize ?? metrics.textSize(BortTextRole.caption);
     final gap = size * 0.1;
 
-    // Wrap of ordinary links at caption size: each name is its own
-    // plate; the chain wraps onto the next line.
+    // Each segment is bounded by the available width so `truncate`
+    // actually ellipsizes a name that cannot fit; the chain wraps onto
+    // the next line.
     return Padding(
       padding: padding,
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final e in entries)
-            LinkText(
-              text: e.name,
-              fontSize: size,
-              onTap: onTap == null ? null : () => onTap!(e.id),
-              onLongPress: onLongPress == null
-                  ? null
-                  : () => onLongPress!(e.id),
-              truncate: true,
-            ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth;
+          return Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final e in entries)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxW),
+                  child: LinkText(
+                    text: e.name,
+                    fontSize: size,
+                    onTap: onTap == null ? null : () => onTap!(e.id),
+                    onLongPress: onLongPress == null
+                        ? null
+                        : () => onLongPress!(e.id),
+                    truncate: true,
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

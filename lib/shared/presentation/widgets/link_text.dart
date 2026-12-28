@@ -18,11 +18,12 @@ class LinkText extends ConsumerWidget {
   // Optional overrides: the plate background and the text/icon color.
   final Color? bgColor;
   final Color? color;
+  // Optional rim override (the counter-signal frame).
+  final Color? rim;
   // Plain link: no plate, no rim, no inner padding — just the text
   // (and an optional icon) in the accent color.
   final bool plain;
-  // Signal (dangerous) link: the plate takes the fg → fgsignal pair
-  // and the rim the bgsignal → bg pair.
+  // Dangerous link: the plate takes fgsignal, the rim bgsignal.
   final bool dangerous;
   // Truncate: single line, no soft wrap, ellipsis on overflow. Used in
   // LinkPath for long branch names.
@@ -39,14 +40,15 @@ class LinkText extends ConsumerWidget {
     this.icon,
     this.bgColor,
     this.color,
+    this.rim,
     this.plain = false,
     this.dangerous = false,
     this.truncate = false,
   });
 
   // Height of the non-plain plate for a given font size, optionally
-  // with a leading icon and the inner counter-signal rim. Mirrors the
-  // layout in build so callers (the calendar legend) can match it.
+  // with a leading icon and the rim. Mirrors the layout in build so
+  // callers (the calendar legend) can match it.
   static double plateHeight(
     double fontSize, {
     bool icon = false,
@@ -56,8 +58,8 @@ class LinkText extends ConsumerWidget {
     final inner = content + fontSize * 0.15 * 2;
     if (!rim) return inner;
     final rimStroke = fontSize * 0.07875;
-    final gap = fontSize * 0.03;
-    return inner + (rimStroke + gap) * 2;
+    final rimGap = fontSize * 0.12;
+    return inner + (rimGap + rimStroke) * 2;
   }
 
   @override
@@ -66,28 +68,18 @@ class LinkText extends ConsumerWidget {
     final linkSize = fontSize;
     final iconSize = linkSize * 1.15;
 
-    // Resolve the palette once; overrides win.
-    final textColor = color ?? (plain ? bort.fgsignal : bort.fg);
-    final plateColor = bgColor ?? bort.bgsignal;
+    final colors = stateColors(
+      bg: bort.bg,
+      bgsignal: bort.bgsignal,
+      fg: bort.fg,
+      fgsignal: bort.fgsignal,
+      mid: bort.mid,
+      signal: dangerous,
+    );
 
-    final pair = sheenPair(
-      bg: plateColor,
-      bgsignal: bort.bgsignal,
-      fg: bort.fg,
-      fgsignal: bort.fgsignal,
-      mid: bort.mid,
-      signal: dangerous,
-    );
-    final rimPair = sheenRimPair(
-      from: pair.from,
-      to: pair.to,
-      bg: plateColor,
-      bgsignal: bort.bgsignal,
-      fg: bort.fg,
-      fgsignal: bort.fgsignal,
-      mid: bort.mid,
-      signal: dangerous,
-    );
+    final plateColor = bgColor ?? colors.fill;
+    final rimColor = rim ?? colors.rim;
+    final textColor = color ?? (plain ? bort.fgsignal : colors.content);
 
     final label = Text(
       text,
@@ -118,59 +110,54 @@ class LinkText extends ConsumerWidget {
           );
 
     // Plain link: the content alone, no plate, no padding.
-    final Widget plate;
     if (plain) {
-      plate = IntrinsicWidth(child: content);
-    } else {
-      final padded = Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: linkSize * 0.3,
-          vertical: linkSize * 0.15,
-        ),
-        child: IntrinsicWidth(child: content),
-      );
-      final sheenReversed = SheenScope.of(context);
-      final plateDecoration = BoxDecoration(
-        gradient: sheenGradient(
-          from: pair.from,
-          to: pair.to,
-          parity: sheenReversed ? 1 : 0,
-          inset: bort.sheenLinkStep,
-        ),
-        borderRadius: BorderRadius.circular(linkSize * 0.22),
-      );
-      // The rim is a gradient frame of the opposite pair and direction;
-      // its stroke is 1.5× thicker, paid for by shrinking the outer gap
-      // so the overall plate size stays the same.
-      final rimStroke = linkSize * 0.07875;
-      final gap = linkSize * 0.03;
-      plate = DecoratedBox(
-        decoration: plateDecoration,
-        child: Padding(
-          padding: EdgeInsets.all(gap),
-          child: Stack(
-            children: [
-              padded,
-              Positioned.fill(
-                child: SheenRim(
-                  from: rimPair.from,
-                  to: rimPair.to,
-                  parity: sheenReversed ? 0 : 1,
-                  stroke: rimStroke,
-                  radius: linkSize * 0.16,
-                  inset: bort.sheenLinkStep,
-                ),
-              ),
-            ],
+      return Padding(
+        padding: padding,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            onLongPress: onLongPress,
+            child: IntrinsicWidth(child: content),
           ),
         ),
       );
     }
 
-    // Link only on the plate (not on the surrounding padding): the
-    // outer Padding stays outside the tap area.
+    final padded = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: linkSize * 0.3,
+        vertical: linkSize * 0.15,
+      ),
+      child: IntrinsicWidth(child: content),
+    );
+    // Rim 1.5× the base stroke; the outer gap shrinks by the same
+    // difference so the overall plate size stays the same.
+    final rimStroke = linkSize * 0.07875;
+    final rimGap = linkSize * 0.12;
+    final outerShrink = (rimStroke - linkSize * 0.0525) / 2;
+    final plate = DecoratedBox(
+      decoration: BoxDecoration(
+        color: plateColor,
+        borderRadius: BorderRadius.circular(linkSize * 0.22),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(rimGap),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(linkSize * 0.16),
+            border: Border.all(color: rimColor, width: rimStroke),
+          ),
+          child: padded,
+        ),
+      ),
+    );
+
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: plain ? 0 : 4),
+      padding: EdgeInsets.symmetric(
+        horizontal: (4 - outerShrink).clamp(0.0, 4.0),
+      ),
       child: Padding(
         padding: padding,
         child: Align(
