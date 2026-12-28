@@ -371,9 +371,10 @@ class Pult extends ConsumerWidget {
     final gap = PultGeometry.stroke(side) * 0.25;
     final coreRadius = PultGeometry.rCore(side);
 
+    final inner = side - gap * 2;
     final coreFill = Container(
-      width: side,
-      height: side,
+      width: inner,
+      height: inner,
       decoration: BoxDecoration(
         gradient: sheenGradient(
           from: pair.from,
@@ -390,7 +391,7 @@ class Pult extends ConsumerWidget {
       padding: EdgeInsets.all(gap),
       child: Stack(
         children: [
-          Positioned.fill(child: coreFill),
+          coreFill,
           Positioned.fill(
             child: SheenRim(
               from: rimPair.from,
