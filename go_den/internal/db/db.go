@@ -1,5 +1,4 @@
-// Package db owns the PostgreSQL connection of one artel database: the
-// pgxpool, the schema application, and the server origin sequence.
+// Package db opens the artel PostgreSQL database and applies the schema.
 package db
 
 import (
@@ -16,23 +15,21 @@ import (
 //go:embed schema.sql
 var schemaSQL string
 
-// DB wraps the artel database pool.
+// DB is a thin wrapper over a pgx connection pool.
 type DB struct {
 	pool *pgxpool.Pool
 }
 
-// Open connects to the artel database, verifies the connection, and applies
-// the schema (idempotent: all statements use IF NOT EXISTS).
+// Open connects to PostgreSQL at dsn, pings it, and applies the schema
+// (idempotently).
 func Open(ctx context.Context, dsn string) (*DB, error) {
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("db: parse dsn: %w", err)
 	}
-	// A sane pool default: the server is a single process serving one artel.
 	cfg.MaxConns = 10
 	cfg.MinConns = 1
-	cfg.MaxConnLifetime = 30 * time.Minute
-	cfg.MaxConnIdleTime = 5 * time.Minute
+	cfg.HealthCheckPeriod = 30 * time.Second
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -42,86 +39,60 @@ func Open(ctx context.Context, dsn string) (*DB, error) {
 		pool.Close()
 		return nil, fmt.Errorf("db: ping: %w", err)
 	}
-	d := &DB{pool: pool}
-	if err := d.applySchema(ctx); err != nil {
+	if _, err := pool.Exec(ctx, schemaSQL); err != nil {
 		pool.Close()
-		return nil, err
+		return nil, fmt.Errorf("db: apply schema: %w", err)
 	}
-	return d, nil
+	return &DB{pool: pool}, nil
 }
 
-// Close releases the pool.
+// Pool returns the underlying connection pool.
+func (d *DB) Pool() *pgxpool.Pool { return d.pool }
+
+// Close closes the pool.
 func (d *DB) Close() {
 	if d != nil && d.pool != nil {
 		d.pool.Close()
 	}
 }
 
-// Pool exposes the underlying pool for repositories.
-func (d *DB) Pool() *pgxpool.Pool { return d.pool }
+// Health reports whether the database responds.
+func (d *DB) Health(ctx context.Context) error { return d.pool.Ping(ctx) }
 
-func (d *DB) applySchema(ctx context.Context) error {
-	if _, err := d.pool.Exec(ctx, schemaSQL); err != nil {
-		return fmt.Errorf("db: apply schema: %w", err)
-	}
-	return nil
-}
-
-// EnsureServerOrigin reads the artel's server origin, creating it on first
-// start with a fresh random origin_key and next_seq = 1.
-func (d *DB) EnsureServerOrigin(ctx context.Context, newOriginKey func() (string, error)) (string, error) {
-	var originKey string
-	err := d.pool.QueryRow(ctx,
-		`select origin_key from server_origin where id = 1`,
-	).Scan(&originKey)
+// EnsureServerOrigin returns the artel database's own server origin key.
+// When no origin exists yet, gen is called to create one; with a nil gen
+// a missing origin is an error.
+func (d *DB) EnsureServerOrigin(ctx context.Context, gen func() (string, error)) (string, error) {
+	var key string
+	err := d.pool.QueryRow(ctx, `select origin_key from server_origin limit 1`).Scan(&key)
 	if err == nil {
-		return originKey, nil
+		return key, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return "", fmt.Errorf("db: read server origin: %w", err)
+		return "", fmt.Errorf("db: server origin: %w", err)
 	}
-	if newOriginKey == nil {
-		return "", errors.New("db: server origin missing and no generator given")
+	if gen == nil {
+		return "", errors.New("db: server origin is not initialized")
 	}
-	key, err := newOriginKey()
+	key, err = gen()
 	if err != nil {
-		return "", fmt.Errorf("db: generate server origin: %w", err)
+		return "", err
 	}
-	_, err = d.pool.Exec(ctx,
-		`insert into server_origin (id, origin_key, next_seq, created_at)
-		 values (1, $1, 1, $2)
-		 on conflict (id) do nothing`,
-		key, time.Now().Unix(),
-	)
-	if err != nil {
+	if _, err := d.pool.Exec(ctx,
+		`insert into server_origin (origin_key, next_seq) values ($1, 0)`, key); err != nil {
 		return "", fmt.Errorf("db: insert server origin: %w", err)
 	}
-	// Re-read: a concurrent first start may have won the insert.
-	if err := d.pool.QueryRow(ctx,
-		`select origin_key from server_origin where id = 1`,
-	).Scan(&originKey); err != nil {
-		return "", fmt.Errorf("db: read server origin after insert: %w", err)
-	}
-	return originKey, nil
+	return key, nil
 }
 
-// NextServerSeq allocates the next server seq inside tx. The allocation is a
-// single UPDATE ... RETURNING in the caller's transaction, so it is atomic
-// with whatever event row is inserted next. Sequence values are never reused;
-// the counter resumes above max(seq) if the journal was rebuilt.
+// NextServerSeq allocates the next server seq for originKey inside tx.
 func (d *DB) NextServerSeq(ctx context.Context, tx pgx.Tx, originKey string) (int64, error) {
 	var seq int64
 	err := tx.QueryRow(ctx,
-		`update server_origin
-		 set next_seq = greatest(next_seq + 1, coalesce(
-		       (select max(origin_seq) + 1 from events where origin_key = $1), 1
-		     ) + 1)
-		 where id = 1
-		 returning next_seq - 1`,
-		originKey,
-	).Scan(&seq)
+		`update server_origin set next_seq = next_seq + 1
+		  where origin_key = $1 returning next_seq`, originKey).Scan(&seq)
 	if err != nil {
-		return 0, fmt.Errorf("db: allocate server seq: %w", err)
+		return 0, fmt.Errorf("db: next server seq: %w", err)
 	}
 	return seq, nil
 }

@@ -1,20 +1,24 @@
-// Package signing implements the v1 envelope signature string and Ed25519
-// sign/verify for the synchronization server.
+// Package signing implements the envelope signature string v1 and Ed25519
+// helpers shared with the Dart side by test vectors.
 package signing
 
 import (
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 )
 
-// Envelope carries the signed fields of one event. `body` is the JSON string
-// byte-for-byte as received; no canonicalization is applied.
+// Envelope holds the fields covered by the signature. global_seq and
+// signature are deliberately absent: they are not part of the signed string.
 type Envelope struct {
 	OriginKey string
 	OriginSeq int64
@@ -28,29 +32,11 @@ type Envelope struct {
 	Body      string
 }
 
-// SignatureString builds the fixed v1 string:
-//
-//	v1
-//	<bytes>:<origin_key>
-//	<origin_seq>
-//	<type>
-//	<flags>
-//	<time>
-//	<bytes>:<device_id>
-//	<user_id>
-//	<bytes>:<artel_id>
-//	<version>
-//	<sha256(body) hex>
-//
-// Variable fields are length-prefixed by their UTF-8 byte length; numbers
-// are decimal. Server-authored events use empty device_id and user_id 0? no —
-// see the contract: device_id and user_id are empty for server events.
-func SignatureString(e Envelope) string {
-	sum := sha256.Sum256([]byte(e.Body))
+// StringV1 builds the canonical signature string v1 for e.
+func StringV1(e Envelope) string {
 	var b strings.Builder
 	b.WriteString("v1\n")
-	writeLenPrefixed(&b, e.OriginKey)
-	b.WriteByte('\n')
+	writeField(&b, e.OriginKey)
 	b.WriteString(strconv.FormatInt(e.OriginSeq, 10))
 	b.WriteByte('\n')
 	b.WriteString(strconv.Itoa(e.Type))
@@ -59,63 +45,101 @@ func SignatureString(e Envelope) string {
 	b.WriteByte('\n')
 	b.WriteString(strconv.FormatInt(e.Time, 10))
 	b.WriteByte('\n')
-	writeLenPrefixed(&b, e.DeviceID)
-	b.WriteByte('\n')
-	// user_id is always decimal, including 0 for server-authored events
-	// and for the keeper; the server event is distinguished by the empty
-	// device_id and by server_key_id, not by an empty user_id here.
+	writeField(&b, e.DeviceID)
 	b.WriteString(strconv.FormatInt(e.UserID, 10))
 	b.WriteByte('\n')
-	writeLenPrefixed(&b, e.ArtelID)
-	b.WriteByte('\n')
+	writeField(&b, e.ArtelID)
 	b.WriteString(strconv.Itoa(e.Version))
 	b.WriteByte('\n')
-	b.WriteString(hex.EncodeToString(sum[:]))
-	return b.String()
+	b.WriteString(sha256Hex(e.Body))
+	b.WriteByte('\n')
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// writeLenPrefixed writes "<byte-length>:<value>".
-func writeLenPrefixed(b *strings.Builder, value string) {
+func writeField(b *strings.Builder, value string) {
 	b.WriteString(strconv.Itoa(len([]byte(value))))
 	b.WriteByte(':')
 	b.WriteString(value)
+	b.WriteByte('\n')
 }
 
-// Sign returns base64url (no padding) of the Ed25519 signature over the
-// signature string of e.
-func Sign(priv ed25519.PrivateKey, e Envelope) string {
-	sig := ed25519.Sign(priv, []byte(SignatureString(e)))
+func sha256Hex(body string) string {
+	sum := sha256.Sum256([]byte(body))
+	return hex.EncodeToString(sum[:])
+}
+
+// Sign signs the envelope string v1 with the Ed25519 private key and returns
+// a base64url string without padding.
+func Sign(e Envelope, priv ed25519.PrivateKey) string {
+	sig := ed25519.Sign(priv, []byte(StringV1(e)))
 	return base64.RawURLEncoding.EncodeToString(sig)
 }
 
-// Verify checks a base64url signature over the signature string of e.
+// Verify checks a base64url (no padding) Ed25519 signature against the public key.
 func Verify(pub ed25519.PublicKey, e Envelope, signature string) error {
 	raw, err := base64.RawURLEncoding.DecodeString(signature)
 	if err != nil {
-		return fmt.Errorf("signature is not base64url: %w", err)
+		return fmt.Errorf("signing: decode signature: %w", err)
 	}
 	if len(raw) != ed25519.SignatureSize {
-		return fmt.Errorf("signature length %d, want %d", len(raw), ed25519.SignatureSize)
+		return errors.New("signing: wrong signature length")
 	}
-	if !ed25519.Verify(pub, []byte(SignatureString(e)), raw) {
-		return errors.New("bad signature")
+	if !ed25519.Verify(pub, []byte(StringV1(e)), raw) {
+		return errors.New("signing: signature verification failed")
 	}
 	return nil
 }
 
-// PublicKeyBase64 encodes an Ed25519 public key as base64url without padding.
-func PublicKeyBase64(pub ed25519.PublicKey) string {
-	return base64.RawURLEncoding.EncodeToString(pub)
-}
-
-// ParsePublicKey decodes a base64url Ed25519 public key.
+// ParsePublicKey parses a base64url (no padding) Ed25519 public key.
 func ParsePublicKey(s string) (ed25519.PublicKey, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
-		return nil, fmt.Errorf("public key is not base64url: %w", err)
+		return nil, fmt.Errorf("signing: decode public key: %w", err)
 	}
 	if len(raw) != ed25519.PublicKeySize {
-		return nil, fmt.Errorf("public key length %d, want %d", len(raw), ed25519.PublicKeySize)
+		return nil, errors.New("signing: wrong public key length")
 	}
 	return ed25519.PublicKey(raw), nil
+}
+
+// GenerateKey creates a new Ed25519 key pair.
+func GenerateKey() (ed25519.PublicKey, ed25519.PrivateKey, error) {
+	return ed25519.GenerateKey(rand.Reader)
+}
+
+// LoadOrCreateKey loads the Ed25519 private key from a PEM file, or creates
+// a new one and writes it there (PKCS#8, mode 0600).
+func LoadOrCreateKey(path string) (ed25519.PublicKey, ed25519.PrivateKey, error) {
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		block, _ := pem.Decode(raw)
+		if block == nil {
+			return nil, nil, fmt.Errorf("signing: no PEM block in %s", path)
+		}
+		key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
+			return nil, nil, fmt.Errorf("signing: parse private key: %w", err)
+		}
+		priv, ok := key.(ed25519.PrivateKey)
+		if !ok {
+			return nil, nil, errors.New("signing: not an Ed25519 private key")
+		}
+		return priv.Public().(ed25519.PublicKey), priv, nil
+	}
+	if !os.IsNotExist(err) {
+		return nil, nil, fmt.Errorf("signing: read key: %w", err)
+	}
+	pub, priv, err := GenerateKey()
+	if err != nil {
+		return nil, nil, err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(priv)
+	if err != nil {
+		return nil, nil, fmt.Errorf("signing: marshal key: %w", err)
+	}
+	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	if err := os.WriteFile(path, pemBytes, 0o600); err != nil {
+		return nil, nil, fmt.Errorf("signing: write key: %w", err)
+	}
+	return pub, priv, nil
 }

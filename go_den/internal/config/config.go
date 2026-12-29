@@ -1,71 +1,71 @@
-// Package config loads the server configuration from the environment.
+// Package config loads the sync server settings from the environment.
 package config
 
 import (
-	"errors"
+	"fmt"
 	"os"
 )
 
-// Config is the runtime configuration of the synchronization server.
+// Config holds the service configuration. Every field has an environment
+// variable (POLYX_*) and a default suitable for a local run on 127.0.0.1.
 type Config struct {
 	// Addr is the listen address, e.g. "127.0.0.1:8080".
 	Addr string
-
-	// PGDSN is the PostgreSQL connection string for the artel database.
-	PGDSN string
-
-	// MinioEndpoint, MinioAccessKey, MinioSecretKey, MinioBucket describe
-	// the object storage holding media under artel/<id>/<sha256>.
-	MinioEndpoint  string
-	MinioAccessKey string
-	MinioSecretKey string
-	MinioBucket    string
-
-	// ArtelID is the artel identifier; each artel lives in its own database
-	// and media prefix.
+	// ArtelID is the artel database identifier carried in envelopes and
+	// checked against this database's artel.
 	ArtelID string
-
-	// ServerKeyPath is the PEM file of the Ed25519 server key; it is created
-	// on first start when missing.
+	// PostgresDSN is the PostgreSQL connection string for the artel DB.
+	PostgresDSN string
+	// MinIO endpoint and credentials.
+	MinIOEndpoint  string
+	MinIOAccessKey string
+	MinIOSecretKey string
+	MinIOBucket    string
+	MinIOUseSSL    bool
+	// Server key: path to the Ed25519 private key file and its key id.
 	ServerKeyPath string
-
-	// ServerKeyID names the active server key for dispute events and /meta.
-	ServerKeyID string
+	ServerKeyID   string
 }
 
-// Load reads the configuration from the environment and validates the
-// mandatory fields.
+// Load reads the configuration from the environment, applying defaults.
 func Load() (Config, error) {
-	cfg := Config{
-		Addr:           envOr("POLYX_ADDR", "127.0.0.1:8080"),
-		PGDSN:          os.Getenv("POLYX_PG_DSN"),
-		MinioEndpoint:  os.Getenv("POLYX_MINIO_ENDPOINT"),
-		MinioAccessKey: os.Getenv("POLYX_MINIO_ACCESS_KEY"),
-		MinioSecretKey: os.Getenv("POLYX_MINIO_SECRET_KEY"),
-		MinioBucket:    envOr("POLYX_MINIO_BUCKET", "media"),
-		ArtelID:        os.Getenv("POLYX_ARTEL_ID"),
-		ServerKeyPath:  envOr("POLYX_SERVER_KEY_PATH", "server.key"),
-		ServerKeyID:    envOr("POLYX_SERVER_KEY_ID", "k1"),
+	c := Config{
+		Addr:           env("POLYX_ADDR", "127.0.0.1:8080"),
+		ArtelID:        env("POLYX_ARTEL_ID", "polyx"),
+		PostgresDSN:    env("POLYX_PG_DSN", "postgres://xyle@127.0.0.1:5432/polyx?sslmode=disable"),
+		MinIOEndpoint:  env("POLYX_MINIO_ENDPOINT", "127.0.0.1:9000"),
+		MinIOAccessKey: env("POLYX_MINIO_ACCESS_KEY", "minioadmin"),
+		MinIOSecretKey: env("POLYX_MINIO_SECRET_KEY", "minioadmin"),
+		MinIOBucket:    env("POLYX_MINIO_BUCKET", "media"),
+		MinIOUseSSL:    envBool("POLYX_MINIO_USE_SSL", false),
+		ServerKeyPath:  env("POLYX_SERVER_KEY_PATH", "go_den/server_key.pem"),
+		ServerKeyID:    env("POLYX_SERVER_KEY_ID", "k1"),
 	}
-	if cfg.PGDSN == "" {
-		return cfg, errors.New("POLYX_PG_DSN is required")
+	if c.PostgresDSN == "" {
+		return Config{}, fmt.Errorf("config: POLYX_PG_DSN is required")
 	}
-	if cfg.MinioEndpoint == "" {
-		return cfg, errors.New("POLYX_MINIO_ENDPOINT is required")
+	if c.ServerKeyPath == "" {
+		return Config{}, fmt.Errorf("config: POLYX_SERVER_KEY_PATH is required")
 	}
-	if cfg.MinioAccessKey == "" || cfg.MinioSecretKey == "" {
-		return cfg, errors.New("POLYX_MINIO_ACCESS_KEY and POLYX_MINIO_SECRET_KEY are required")
-	}
-	if cfg.ArtelID == "" {
-		return cfg, errors.New("POLYX_ARTEL_ID is required")
-	}
-	return cfg, nil
+	return c, nil
 }
 
-// envOr returns the environment value or the default when unset/empty.
-func envOr(name, def string) string {
-	if v := os.Getenv(name); v != "" {
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
 		return v
 	}
 	return def
+}
+
+func envBool(key string, def bool) bool {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	switch v {
+	case "1", "true", "TRUE", "yes", "on":
+		return true
+	default:
+		return false
+	}
 }
