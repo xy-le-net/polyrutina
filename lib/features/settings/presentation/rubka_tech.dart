@@ -165,7 +165,6 @@ class _RubkaTechState extends ConsumerState<RubkaTech> {
         RubkaSectionDivider(
           title: const SizedBox.shrink(),
           side: side,
-          color: bort.mid,
           lineWidth: metrics.stroke,
           parity: widget.parity,
           rightHanded: bort.rightHanded,

@@ -620310,3 +620310,43 @@ If you are a plugin author, please migrate your plugin to Built-in Kotlin using 
 - **build: android**: ok
 
 **exit code: 1**
+
+---
+
+# go.dart: `check`
+
+_запуск: 2026-12-29T19:51:30.693259_
+
+
+## check
+
+> flutter.bat analyze
+```
+$ flutter.bat analyze
+Analyzing polyrutina...                                         
+No issues found! (ran in 80.2s)
+```
+
+Результат: ok
+
+> dart.bat run tools/audit/libmap.dart
+```
+$ dart.bat run tools/audit/libmap.dart
+modified: 50, new: 2, deleted: 0
+report: D:\polyrutina\tools\audit/libmap.md
+```
+
+Результат: ok
+
+> dart.bat run tools/audit/links.dart
+```
+$ dart.bat run tools/audit/links.dart
+broken links: 0, missing paths: 1
+report: D:\polyrutina/tools/audit/links.md
+```
+
+Результат: ok
+
+
+
+**exit code: 0**

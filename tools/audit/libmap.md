@@ -1,13 +1,13 @@
 # LIBMAP audit
 
-Last run: 2026-12-29 14:26
+Last run: 2026-12-29 19:53
 
 ## Modified
 - lib/core/application/notification_service.dart — 2026-12-24 23:08
 - lib/core/data/journal_layer.dart — 2026-12-25 19:56
 - lib/core/data/journal_repository.dart — 2026-12-24 19:09
 - lib/core/domain/journal_types.dart — 2026-12-24 19:09
-- lib/features/days/presentation/days_tab.dart — 2026-12-28 19:49
+- lib/features/days/presentation/days_tab.dart — 2026-12-29 19:50
 - lib/features/export_import/application/import_media_repository.dart — 2026-12-25 23:13
 - lib/features/export_import/application/import_service.dart — 2026-12-25 23:20
 - lib/features/export_import/application/journal_archive_format.dart — 2026-12-27 11:36
@@ -41,11 +41,11 @@ Last run: 2026-12-29 14:26
 - lib/features/settings/presentation/time_log_dialog.dart — 2026-12-23 22:31
 - lib/features/traces/application/trace_layer.dart — 2026-12-29 14:06
 - lib/features/traces/presentation/screens/media_viewer.dart — 2026-12-29 14:07
-- lib/main.dart — 2026-12-23 21:48
+- lib/main.dart — 2026-12-29 19:47
 - lib/shared/presentation/control_row.dart — 2026-12-23 21:54
 - lib/shared/presentation/pults/pulse.dart — 2026-12-23 22:29
 - lib/shared/presentation/pults/pult_core.dart — 2026-12-28 19:47
-- lib/shared/presentation/pults/pult_sheet.dart — 2026-12-28 19:51
+- lib/shared/presentation/pults/pult_sheet.dart — 2026-12-29 19:50
 - lib/shared/presentation/pults/pult_tick.dart — 2026-12-28 19:47
 - lib/shared/presentation/widgets/action_row.dart — 2026-12-23 21:59
 - lib/shared/presentation/widgets/block.dart — 2026-12-28 16:36
@@ -55,6 +55,7 @@ Last run: 2026-12-29 14:26
 - lib/shared/presentation/widgets/screen_header.dart — 2026-12-23 21:56
 
 ## New
+- lib/shared/application/back_stack.dart — 2026-12-29 19:45
 - lib/shared/presentation/sheen.dart — 2026-12-28 19:46
 
 ## Deleted

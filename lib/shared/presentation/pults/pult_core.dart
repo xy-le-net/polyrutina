@@ -349,9 +349,9 @@ class Pult extends ConsumerWidget {
       glyph = Icon(spec.icon, color: colors.content, size: baseIconSize);
     }
 
-    // Core: plain fill + one outer rim, half as thick as the base
-    // stroke, paid for by the outer gap so the overall size stays.
-    final rimStroke = PultGeometry.stroke(side) * 0.75;
+    // Core: plain fill + one outer rim at the base stroke width; the
+    // gap is the outer remainder so the overall size stays the same.
+    final rimStroke = PultGeometry.stroke(side);
     final gap = PultGeometry.stroke(side) * 0.25;
     final coreRadius = PultGeometry.rCore(side);
     final inner = side - gap * 2;

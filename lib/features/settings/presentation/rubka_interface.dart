@@ -127,7 +127,6 @@ class RubkaInterface extends ConsumerWidget {
         ),
       ),
       side: side,
-      color: dim,
       lineWidth: metrics.stroke,
       parity: parity,
     );

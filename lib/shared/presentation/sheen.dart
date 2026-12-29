@@ -1,6 +1,6 @@
 // Shared "sheen" decoration: a smooth horizontal gradient replacing
-// the frame on blocks, plus the unified state colour triplets for
-// pults, plates, and links.
+// the frame on blocks and routine plates, plus the unified state
+// colour triplets for pults, plates, and links.
 //
 // The pair is chosen by state via [sheenPair]:
 //  - ordinary / signal: bg  → bgsignal
@@ -15,7 +15,7 @@
 // runs against the enclosing sheen (see [SheenScope]).
 //
 // [stateColors] is the single source of the three-state palette:
-//  - ordinary: fill fg,        rim bg,        content bg
+//  - ordinary: fill fg,        rim fg,        content bg
 //  - signal:   fill bgsignal,  rim fgsignal,  content fgsignal
 //  - disabled: fill mid,       rim mid,       content bg
 
@@ -36,6 +36,10 @@ const double kSheenInsetDefault = 0.2;
 }
 
 /// Unified state colours for pults, plates, and links.
+///
+/// Ordinary: fill fg, rim fg (same as fill — invisible), content bg.
+/// Signal: fill bgsignal, rim fgsignal, content fgsignal.
+/// Disabled: fill mid, rim mid, content bg.
 ({Color fill, Color rim, Color content}) stateColors({
   required Color bg,
   required Color bgsignal,
@@ -47,7 +51,7 @@ const double kSheenInsetDefault = 0.2;
 }) {
   if (disabled) return (fill: mid, rim: mid, content: bg);
   if (signal) return (fill: bgsignal, rim: fgsignal, content: fgsignal);
-  return (fill: fg, rim: bg, content: bg);
+  return (fill: fg, rim: fg, content: bg);
 }
 
 /// Horizontal sheen gradient for one item.

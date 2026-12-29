@@ -780,12 +780,12 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
         ),
         textTheme: textTheme,
         inputDecorationTheme: InputDecorationTheme(
-          border: OutlineInputBorder(borderSide: BorderSide(color: _bort.fg)),
+          border: OutlineInputBorder(borderSide: BorderSide(color: _bort.mid)),
           enabledBorder: OutlineInputBorder(
-            borderSide: BorderSide(color: _bort.fg),
+            borderSide: BorderSide(color: _bort.mid),
           ),
           focusedBorder: OutlineInputBorder(
-            borderSide: BorderSide(color: _bort.bgsignal, width: 2),
+            borderSide: BorderSide(color: _bort.fgsignal, width: 2),
           ),
           hintStyle: TextStyle(color: _bort.mid),
         ),

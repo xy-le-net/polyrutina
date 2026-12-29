@@ -155,7 +155,6 @@ class RubkaControl extends ConsumerWidget {
             ),
           ),
           side: side,
-          color: mid,
           lineWidth: strokeW,
           parity: parity,
           rightHanded: bort.rightHanded,

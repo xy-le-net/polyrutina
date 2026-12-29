@@ -113,7 +113,7 @@ class RoutinePlate extends ConsumerWidget {
     final hasTicker = routine.hasTicker;
     final tickerColor = (routine.completed || routine.deleted)
         ? textSoft
-        : colors.content;
+        : textMain;
 
     var hasTextTrace = false;
     var hasChecklistTrace = false;
@@ -214,7 +214,7 @@ class RoutinePlate extends ConsumerWidget {
             spec: PultSpec(
               id: 'routine_${routine.id}',
               icon: pulseIcon,
-              selected: running,
+              selected: false,
               confirm: routine.deleted,
               onTap: pulseTap,
               onLongPress: onLongPress,
@@ -236,7 +236,7 @@ class RoutinePlate extends ConsumerWidget {
               vertical: side * 0.05,
             ),
             decoration: BoxDecoration(
-              color: colors.rim,
+              color: accent,
               borderRadius: BorderRadius.circular(radiusW * 0.4),
             ),
             child: Column(
@@ -249,7 +249,7 @@ class RoutinePlate extends ConsumerWidget {
                       padding: EdgeInsets.symmetric(vertical: side * 0.03),
                       child: Icon(
                         kFlagIcons[i],
-                        color: colors.fill,
+                        color: plateBg,
                         size: nameSize * 1.125,
                       ),
                     ),
@@ -262,7 +262,7 @@ class RoutinePlate extends ConsumerWidget {
             padding: EdgeInsets.only(top: dateSize * 0.3),
             child: Text(
               i18n.t('routine.overdue'),
-              style: TextStyle(color: colors.content, fontSize: dateSize),
+              style: TextStyle(color: accent, fontSize: dateSize),
             ),
           )
         : null;
@@ -321,8 +321,8 @@ class RoutinePlate extends ConsumerWidget {
       chips.add(
         _traceLink(
           icon: Icons.edit_note,
-          iconColor: colors.content,
-          chipBg: colors.fill,
+          iconColor: plateBg,
+          chipBg: textMain,
           dateSize: dateSize,
           onTap: onTap,
         ),
@@ -332,8 +332,8 @@ class RoutinePlate extends ConsumerWidget {
       chips.add(
         _traceLink(
           icon: Icons.check_box_outlined,
-          iconColor: colors.fill,
-          chipBg: openChecklist > 0 ? colors.rim : colors.content,
+          iconColor: plateBg,
+          chipBg: openChecklist > 0 ? accent : textMain,
           dateSize: dateSize,
           onTap: openChecklist > 0
               ? () => _openChecklist(context, traceLayer)
@@ -347,8 +347,8 @@ class RoutinePlate extends ConsumerWidget {
       chips.add(
         _traceLink(
           icon: mediaIcon(kind),
-          iconColor: colors.fill,
-          chipBg: colors.content,
+          iconColor: plateBg,
+          chipBg: textMain,
           dateSize: dateSize,
           onTap: () => _openMedia(context, entries, i18n),
         ),
@@ -385,7 +385,7 @@ class RoutinePlate extends ConsumerWidget {
               decoration: BoxDecoration(
                 border: Border.all(
                   color: scheduleColor,
-                  width: strokeW * 2,
+                  width: strokeW,
                 ),
                 borderRadius: BorderRadius.circular(radiusW * 0.3),
               ),
@@ -435,7 +435,7 @@ class RoutinePlate extends ConsumerWidget {
                         ? i18n.t('routine.no_name')
                         : routine.name,
                     style: TextStyle(
-                      color: colors.content,
+                      color: hasVisibleFlags ? accent : textMain,
                       fontSize: nameSize,
                     ),
                     maxLines: 2,
@@ -454,18 +454,33 @@ class RoutinePlate extends ConsumerWidget {
       ),
     );
 
+    final pair = sheenPair(
+      bg: plateBg,
+      bgsignal: plateBgsignal,
+      mid: textSoft,
+    );
+    final insetStart = signalOn ? bort.sheenSignalStart : bort.sheenStart;
+    final insetEnd = signalOn ? bort.sheenSignalEnd : bort.sheenEnd;
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: Container(
-        decoration: BoxDecoration(
-          color: colors.fill,
-          border: Border.all(color: colors.rim, width: strokeW * 2),
-          borderRadius: BorderRadius.circular(radiusW),
+      child: SheenSurface(
+        from: pair.from,
+        to: pair.to,
+        parity: parity,
+        insetStart: insetStart,
+        insetEnd: insetEnd,
+        borderRadius: BorderRadius.circular(radiusW),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(radiusW),
+            border: Border.all(color: colors.rim, width: strokeW),
+          ),
+          padding: EdgeInsets.all(framePad),
+          child: body,
         ),
-        padding: EdgeInsets.all(framePad),
-        child: body,
       ),
     );
   }

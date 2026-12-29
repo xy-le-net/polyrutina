@@ -160,7 +160,6 @@ class RubkaAppearance extends ConsumerWidget {
         ),
       ),
       side: side,
-      color: mid,
       lineWidth: metrics.stroke,
       parity: parity,
       rightHanded: bort.rightHanded,

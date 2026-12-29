@@ -47,7 +47,6 @@ class RubkaSectionDivider extends ConsumerWidget {
     super.key,
     required this.title,
     required this.side,
-    required this.color,
     required this.lineWidth,
     // Parent parity: the sheen strip runs against the parent's sheen.
     this.parity = 0,
@@ -58,18 +57,17 @@ class RubkaSectionDivider extends ConsumerWidget {
 
   final Widget title;
   final double side;
-  final Color color;
   final double lineWidth;
   final int parity;
   final bool rightHanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The strip pairs `color` with the palette's `bgsignal` and runs
+    // The strip runs on the common palette pair bg → bgsignal and
     // against the parent's sheen.
     final bort = ref.watch(operationalLayerProvider);
     final gradient = sheenGradient(
-      from: color,
+      from: bort.bg,
       to: bort.bgsignal,
       parity: parity + 1,
       insetStart: bort.sheenStart,

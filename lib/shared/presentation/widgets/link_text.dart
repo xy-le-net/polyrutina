@@ -57,7 +57,7 @@ class LinkText extends ConsumerWidget {
     final content = fontSize * (icon ? 1.15 : 1.0);
     final inner = content + fontSize * 0.15 * 2;
     if (!rim) return inner;
-    final rimStroke = fontSize * 0.07875;
+    final rimStroke = fontSize * 0.0525;
     final rimGap = fontSize * 0.12;
     return inner + (rimGap + rimStroke) * 2;
   }
@@ -132,11 +132,9 @@ class LinkText extends ConsumerWidget {
       ),
       child: IntrinsicWidth(child: content),
     );
-    // Rim 1.5× the base stroke; the outer gap shrinks by the same
-    // difference so the overall plate size stays the same.
-    final rimStroke = linkSize * 0.07875;
+    // Rim at the base stroke width; the plate size stays the same.
+    final rimStroke = linkSize * 0.0525;
     final rimGap = linkSize * 0.12;
-    final outerShrink = (rimStroke - linkSize * 0.0525) / 2;
     final plate = DecoratedBox(
       decoration: BoxDecoration(
         color: plateColor,
@@ -155,9 +153,7 @@ class LinkText extends ConsumerWidget {
     );
 
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: (4 - outerShrink).clamp(0.0, 4.0),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Padding(
         padding: padding,
         child: Align(
