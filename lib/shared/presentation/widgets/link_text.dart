@@ -18,12 +18,10 @@ class LinkText extends ConsumerWidget {
   // Optional overrides: the plate background and the text/icon color.
   final Color? bgColor;
   final Color? color;
-  // Optional rim override (the counter-signal frame).
-  final Color? rim;
-  // Plain link: no plate, no rim, no inner padding — just the text
-  // (and an optional icon) in the accent color.
+  // Plain link: no plate, no padding — just the text (and an optional
+  // icon) in the accent color.
   final bool plain;
-  // Dangerous link: the plate takes fgsignal, the rim bgsignal.
+  // Dangerous link: the plate takes fgsignal, the text bgsignal.
   final bool dangerous;
   // Truncate: single line, no soft wrap, ellipsis on overflow. Used in
   // LinkPath for long branch names.
@@ -40,26 +38,20 @@ class LinkText extends ConsumerWidget {
     this.icon,
     this.bgColor,
     this.color,
-    this.rim,
     this.plain = false,
     this.dangerous = false,
     this.truncate = false,
   });
 
   // Height of the non-plain plate for a given font size, optionally
-  // with a leading icon and the rim. Mirrors the layout in build so
-  // callers (the calendar legend) can match it.
+  // with a leading icon. Mirrors the layout in build so callers (the
+  // calendar legend) can match it.
   static double plateHeight(
     double fontSize, {
     bool icon = false,
-    bool rim = true,
   }) {
     final content = fontSize * (icon ? 1.15 : 1.0);
-    final inner = content + fontSize * 0.15 * 2;
-    if (!rim) return inner;
-    final rimStroke = fontSize * 0.0525;
-    final rimGap = fontSize * 0.12;
-    return inner + (rimGap + rimStroke) * 2;
+    return content + fontSize * 0.15 * 2;
   }
 
   @override
@@ -78,7 +70,6 @@ class LinkText extends ConsumerWidget {
     );
 
     final plateColor = bgColor ?? colors.fill;
-    final rimColor = rim ?? colors.rim;
     final textColor = color ?? (plain ? bort.fgsignal : colors.content);
 
     final label = Text(
@@ -132,24 +123,12 @@ class LinkText extends ConsumerWidget {
       ),
       child: IntrinsicWidth(child: content),
     );
-    // Rim at the base stroke width; the plate size stays the same.
-    final rimStroke = linkSize * 0.0525;
-    final rimGap = linkSize * 0.12;
     final plate = DecoratedBox(
       decoration: BoxDecoration(
         color: plateColor,
         borderRadius: BorderRadius.circular(linkSize * 0.22),
       ),
-      child: Padding(
-        padding: EdgeInsets.all(rimGap),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(linkSize * 0.16),
-            border: Border.all(color: rimColor, width: rimStroke),
-          ),
-          child: padded,
-        ),
-      ),
+      child: padded,
     );
 
     return Padding(

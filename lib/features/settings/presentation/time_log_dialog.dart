@@ -25,13 +25,17 @@ import 'package:polyrutina/shared/presentation/widgets/notice_dialog.dart';
 class TimeLogRow {
   final String time;
   final String title;
+  final bool total;
 
-  const TimeLogRow({required this.time, required this.title});
+  const TimeLogRow({
+    required this.time,
+    required this.title,
+    this.total = false,
+  });
 }
 
 /// Opens the log of a routine: the collapsed start/stop intervals of
-/// its slots, as stored in the routine body. No month navigation: a
-/// routine's log is one continuous history.
+/// its slots, as stored in the routine body.
 Future<void> showRoutineLog(
   BuildContext context, {
   required Routine routine,
@@ -54,8 +58,7 @@ Future<void> showRoutineLog(
 }
 
 /// Opens the log of a series (shift or bort): the per-day totals of
-/// the selected month. Month navigation matches the calendar and the
-/// wheel picker.
+/// the selected month.
 Future<void> showSeriesLog(BuildContext context, {required String kind}) async {
   final now = DateTime.now();
   await showDialog<void>(
@@ -69,11 +72,6 @@ Future<void> showSeriesLog(BuildContext context, {required String kind}) async {
   );
 }
 
-// Build the routine rows from the collapsed log: one row per slot
-// "session" (a run of consecutive log entries of the same slot).
-// The slot name is shown once, at the first row of the session; the
-// following entries of the same slot drop the name. Each entry carries
-// its interval and duration.
 List<TimeLogRow> _routineRows(Routine routine, I18n i18n) {
   final rows = <TimeLogRow>[];
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
@@ -147,10 +145,10 @@ class _SeriesLogDialog extends StatelessWidget {
   }
 }
 
-// The per-day rows for shift/bort: "dd.MM (weekday)" on the right,
-// the series name with the total on the left. Days with zero total
-// are skipped so the list stays readable. The month name is spelled
-// out (same source as the calendar), not a number.
+// The per-day rows for shift/bort: the date on the right, the total on
+// the left; the series name is in the dialog title and is not repeated
+// on each row. Days with zero total are skipped. The month name is
+// spelled out (same source as the calendar).
 List<TimeLogRow> _seriesRows(
   OperationalLayer bort,
   I18n i18n,
@@ -163,7 +161,6 @@ List<TimeLogRow> _seriesRows(
   final days = series.daysFor(0, year, month);
   final keys = days.keys.toList()..sort();
   final out = <TimeLogRow>[];
-  // Total first: the series sum over the month.
   var total = 0;
   for (final d in keys) {
     total += days[d] ?? 0;
@@ -172,9 +169,8 @@ List<TimeLogRow> _seriesRows(
     out.add(
       TimeLogRow(
         time: 'Σ',
-        title:
-            '${i18n.t(kind == 'shift' ? 'bort.shift' : 'bort.bort')}'
-            ' · ${fmtTime(total, i18n.t)}',
+        title: fmtTime(total, i18n.t),
+        total: true,
       ),
     );
   }
@@ -187,9 +183,7 @@ List<TimeLogRow> _seriesRows(
     out.add(
       TimeLogRow(
         time: '${two(d)}.${two(month)}.$wd',
-        title:
-            '${i18n.t(kind == 'shift' ? 'bort.shift' : 'bort.bort')}'
-            ' · ${fmtTime(sec, i18n.t)}',
+        title: fmtTime(sec, i18n.t),
       ),
     );
   }
@@ -199,7 +193,6 @@ List<TimeLogRow> _seriesRows(
 class _TimeLogDialog extends StatefulWidget {
   final String title;
   final String? subtitle;
-  // Month navigation: present only for series logs.
   final int? year;
   final int? month;
   final String seriesKey;
@@ -250,8 +243,6 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
     });
   }
 
-  // Month title: year and the spelled-out month name (localized), same
-  // as the calendar.
   String _monthTitle(I18n i18n) =>
       '$_year ${i18n.t('month.$_month').toLowerCase()}';
 
@@ -303,6 +294,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
     final i18n = readProvider(context, i18nProvider)!;
     final metrics = BortMetrics.of(context, compact: true);
     final side = PultScope.of(context).smallSide;
+    final em = metrics.textSize(BortTextRole.base);
     final rows = _rows;
 
     return DialogFrame(
@@ -334,11 +326,11 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                 ),
               ),
             ),
-          SizedBox(height: side * bort.kFramePad * 0.5),
+          SizedBox(height: em * 0.5),
           if (_hasMonth)
-            Center(
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: em),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
                   Pult(
                     spec: PultSpec(
@@ -353,15 +345,20 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                     signal: bort.fgsignal,
                     overrideSize: side,
                   ),
-                  SizedBox(width: side * 0.3),
-                  Text(
-                    _monthTitle(i18n),
-                    style: TextStyle(
-                      color: bort.fg,
-                      fontSize: metrics.textSize(BortTextRole.header),
+                  Expanded(
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _monthTitle(i18n),
+                          style: TextStyle(
+                            color: bort.fg,
+                            fontSize: metrics.textSize(BortTextRole.header),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                  SizedBox(width: side * 0.3),
                   Pult(
                     spec: PultSpec(
                       id: '${widget.seriesKey}_next',
@@ -378,7 +375,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                 ],
               ),
             ),
-          SizedBox(height: side * bort.kFramePad * 0.5),
+          SizedBox(height: em * 0.5),
           FixedListViewport(
             child: rows.isEmpty
                 ? Center(
@@ -394,6 +391,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                     itemCount: rows.length,
                     itemBuilder: (context, index) {
                       final row = rows[index];
+                      final color = row.total ? bort.fgsignal : bort.fg;
                       return Padding(
                         padding: EdgeInsets.symmetric(vertical: side * 0.05),
                         child: Row(
@@ -404,7 +402,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                                 row.time,
                                 textAlign: TextAlign.right,
                                 style: TextStyle(
-                                  color: bort.fg,
+                                  color: color,
                                   fontSize: metrics.textSize(
                                     BortTextRole.caption,
                                   ),
@@ -432,7 +430,7 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                                 row.title,
                                 textAlign: TextAlign.left,
                                 style: TextStyle(
-                                  color: bort.fg,
+                                  color: color,
                                   fontSize: metrics.textSize(
                                     BortTextRole.caption,
                                   ),
@@ -445,43 +443,46 @@ class _TimeLogDialogState extends State<_TimeLogDialog> {
                     },
                   ),
           ),
-          SizedBox(height: side * bort.kFramePad * 0.8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (rows.isNotEmpty) ...[
-                Pult(
-                  spec: PultSpec(
-                    id: '${widget.seriesKey}_share',
-                    icon: Icons.ios_share,
-                    onTap: () => _share(i18n),
+          SizedBox(height: em),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: em),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (rows.isNotEmpty) ...[
+                  Pult(
+                    spec: PultSpec(
+                      id: '${widget.seriesKey}_share',
+                      icon: Icons.ios_share,
+                      onTap: () => _share(i18n),
+                    ),
+                    fg: bort.fg,
+                    bg: bort.bg,
+                    signal: bort.fgsignal,
+                    overrideSize: side,
                   ),
-                  fg: bort.fg,
-                  bg: bort.bg,
-                  signal: bort.fgsignal,
-                  overrideSize: side,
-                ),
-                SizedBox(width: side * 0.3),
-                Pult(
-                  spec: PultSpec(
-                    id: '${widget.seriesKey}_save',
-                    icon: Icons.save_alt,
-                    onTap: () => _save(i18n),
+                  SizedBox(width: side * 0.3),
+                  Pult(
+                    spec: PultSpec(
+                      id: '${widget.seriesKey}_save',
+                      icon: Icons.save_alt,
+                      onTap: () => _save(i18n),
+                    ),
+                    fg: bort.fg,
+                    bg: bort.bg,
+                    signal: bort.fgsignal,
+                    overrideSize: side,
                   ),
-                  fg: bort.fg,
-                  bg: bort.bg,
-                  signal: bort.fgsignal,
-                  overrideSize: side,
+                  SizedBox(width: side * 0.3),
+                ],
+                LinkText(
+                  text: i18n.t('common.ok'),
+                  fontSize: metrics.actionFontSize,
+                  padding: metrics.actionPadding,
+                  onTap: () => Navigator.of(context).pop(),
                 ),
-                SizedBox(width: side * 0.3),
               ],
-              LinkText(
-                text: i18n.t('common.ok'),
-                fontSize: metrics.actionFontSize,
-                padding: metrics.actionPadding,
-                onTap: () => Navigator.of(context).pop(),
-              ),
-            ],
+            ),
           ),
         ],
       ),

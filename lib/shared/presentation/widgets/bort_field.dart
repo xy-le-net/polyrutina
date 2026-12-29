@@ -1,4 +1,9 @@
 // Shared editable field styled with BortMetrics and operational settings.
+//
+// Unified with the checklist input: a plain TextField, no view-mode
+// swap, border `mid` at rest and `fgsignal` on focus, text `fg`, the
+// font role `base` everywhere (no `edit` role), vertical centring for
+// single-line fields, and optional multi-line growth.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -40,7 +45,7 @@ InputDecoration bortInputDecoration(
         hintStyle ??
         TextStyle(
           color: metrics.bort.mid,
-          fontSize: fontSize ?? metrics.textSize(BortTextRole.caption),
+          fontSize: fontSize ?? metrics.textSize(BortTextRole.base),
         ),
     border: inputBorder,
     enabledBorder: inputBorder,
@@ -82,6 +87,7 @@ class BortField extends StatefulWidget {
   final int minLines;
   final int maxLines;
   final bool previewWhenUnfocused;
+  final TextAlignVertical? textAlignVertical;
 
   const BortField({
     super.key,
@@ -99,6 +105,7 @@ class BortField extends StatefulWidget {
     this.minLines = 1,
     this.maxLines = 1,
     this.previewWhenUnfocused = false,
+    this.textAlignVertical,
   });
 
   @override
@@ -106,14 +113,8 @@ class BortField extends StatefulWidget {
 }
 
 class _BortFieldState extends State<BortField> {
-  // Height reserved for a horizontal scrollbar on a single-line field.
-  // The scrollbar may appear while the text is being edited; keeping the
-  // room reserved even when it is hidden avoids a jump when it shows.
-  static const double _singleLineScrollbarHeight = 8.0;
-
   late final TextEditingController _ctrl;
   final _focus = FocusNode();
-  final _scrollController = ScrollController();
   late String _lastCommitted;
   Future<void>? _commitFuture;
 
@@ -166,7 +167,6 @@ class _BortFieldState extends State<BortField> {
 
   @override
   void dispose() {
-    _scrollController.dispose();
     _ctrl.dispose();
     _focus.dispose();
     super.dispose();
@@ -176,136 +176,62 @@ class _BortFieldState extends State<BortField> {
   Widget build(BuildContext context) {
     final metrics = BortMetrics.of(context);
     final bort = metrics.bort;
-    final isFocused = _focus.hasFocus;
 
-    final fontSize =
-        widget.fontSize ??
-        metrics.textSize(
-          widget.readOnly || !isFocused
-              ? widget.idleTextRole ?? BortTextRole.base
-              : BortTextRole.edit,
-        );
+    final role = widget.idleTextRole ?? BortTextRole.base;
+    final fontSize = widget.fontSize ?? metrics.textSize(role);
 
-    // View mode is active for read-only fields or when unfocused with text.
-    final viewMode =
-        widget.readOnly ||
-        (widget.previewWhenUnfocused &&
-            !isFocused &&
-            _ctrl.text.trim().isNotEmpty);
-
-    // Single-line fields always reserve room for a horizontal scrollbar.
-    final singleLine = widget.maxLines == 1;
-    final scrollbarPad = singleLine ? _singleLineScrollbarHeight : 0.0;
-
-    // Border, text and cursor follow the mode: view keeps the soft
-    // reading look, edit switches to the signal colour.
-    final activeColor = viewMode ? bort.mid : bort.fgsignal;
-    final textColor = viewMode ? widget.fg : bort.fgsignal;
+    final borderColor = widget.showBorder ? bort.mid : Colors.transparent;
+    final focusedBorderColor = widget.showBorder
+        ? bort.fgsignal
+        : Colors.transparent;
 
     final textStyle = bortInputTextStyle(
       context,
-      color: textColor,
+      color: widget.fg,
       fontSize: fontSize,
     );
 
-    // Cursor and selection handles follow the active colour.
     final selectionTheme = TextSelectionThemeData(
-      cursorColor: activeColor,
+      cursorColor: bort.fgsignal,
       selectionColor: bort.bgsignal,
       selectionHandleColor: bort.fgsignal,
     );
 
-    // Scrollbar thumb follows the active colour as well.
-    final scrollbarTheme = ScrollbarThemeData(
-      thumbColor: WidgetStatePropertyAll(activeColor),
-      radius: Radius.circular(metrics.radius),
+    final singleLine = widget.maxLines == 1;
+
+    final field = TextField(
+      controller: _ctrl,
+      focusNode: _focus,
+      textDirection: TextDirection.ltr,
+      readOnly: widget.readOnly,
+      autofocus: widget.autofocus,
+      minLines: widget.minLines,
+      maxLines: widget.maxLines,
+      onTapOutside: (_) => _focus.unfocus(),
+      textAlignVertical:
+          widget.textAlignVertical ??
+          (singleLine ? TextAlignVertical.center : TextAlignVertical.top),
+      style: textStyle,
+      decoration: bortInputDecoration(
+        context,
+        borderColor: borderColor,
+        focusedBorderColor: focusedBorderColor,
+        fillColor: null,
+        hintText: widget.hint,
+        fontSize: fontSize,
+        borderless: !widget.showBorder,
+      ),
+      onChanged: widget.onChanged,
+      onSubmitted: (_) async {
+        await _commit();
+        await widget.onSubmitted?.call();
+        if (mounted) _focus.unfocus();
+      },
     );
-
-    Widget content;
-    if (viewMode) {
-      // Calculate heights based on lines and text size to match TextField.
-      final lineH = fontSize * 1.4;
-      final minH =
-          widget.minLines * lineH + (metrics.fieldPadding * 2) + scrollbarPad;
-      final maxH =
-          widget.maxLines * lineH +
-          (metrics.fieldPadding * 2) +
-          (metrics.fieldBorderWidth * 2) +
-          scrollbarPad;
-
-      content = GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.readOnly ? null : _focus.requestFocus,
-        child: Container(
-          width: double.infinity,
-          constraints: BoxConstraints(minHeight: minH, maxHeight: maxH),
-          padding: EdgeInsets.symmetric(
-            horizontal: widget.showBorder ? metrics.fieldPadding : 0,
-            vertical: metrics.fieldPadding,
-          ),
-          decoration: widget.showBorder
-              ? BoxDecoration(
-                  color: bort.bg,
-                  border: Border.all(
-                    color: bort.mid,
-                    width: metrics.fieldBorderWidth,
-                  ),
-                  borderRadius: BorderRadius.circular(metrics.radius),
-                )
-              : null,
-          child: Scrollbar(
-            controller: _scrollController,
-            thumbVisibility: true,
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              child: SelectionArea(child: Text(_ctrl.text, style: textStyle)),
-            ),
-          ),
-        ),
-      );
-    } else {
-      content = Scrollbar(
-        controller: _scrollController,
-        thumbVisibility: true,
-        child: TextField(
-          controller: _ctrl,
-          focusNode: _focus,
-          scrollController: _scrollController,
-          textDirection: TextDirection.ltr,
-          readOnly: widget.readOnly,
-          autofocus: widget.autofocus,
-          minLines: widget.minLines,
-          maxLines: widget.maxLines,
-          onTapOutside: (_) => _focus.unfocus(),
-          style: textStyle,
-          decoration: bortInputDecoration(
-            context,
-            borderColor: activeColor,
-            focusedBorderColor: bort.fgsignal,
-            fillColor: isFocused ? bort.bgsignal : bort.bg,
-            hintText: widget.hint,
-            fontSize: fontSize,
-            borderless: !widget.showBorder,
-            contentPadding: EdgeInsets.only(
-              left: widget.showBorder ? metrics.fieldPadding : 0,
-              right: widget.showBorder ? metrics.fieldPadding : 0,
-              top: metrics.fieldPadding,
-              bottom: metrics.fieldPadding + scrollbarPad,
-            ),
-          ),
-          onChanged: widget.onChanged,
-          onSubmitted: (_) async {
-            await _commit();
-            await widget.onSubmitted?.call();
-            if (mounted) _focus.unfocus();
-          },
-        ),
-      );
-    }
 
     return TextSelectionTheme(
       data: selectionTheme,
-      child: ScrollbarTheme(data: scrollbarTheme, child: content),
+      child: field,
     );
   }
 }

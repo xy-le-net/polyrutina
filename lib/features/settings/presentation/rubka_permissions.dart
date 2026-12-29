@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
+import 'package:polyrutina/shared/presentation/pults/pult_tick.dart';
 import 'package:polyrutina/shared/presentation/widgets/block.dart';
 import 'package:polyrutina/features/settings/presentation/rubka_columns.dart';
 
@@ -263,19 +264,16 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
             ),
             controls: Tooltip(
               message: isWindows ? i18n.t('perm.open_settings') : '',
-              child: Pult(
-                spec: PultSpec(
-                  id: 'perm_${e.key}',
-                  icon: on ? Icons.check_box : Icons.check_box_outline_blank,
-                  selected: on,
-                  disabled: _loading,
-                  onTap: _loading ? null : () => _onTap(e),
-                  onLongPress: _loading ? null : () => _openSystemSettings(e),
-                ),
+              child: PultTick(
+                id: 'perm_${e.key}',
+                value: on,
+                binary: true,
                 fg: fg,
                 bg: bg,
                 signal: fgsignal,
                 overrideSize: side,
+                onTap: _loading ? null : () => _onTap(e),
+                onLongPress: _loading ? null : () => _openSystemSettings(e),
               ),
             ),
           ),
@@ -302,7 +300,6 @@ class _RubkaPermissionsState extends ConsumerState<RubkaPermissions>
       strokeW: side * bort.kStroke,
       radiusW: side * bort.kRadius,
       parity: widget.parity,
-      sheen: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: rows,

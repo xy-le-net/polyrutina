@@ -10,7 +10,6 @@ import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 enum BortTextRole {
   caption(0.8),
   base(1),
-  edit(1.1),
   header(1.2);
 
   final double factor;
@@ -96,7 +95,7 @@ class BortMetrics {
   double get numberFontSize => textSize(BortTextRole.base);
   double get baseFontSize => textSize(BortTextRole.base);
   double get smallFontSize => textSize(BortTextRole.caption);
-  double get fieldFontSize => textSize(BortTextRole.edit);
+  double get fieldFontSize => textSize(BortTextRole.base);
   double get wheelPickerHeight => unit(wheelHeightFactor);
   double get actionFontSize => textSize(BortTextRole.base);
   double get fieldPadding => unit(0.18);

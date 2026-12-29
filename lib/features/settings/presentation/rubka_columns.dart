@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:polyrutina/features/settings/application/providers.dart';
+import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/sheen.dart';
 
 class RubkaColumns extends StatelessWidget {
@@ -47,7 +48,6 @@ class RubkaSectionDivider extends ConsumerWidget {
     super.key,
     required this.title,
     required this.side,
-    required this.lineWidth,
     // Parent parity: the sheen strip runs against the parent's sheen.
     this.parity = 0,
     // Kept for API compatibility; the divider is symmetric (strip —
@@ -57,24 +57,25 @@ class RubkaSectionDivider extends ConsumerWidget {
 
   final Widget title;
   final double side;
-  final double lineWidth;
   final int parity;
   final bool rightHanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The strip runs on the common palette pair bg → bgsignal and
-    // against the parent's sheen.
+    // The strip is 0.1em thick and takes the signal sheen pair and
+    // range, running against the parent's sheen.
     final bort = ref.watch(operationalLayerProvider);
+    final metrics = BortMetrics.of(context, compact: true);
+    final thickness = metrics.textSize(BortTextRole.base) * 0.1;
     final gradient = sheenGradient(
       from: bort.bg,
       to: bort.bgsignal,
       parity: parity + 1,
-      insetStart: bort.sheenStart,
-      insetEnd: bort.sheenEnd,
+      insetStart: bort.sheenSignalStart,
+      insetEnd: bort.sheenSignalEnd,
     );
     Widget strip() => Container(
-      height: lineWidth,
+      height: thickness,
       decoration: BoxDecoration(gradient: gradient),
     );
     return Padding(

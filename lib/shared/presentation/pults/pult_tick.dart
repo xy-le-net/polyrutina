@@ -15,6 +15,7 @@ class PultTick extends StatelessWidget {
   final Color? bgsignal;
   final double? overrideSize;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   const PultTick({
     super.key,
@@ -28,6 +29,7 @@ class PultTick extends StatelessWidget {
     this.bgsignal,
     this.overrideSize,
     this.onTap,
+    this.onLongPress,
   });
 
   @override
@@ -62,6 +64,7 @@ class PultTick extends StatelessWidget {
         centerText: centerText,
         selected: selected,
         onTap: onTap,
+        onLongPress: onLongPress,
       ),
       fg: fg,
       bg: bg,

@@ -362,7 +362,7 @@ class _TraceFieldState extends ConsumerState<TraceField>
       ).viewInsets.bottom;
       final keyboardInset = math.max(mediaInsets, viewInsets);
       final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-      final lineH = metrics.textSize(BortTextRole.edit) * 1.4 * textScale;
+      final lineH = metrics.textSize(BortTextRole.base) * 1.4 * textScale;
       final availableH = (MediaQuery.of(context).size.height - keyboardInset)
           .clamp(0.0, double.infinity)
           .toDouble();

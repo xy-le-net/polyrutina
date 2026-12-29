@@ -20,7 +20,6 @@ import 'package:polyrutina/features/settings/domain/bort_time.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/control_row.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
-import 'package:polyrutina/shared/presentation/pults/pult_mosaic.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_sheet.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_path.dart';
 import 'package:polyrutina/shared/presentation/widgets/link_text.dart';
@@ -225,8 +224,8 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     );
   }
 
-  // List of routines of one type; the sheet is prefixed by the type
-  // mark and its count (from the legend statistics).
+  // List of routines of one type; the sheet is prefixed by a plain
+  // header text and its count (from the legend statistics).
   void _showLegendSheet(
     List<Routine> routines, {
     IconData? icon,
@@ -235,18 +234,20 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     if (routines.isEmpty) return;
     final bort = ref.read(operationalLayerProvider);
     final openRoutine = appActionsOf(context).openRoutine;
+    final metrics = BortMetrics.of(context, compact: true);
 
     showPultSheet(
       context: context,
+      header: title == null
+          ? null
+          : Text(
+              '$title (${routines.length})',
+              style: TextStyle(
+                color: bort.fgsignal,
+                fontSize: metrics.textSize(BortTextRole.header),
+              ),
+            ),
       subs: [
-        if (title != null)
-          PultSpec(
-            id: 'legend_head',
-            icon: icon ?? Icons.list,
-            label: '$title (${routines.length})',
-            alwaysLabel: true,
-            disabled: true,
-          ),
         for (final r in routines)
           PultSpec(
             id: 'r_${r.id}',
@@ -335,13 +336,12 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsetsDirectional.only(bottom: 8, end: 12),
+          padding: const EdgeInsetsDirectional.only(bottom: 8, end: 0),
           child: ControlRow(
             rootSide: side,
             alignment: Alignment.center,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 Pult(
                   spec: PultSpec(
@@ -356,7 +356,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
                   signal: bort.fgsignal,
                   overrideSize: side,
                 ),
-                Flexible(
+                Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: _goToday,
@@ -635,9 +635,9 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     return chain.reversed.toList();
   }
 
-  // Number row: flag chips first (one group), then the type marks (a
-  // second group), then the deleted counter; Wrap centred, the type
-  // group wraps to the next line when it does not fit on the flag line.
+  // Number row: flag chips first, then type marks and the deleted
+  // counter; a plain Wrap that folds by width, both inside a group of
+  // chips and between groups.
   Widget _legend(
     double side,
     OperationalLayer bort,
@@ -650,8 +650,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   }) {
     final color = bort.mid;
     final fontSize = BortMetrics.of(context).textSize(BortTextRole.base);
-    // Match the height of a flag LinkText plate so type and flag
-    // chips share one row height.
     final tile = LinkText.plateHeight(fontSize);
 
     final flagChips = <Widget>[];
@@ -670,7 +668,6 @@ class _DaysTabState extends ConsumerState<DaysTab> {
           dangerous: true,
           bgColor: bort.fgsignal,
           color: bort.bgsignal,
-          rim: bort.fgsignal,
           onTap: () => _showFlaggedSheet(bit, allRoutines),
         ),
       );
@@ -752,19 +749,22 @@ class _DaysTabState extends ConsumerState<DaysTab> {
       return const SizedBox.shrink();
     }
 
-    return Center(
-      child: PultMosaic(
-        tileSize: tile,
-        spacing: side * 0.25,
-        axis: PultMosaicAxis.row,
-        children: [
-          ...flagChips,
-          if (flagChips.isNotEmpty && typeMarks.isNotEmpty)
-            SizedBox(width: side * 0.35),
-          ...typeMarks,
-          ...deletedMarks,
-        ],
-      ),
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: side * 0.25,
+      runSpacing: side * 0.2,
+      children: [
+        for (final c in flagChips)
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: double.infinity),
+            child: c,
+          ),
+        if (flagChips.isNotEmpty && typeMarks.isNotEmpty)
+          SizedBox(width: side * 0.1),
+        ...typeMarks,
+        ...deletedMarks,
+      ],
     );
   }
 

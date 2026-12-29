@@ -27,11 +27,19 @@ Future<void> showNotice(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DialogTitle(text: title),
+            Text(
+              title,
+              softWrap: true,
+              style: TextStyle(
+                color: bort.fgsignal,
+                fontSize: metrics.textSize(BortTextRole.base),
+              ),
+            ),
             if (subtitle != null) ...[
               SizedBox(height: metrics.unit(metrics.bort.kFramePad * 0.5)),
               Text(
                 subtitle,
+                softWrap: true,
                 style: TextStyle(
                   color: bort.mid,
                   fontSize: metrics.smallFontSize,
@@ -39,19 +47,16 @@ Future<void> showNotice(
               ),
             ],
             SizedBox(height: metrics.unit(metrics.bort.kFramePad * 0.8)),
-            Row(
-              // One control, still hand-aligned: near the thumb's edge.
-              mainAxisAlignment: bort.rightHanded
-                  ? MainAxisAlignment.start
-                  : MainAxisAlignment.end,
-              children: [
-                LinkText(
-                  text: i18n.t('common.ok'),
-                  fontSize: metrics.actionFontSize,
-                  padding: metrics.actionPadding,
-                  onTap: () => Navigator.of(ctx).pop(),
-                ),
-              ],
+            Align(
+              alignment: bort.rightHanded
+                  ? Alignment.centerLeft
+                  : Alignment.centerRight,
+              child: LinkText(
+                text: i18n.t('common.ok'),
+                fontSize: metrics.actionFontSize,
+                padding: metrics.actionPadding,
+                onTap: () => Navigator.of(ctx).pop(),
+              ),
             ),
           ],
         ),

@@ -123,7 +123,6 @@ class RubkaAppearance extends ConsumerWidget {
       strokeW: strokeW,
       radiusW: radiusW,
       parity: parity,
-      sheen: true,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -160,7 +159,6 @@ class RubkaAppearance extends ConsumerWidget {
         ),
       ),
       side: side,
-      lineWidth: metrics.stroke,
       parity: parity,
       rightHanded: bort.rightHanded,
     );
@@ -263,7 +261,7 @@ class RubkaAppearance extends ConsumerWidget {
     final metrics = BortMetrics.of(context, compact: true);
     final captionSize = metrics.textSize(BortTextRole.caption);
     final fieldWidth =
-        metrics.textSize(BortTextRole.edit) * 4.8 + metrics.fieldPadding * 2;
+        metrics.textSize(BortTextRole.base) * 4.8 + metrics.fieldPadding * 2;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -288,13 +286,9 @@ class RubkaAppearance extends ConsumerWidget {
               PositionedDirectional(
                 end: metrics.fieldPadding,
                 top: -captionSize * 2 / 3,
-                child: Container(
-                  color: bg,
-                  padding: const EdgeInsets.symmetric(horizontal: 3),
-                  child: Text(
-                    role,
-                    style: TextStyle(color: fg, fontSize: captionSize),
-                  ),
+                child: Text(
+                  role,
+                  style: TextStyle(color: fg, fontSize: captionSize),
                 ),
               ),
             ],

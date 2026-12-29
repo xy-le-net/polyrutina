@@ -395,7 +395,7 @@ class _GeoPickerScreenState extends ConsumerState<_GeoPickerScreen> {
     final side = PultScope.of(context).smallSide;
     final metrics = BortMetrics.of(context, compact: true);
     final inputSize = metrics.textSize(
-      _addressFocus.hasFocus ? BortTextRole.edit : BortTextRole.base,
+      _addressFocus.hasFocus ? BortTextRole.base : BortTextRole.base,
     );
 
     final sourceIndex = _tileSourceIndex;

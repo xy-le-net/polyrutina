@@ -522,9 +522,17 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
   Future<void> _reload() async {
     final bort = ref.read(operationalLayerProvider);
     final journal = ref.read(journalLayerProvider);
+    final i18n = ref.read(i18nProvider)!;
     final reloadI18n = appActionsOf(context).reloadI18n;
+    final lastId = await journal.lastEntryId();
+    if (lastId <= bort.lastRereadId) {
+      if (mounted) {
+        await showNotice(context, title: i18n.t('bort.no_new'));
+      }
+      return;
+    }
     await journal.reread();
-    bort.setLastRereadId(await journal.lastEntryId());
+    bort.setLastRereadId(lastId);
     await reloadI18n();
     bumpDataRefresh(ref);
     await _refreshSize();
@@ -1073,8 +1081,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       child: RubkaColumns(
         side: side,
         rightHanded: bort.rightHanded,
-        content: Row(
-          mainAxisSize: MainAxisSize.min,
+        content: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             HelpLabel(
               helpKey: 'bort.journal',
@@ -1102,6 +1111,7 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
           spec: PultSpec(
             id: 'reload',
             icon: Icons.refresh,
+            confirm: true,
             onTap: _reload,
             longSubs: () => [
               PultSpec(
@@ -1139,8 +1149,9 @@ class _RubkaDataState extends ConsumerState<RubkaData> {
       child: RubkaColumns(
         side: side,
         rightHanded: bort.rightHanded,
-        content: Row(
-          mainAxisSize: MainAxisSize.min,
+        content: Wrap(
+          alignment: WrapAlignment.end,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             HelpLabel(
               helpKey: 'bort.media',

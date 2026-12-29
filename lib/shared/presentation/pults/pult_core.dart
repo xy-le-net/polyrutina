@@ -452,7 +452,9 @@ class Pult extends ConsumerWidget {
           ? desired.clamp(side * 0.8, maxLabelW)
           : desired.clamp(side * 1.5, maxLabelW);
 
-      // The label plate is plain: `labelBg` or the palette's `bg`.
+      // The label plate is plain: `labelBg` or the palette's `bg`, text
+      // in `fg`; colours stay as at first paint (not affected by
+      // selected/confirming).
       final labelWidget = Container(
         height: side * 0.75,
         width: labelWidth,
@@ -491,15 +493,29 @@ class Pult extends ConsumerWidget {
         ),
       );
 
-      content = rightHanded
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [scaledCore, labelWidget],
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [labelWidget, scaledCore],
-            );
+      // The label sits behind the core: on confirmation the scaled
+      // core covers it instead of being covered by it.
+      content = SizedBox(
+        width: labelWidth + side,
+        height: side,
+        child: Stack(
+          alignment: rightHanded
+              ? Alignment.centerLeft
+              : Alignment.centerRight,
+          children: [
+            Positioned(
+              left: rightHanded ? 0 : null,
+              right: rightHanded ? null : 0,
+              child: labelWidget,
+            ),
+            Positioned(
+              left: rightHanded ? labelWidth - side * 0.25 : null,
+              right: rightHanded ? null : labelWidth - side * 0.25,
+              child: scaledCore,
+            ),
+          ],
+        ),
+      );
     }
 
     return TapRegion(

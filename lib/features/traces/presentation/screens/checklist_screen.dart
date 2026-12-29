@@ -260,7 +260,7 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
     final measureStyle = bortInputTextStyle(
       context,
       color: bort.fg,
-      fontSize: metrics.textSize(BortTextRole.edit),
+      fontSize: metrics.textSize(BortTextRole.base),
     );
     final inputLineHeight = TextPainter(
       text: TextSpan(text: ' ', style: measureStyle),
@@ -317,11 +317,7 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
                 itemBuilder: (context, i) {
                   final it = _items[i];
                   final canToggle = it.text.trim().isNotEmpty;
-                  final inputSize = metrics.textSize(
-                    _focusNodes[i].hasFocus
-                        ? BortTextRole.edit
-                        : BortTextRole.base,
-                  );
+                  final inputSize = metrics.textSize(BortTextRole.base);
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
@@ -363,8 +359,8 @@ class _ChecklistScreenState extends ConsumerState<ChecklistScreen> {
                                   ),
                                   decoration: bortInputDecoration(
                                     context,
-                                    borderColor: bort.fg,
-                                    focusedBorderColor: bort.bgsignal,
+                                    borderColor: bort.mid,
+                                    focusedBorderColor: bort.fgsignal,
                                     hintText: i18n.t('routine.block.note'),
                                     fontSize: inputSize,
                                     hintStyle: TextStyle(

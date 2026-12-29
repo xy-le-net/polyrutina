@@ -38,6 +38,7 @@ Future<void> showPultSheet({
   required BuildContext context,
   List<PultSpec>? subs,
   List<PultSpec> Function()? subsBuilder,
+  Widget? header,
   required Color fg,
   required Color bg,
   required Color signal,
@@ -70,6 +71,7 @@ Future<void> showPultSheet({
       return _PultSheetOverlay(
         subs: subs,
         subsBuilder: subsBuilder,
+        header: header,
         fg: fg,
         bg: bg,
         signal: signal,
@@ -90,6 +92,7 @@ Future<void> showPultSheet({
 class _PultSheetOverlay extends StatefulWidget {
   final List<PultSpec>? subs;
   final List<PultSpec> Function()? subsBuilder;
+  final Widget? header;
   final Color fg;
   final Color bg;
   final Color signal;
@@ -101,6 +104,7 @@ class _PultSheetOverlay extends StatefulWidget {
   const _PultSheetOverlay({
     required this.subs,
     required this.subsBuilder,
+    required this.header,
     required this.fg,
     required this.bg,
     required this.signal,
@@ -143,13 +147,13 @@ class _PultSheetOverlayState extends State<_PultSheetOverlay> {
   @override
   Widget build(BuildContext context) {
     final metrics = BortMetrics.of(context, compact: true);
-    final inset = widget.side * 0.4;
     final subs = widget.subsBuilder != null
         ? widget.subsBuilder!()
         : (widget.subs ?? const <PultSpec>[]);
+    final sheetMaxHeight = MediaQuery.sizeOf(context).height -
+        widget.side * 2 -
+        metrics.unit(0.5);
 
-    // Place the sheet near the control cluster edge, inset from the top
-    // by `smallSide`, and close on a tap outside.
     return Stack(
       children: [
         Positioned.fill(
@@ -159,45 +163,76 @@ class _PultSheetOverlayState extends State<_PultSheetOverlay> {
             child: Container(color: Colors.transparent),
           ),
         ),
-        Positioned(
-          top: widget.side + inset,
-          left: widget.rightHanded ? inset : null,
-          right: widget.rightHanded ? null : inset,
-          child: CallbackShortcuts(
-            bindings: <ShortcutActivator, VoidCallback>{
-              const SingleActivator(LogicalKeyboardKey.escape):
-                  widget.onClosed,
-            },
-            child: Focus(
-              autofocus: true,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: widget.bg,
-                  border: Border.all(color: widget.signal, width: 1),
-                  borderRadius: BorderRadius.circular(metrics.radius * 0.6),
+        Positioned.fill(
+          child: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: widget.side * 0.4,
+                  vertical: widget.side + metrics.unit(0.3),
                 ),
-                child: Padding(
-                  padding: EdgeInsets.all(widget.side * 0.2),
-                  child: PultSheetScope(
-                    closeSheet: widget.onClosed,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final spec in subs)
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: widget.side * 0.05,
-                            ),
-                            child: Pult(
-                              spec: spec,
-                              fg: widget.fg,
-                              bg: widget.bg,
-                              signal: widget.signal,
-                              overrideSize: widget.side,
+                child: CallbackShortcuts(
+                  bindings: <ShortcutActivator, VoidCallback>{
+                    const SingleActivator(LogicalKeyboardKey.escape):
+                        widget.onClosed,
+                  },
+                  child: Focus(
+                    autofocus: true,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: sheetMaxHeight,
+                      ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: widget.bg,
+                          border: Border.all(
+                            color: widget.signal,
+                            width: 1,
+                          ),
+                          borderRadius:
+                              BorderRadius.circular(metrics.radius * 0.6),
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(widget.side * 0.2),
+                          child: PultSheetScope(
+                            closeSheet: widget.onClosed,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (widget.header != null) ...[
+                                  widget.header!,
+                                  SizedBox(height: widget.side * 0.15),
+                                ],
+                                Flexible(
+                                  child: SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        for (final spec in subs)
+                                          Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: widget.side * 0.05,
+                                            ),
+                                            child: Pult(
+                                              spec: spec,
+                                              fg: widget.fg,
+                                              bg: widget.bg,
+                                              signal: widget.signal,
+                                              overrideSize: widget.side,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                      ],
+                        ),
+                      ),
                     ),
                   ),
                 ),

@@ -84,7 +84,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
           if (running != null) {
             _expanded.add(running.kind);
           } else {
-            // Reopen the last active block when none is running.
             final last = layer.lastActiveBlockKind;
             if (last != null) _expanded.add(last);
           }
@@ -247,7 +246,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
 
-    // Preserve the scheduled time; date-only selections use the default time.
     final now = DateTime.now();
     final initial = r.scheduledAt != null
         ? DateTime.fromMillisecondsSinceEpoch(r.scheduledAt! * 1000)
@@ -267,7 +265,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
     );
   }
 
-  // Repeat period wheel; the wheel returns seconds (0 = no repeat).
   Future<void> _pickRepeat(Routine r) async {
     final routineLayer = ref.read(routineLayerProvider);
     final journal = readProvider(context, journalLayerProvider);
@@ -285,7 +282,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
       return;
     }
 
-    // End date wheel appears right after the period wheel.
     final now = DateTime.now();
     final defaultUntil = r.repeatUntil != null
         ? DateTime.fromMillisecondsSinceEpoch(r.repeatUntil! * 1000)
@@ -296,7 +292,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
       title: i18n.t('routine.repeat_until_title'),
     );
     if (!mounted) return;
-    // Cancel on the date wheel = repeat without an end date.
     final until = picked == null ? null : picked.millisecondsSinceEpoch ~/ 1000;
     await routineLayer.setRepeat(journal, r.id, period, until: until);
   }
@@ -437,9 +432,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
 
     final blocks = <Widget>[];
 
-    // The note slot carries the totals, the summary pults, and the
-    // repeat control, so the card no longer emits a separate summary
-    // block.
     Widget noteBlock() {
       final parity = shown.indexOf('note').clamp(0, shown.length);
       return RoutineBlockView(
@@ -467,7 +459,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
             ? null
             : () => _pickSchedule(r, title: i18n.t('routine.block.note')),
         onClearDate: r.deleted ? null : () => _clearSchedule(r),
-        // The repeat pult follows the schedule: no schedule, no repeat.
         onPickRepeat: r.deleted || r.scheduledAt == null
             ? null
             : () => _pickRepeat(r),
@@ -503,8 +494,6 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
       );
     }
 
-    // Show-all toggle lives in the bottom-left corner of the screen
-    // (a fixed overlay over the scroll view), mirroring with the hand.
     final showAllToggle = Pult(
       spec: PultSpec(
         id: 'show_all_${r.id}',
@@ -531,27 +520,26 @@ class _RoutineCardState extends ConsumerState<RoutineCard> {
                     rootSide: side,
                     alignment: AlignmentDirectional.centerStart,
                     child: Padding(
-                      // Gap from the root pult, in em of the base size.
                       padding: EdgeInsetsDirectional.only(
                         start: BortMetrics.of(context, compact: true)
                                 .textSize(BortTextRole.base) *
                             0.75,
                       ),
                       child: SizedBox(
-                        // Name field height equals the root pult's side.
+                        // Name field height equals the root pult's side;
+                        // the text is vertically centred inside.
                         height: side,
                         child: BortField(
-                        initial: r.name,
-                        fg: bort.fgsignal,
-                        // A tombstone is read-only: its name changes only
-                        // after a restore brings it back into the lists.
-                        readOnly: r.deleted,
-                        showBorder: false,
-                        autofocus: widget.autofocusName && !r.deleted,
-                        hint: r.fieldParents.isEmpty
-                            ? i18n.t('media.orphan')
-                            : i18n.t('routine.no_name'),
-                        idleTextRole: BortTextRole.header,
+                          initial: r.name,
+                          fg: bort.fgsignal,
+                          readOnly: r.deleted,
+                          showBorder: false,
+                          autofocus: widget.autofocusName && !r.deleted,
+                          hint: r.fieldParents.isEmpty
+                              ? i18n.t('media.orphan')
+                              : i18n.t('routine.no_name'),
+                          idleTextRole: BortTextRole.header,
+                          textAlignVertical: TextAlignVertical.center,
                           onCommit: (v) => routineLayer.renameRoutine(
                             readProvider(context, journalLayerProvider),
                             r.id,
