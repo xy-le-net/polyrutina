@@ -2,9 +2,12 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:window_manager/window_manager.dart';
+import 'package:polyrutina/shared/application/back_stack.dart';
 import 'package:polyrutina/shared/application/navigation_provider.dart';
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
@@ -45,8 +48,11 @@ import 'package:polyrutina/features/export_import/presentation/rubka_tab.dart';
 import 'package:polyrutina/features/export_import/presentation/report.dart';
 import 'package:polyrutina/features/export_import/presentation/incoming_archive_handler.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    await windowManager.ensureInitialized();
+  }
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   runApp(const ProviderScope(child: PolyRutinaApp()));
 }
@@ -68,6 +74,17 @@ class PolyRutinaApp extends ConsumerStatefulWidget {
 // name field, vertical in the trace text field).
 class _AlwaysScrollbarBehavior extends MaterialScrollBehavior {
   const _AlwaysScrollbarBehavior();
+
+  // No scrollbars anywhere: desktop/system bars leaked into text
+  // fields and the routine card.
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return child;
+  }
 }
 
 class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
@@ -99,7 +116,6 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   Color get _splashBg => _bort.bg;
 
   int get _tab => ref.read(selectedTabProvider);
-  int? _openedRoutineId;
   // True while the tab sheet opened by the root pult is visible; the
   // root pult turns signal-coloured for that time.
   bool _tabsSheetOpen = false;
@@ -126,6 +142,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    backDispatcher.push(_tabBackHandler);
     _incomingArchiveSubscription =
         const EventChannel(
           'polyrutina/incoming_archives',
@@ -440,6 +457,7 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
 
   @override
   void dispose() {
+    backDispatcher.remove(_tabBackHandler);
     WidgetsBinding.instance.removeObserver(this);
     _incomingArchiveSubscription?.cancel();
     NotificationService.payloadNotifier.removeListener(_onNotificationTap);
@@ -498,14 +516,37 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   }
 
   Future<void> _openRoutine(int id, {bool autofocusName = false}) async {
-    setState(() => _openedRoutineId = id);
-    await _navigatorKey.currentState?.push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            RoutineCard(routineId: id, autofocusName: autofocusName),
-      ),
-    );
-    if (mounted) setState(() => _openedRoutineId = null);
+    backDispatcher.push(_routineBackHandler);
+    try {
+      await _navigatorKey.currentState?.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              RoutineCard(routineId: id, autofocusName: autofocusName),
+        ),
+      );
+    } finally {
+      backDispatcher.remove(_routineBackHandler);
+    }
+  }
+
+  // Return to the landing tab on back when another tab is open.
+  bool _tabBackHandler() {
+    final target = _mainScreenTab;
+    if (_tab != target) {
+      ref.read(selectedTabProvider.notifier).select(target);
+      return true;
+    }
+    return false;
+  }
+
+  // Pop the routine card on back while it is open.
+  bool _routineBackHandler() {
+    final navigator = _navigatorKey.currentState;
+    if (navigator != null && navigator.canPop()) {
+      navigator.pop();
+      return true;
+    }
+    return false;
   }
 
   // Root pult opens the tab sheet. The context here is the navigator's
@@ -588,29 +629,11 @@ class _PolyRutinaAppState extends ConsumerState<PolyRutinaApp>
   // Back and escape: close the sheet, pop a route, or return to the
   // landing screen. On the calendar tab, back first jumps to today.
   void _handleBack() {
-    if (closePultSheet()) return;
-    if (_openedRoutineId != null) {
-      _navigatorKey.currentState?.popUntil((r) => r.isFirst);
-      return;
-    }
-    if (_tab == 1) {
-      final p = ref.read(calendarTodayTickProvider.notifier);
-      p.state = p.state + 1;
-      return;
-    }
-    final target = _mainScreenTab;
-    if (_tab != target) {
-      ref.read(selectedTabProvider.notifier).select(target);
-      return;
-    }
+    if (backDispatcher.dispatch()) return;
+    unawaited(exitAppFallback());
   }
 
   void _handleEscape() {
-    final navigator = _navigatorKey.currentState;
-    if (navigator != null && navigator.canPop()) {
-      navigator.pop();
-      return;
-    }
     _handleBack();
   }
 

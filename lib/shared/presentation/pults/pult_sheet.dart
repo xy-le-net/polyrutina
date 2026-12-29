@@ -2,19 +2,22 @@
 //
 // The sheet is an OverlayEntry in the root overlay (not a route) with
 // an explicit OverlayState, a translucent barrier, and a top inset from
-// `smallSide`. Back and Escape close the sheet first: `closePultSheet`
-// is called from the app-level handlers, and an in-sheet focus shortcut
-// closes it too without letting the key event reach the route below.
+// `smallSide`. Back and Escape close the sheet first through the shared
+// back dispatcher; the in-sheet focus shortcut also closes it without
+// letting the key event reach the route below.
 
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import 'package:polyrutina/shared/application/back_stack.dart';
 import 'package:polyrutina/shared/presentation/bort_metrics.dart';
 import 'package:polyrutina/shared/presentation/pults/pult_core.dart';
 
 OverlayEntry? _activeSheet;
+void Function()? _activeClose;
+
 OverlayEntry? get activePultSheet => _activeSheet;
 
 /// Closes the active pult sheet, if any. Safe to call from back/Escape
@@ -22,8 +25,11 @@ OverlayEntry? get activePultSheet => _activeSheet;
 bool closePultSheet() {
   final entry = _activeSheet;
   if (entry == null) return false;
+  final close = _activeClose;
   _activeSheet = null;
+  _activeClose = null;
   if (entry.mounted) entry.remove();
+  close?.call();
   return true;
 }
 
@@ -41,16 +47,24 @@ Future<void> showPultSheet({
   bool rightHanded = true,
 }) {
   // Replace any previously open sheet.
-  final previous = _activeSheet;
-  if (previous != null) {
-    _activeSheet = null;
-    if (previous.mounted) previous.remove();
-  }
+  closePultSheet();
 
   final overlayState =
       overlay ?? Overlay.of(context, rootOverlay: true);
   final completer = Completer<void>();
   late final OverlayEntry entry;
+  late final BackHandler handler;
+
+  void close() {
+    if (_activeSheet == entry) _activeSheet = null;
+    if (_activeClose == close) _activeClose = null;
+    if (entry.mounted) entry.remove();
+    backDispatcher.remove(handler);
+    if (!completer.isCompleted) completer.complete();
+  }
+
+  handler = closePultSheet;
+
   entry = OverlayEntry(
     builder: (overlayContext) {
       return _PultSheetOverlay(
@@ -62,15 +76,13 @@ Future<void> showPultSheet({
         side: side,
         rebuildOn: rebuildOn,
         rightHanded: rightHanded,
-        onClosed: () {
-          if (_activeSheet == entry) _activeSheet = null;
-          if (entry.mounted) entry.remove();
-          if (!completer.isCompleted) completer.complete();
-        },
+        onClosed: close,
       );
     },
   );
   _activeSheet = entry;
+  _activeClose = close;
+  backDispatcher.push(handler);
   overlayState.insert(entry);
   return completer.future;
 }

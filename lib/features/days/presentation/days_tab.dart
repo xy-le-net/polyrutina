@@ -2,6 +2,7 @@
 
 import 'package:polyrutina/core/localization/providers.dart';
 import 'package:polyrutina/shared/application/app_actions.dart';
+import 'package:polyrutina/shared/application/back_stack.dart';
 import 'package:polyrutina/shared/application/navigation_provider.dart';
 import 'package:polyrutina/features/settings/application/providers.dart';
 import 'package:polyrutina/features/fields/application/providers.dart';
@@ -49,6 +50,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
   @override
   void initState() {
     super.initState();
+    backDispatcher.push(_calendarBackHandler);
     final saved = ref.read(operationalLayerProvider).lastOpenedCalendarMonth;
     if (saved != null) {
       final d = DateTime.fromMillisecondsSinceEpoch(saved * 1000);
@@ -63,6 +65,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
 
   @override
   void dispose() {
+    backDispatcher.remove(_calendarBackHandler);
     _controller.removeListener(_onScroll);
     _controller.dispose();
     super.dispose();
@@ -112,6 +115,23 @@ class _DaysTabState extends ConsumerState<DaysTab> {
     if (page != _currentPage) {
       _controller.jumpToPage(page);
     }
+  }
+
+  // Back on the calendar first returns to the current month; returns
+  // false when already there so the gesture falls through to the tab
+  // handler.
+  bool _calendarBackHandler() {
+    final now = DateTime.now();
+    final target = DateTime(now.year, now.month, 1);
+    final delta =
+        (target.year - _baseMonth.year) * 12 +
+        (target.month - _baseMonth.month);
+    final page = _centerPage + delta;
+    if (page != _currentPage) {
+      _goToday();
+      return true;
+    }
+    return false;
   }
 
   int? _dayOf(DateTime month, Routine r) {
