@@ -295,8 +295,11 @@ class TraceLayer extends ChangeNotifier implements TraceAccess {
           t.fieldParents.any(fieldIds.contains);
       if (!attached) continue;
       for (final f in t.files) {
+        // Compare by the stored file path only: under the content-addressed
+        // scheme the path basename is the hash name on disk; `f.name` may
+        // carry the original archive/source name and would produce false
+        // "used" entries.
         if (f.path.isNotEmpty) names.add(p.basename(f.path));
-        if (f.name.isNotEmpty) names.add(p.basename(f.name));
       }
     }
     return names;

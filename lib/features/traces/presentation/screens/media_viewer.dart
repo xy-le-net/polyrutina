@@ -774,10 +774,12 @@ class _MediaViewerState extends ConsumerState<MediaViewer> {
       );
     }
 
-    // Keep internal paths hidden; external opening is available below.
+    // Keep internal paths hidden: the archive path is content-addressed
+    // (media/<sha256>.<ext>), which is not a user-facing name; show the
+    // source name when present, otherwise a generic kind label.
     final displayName = f.name.isNotEmpty
         ? f.name
-        : (f.path.isEmpty ? '—' : p.basename(f.path));
+        : (f.path.isEmpty ? '—' : '${i18n.t('media.attached')} ($ek)');
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),

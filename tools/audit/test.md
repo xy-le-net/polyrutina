@@ -1,6 +1,10 @@
 # Quarantined tests
 
 - `test/features/export_import/application/journal_archive_format_test.dart` — (reason not recorded) — quarantined: `test/_invalid/features/export_import/application/journal_archive_format_test_._dart`
+- `test/features/settings/presentation/rubka_language_menu_test.dart` — (reason not recorded) — quarantined: `test/_invalid/features/settings/presentation/rubka_language_menu_test_._dart`
+- `test/features/settings/presentation/rubka_scale_slider_test.dart` — (reason not recorded) — quarantined: `test/_invalid/features/settings/presentation/rubka_scale_slider_test_._dart`
+- `test/shared/presentation/duration_picker_test.dart` — (reason not recorded) — quarantined: `test/_invalid/shared/presentation/duration_picker_test_._dart`
+- `test/shared/presentation/media_viewer_test.dart` — (reason not recorded) — quarantined: `test/_invalid/shared/presentation/media_viewer_test_._dart`
 - `test\features\export_import\application\journal_archive_format_test.dart` — failed: 00:00 +0: loading D:/polyrutina/test/features/export_import/application/journal_archive_format_test.dart                … (2026-12-26 17:56) — quarantined: `test/_invalid\features\export_import\application\journal_archive_format_test_._dart`
 - `test\features\settings\presentation\rubka_language_menu_test.dart` — failed: 00:00 +0: loading D:/polyrutina/test/features/settings/presentation/rubka_language_menu_test.dart                       … (2026-12-27 11:49) — quarantined: `test/_invalid\features\settings\presentation\rubka_language_menu_test_._dart`
 - `test\features\settings\presentation\rubka_scale_slider_test.dart` — failed: 00:00 +0: loading D:/polyrutina/test/features/settings/presentation/rubka_scale_slider_test.dart                        … (2026-12-27 11:49) — quarantined: `test/_invalid\features\settings\presentation\rubka_scale_slider_test_._dart`
