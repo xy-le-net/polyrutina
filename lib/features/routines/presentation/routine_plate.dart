@@ -37,6 +37,9 @@ class RoutinePlate extends ConsumerWidget {
   // Tap on the repeat mark: open the schedule editor (the routine card
   // with the date field focused). Null falls back to the plate tap.
   final VoidCallback? onEditSchedule;
+  // Flush to the screen edge (root branch or the today section): the
+  // left side is square, the right corners rounded.
+  final bool edgeFlush;
 
   const RoutinePlate({
     super.key,
@@ -46,6 +49,7 @@ class RoutinePlate extends ConsumerWidget {
     required this.onChanged,
     this.onEditSchedule,
     this.parity = 0,
+    this.edgeFlush = false,
   });
 
   @override
@@ -462,6 +466,10 @@ class RoutinePlate extends ConsumerWidget {
     final insetStart = signalOn ? bort.sheenSignalStart : bort.sheenStart;
     final insetEnd = signalOn ? bort.sheenSignalEnd : bort.sheenEnd;
 
+    final radius = edgeFlush
+        ? BorderRadius.zero
+        : BorderRadius.horizontal(left: Radius.circular(radiusW));
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -472,10 +480,10 @@ class RoutinePlate extends ConsumerWidget {
         parity: parity,
         insetStart: insetStart,
         insetEnd: insetEnd,
-        borderRadius: BorderRadius.circular(radiusW),
+        borderRadius: radius,
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(radiusW),
+            borderRadius: radius,
             border: Border.all(color: colors.rim, width: strokeW),
           ),
           padding: EdgeInsets.all(framePad),

@@ -607,6 +607,7 @@ class _DaysTabState extends ConsumerState<DaysTab> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: RoutinePlate(
                 routine: r,
+                edgeFlush: true,
                 onTap: () => openRoutine(r.id),
                 onLongPress: () => openRoutine(r.id),
                 onChanged: () {

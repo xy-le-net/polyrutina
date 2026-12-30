@@ -628,6 +628,12 @@ class RoutineBlockView extends ConsumerWidget {
       bodyTrailing: bodyTrailing,
       bottomStrip: bottomStrip,
       bg: bg,
+      bgsignal: running
+          ? (bort.colorsForOpposite()?['bgsignal'] ?? bort.bgsignal)
+          : null,
+      mid: running
+          ? (bort.colorsForOpposite()?['mid'] ?? bort.mid)
+          : null,
       dim: dim,
       fg: fg,
       signal: signal,

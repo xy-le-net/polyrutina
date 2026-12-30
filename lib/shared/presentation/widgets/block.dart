@@ -30,6 +30,10 @@ class Block extends ConsumerStatefulWidget {
   final Color dim;
   final Color fg;
   final Color signal;
+  // Optional palette overrides: `bgsignal` for the sheen target and
+  // `mid` for disabled; both default to the layer's palette.
+  final Color? bgsignal;
+  final Color? mid;
   final Color? titleColor;
 
   // Sizes.
@@ -72,6 +76,8 @@ class Block extends ConsumerStatefulWidget {
     required this.dim,
     required this.fg,
     required this.signal,
+    this.bgsignal,
+    this.mid,
     this.titleColor,
     required this.titleSize,
     this.expandMarkSize,
@@ -159,11 +165,12 @@ class _BlockState extends ConsumerState<Block> {
     })();
 
     // Colour pair by state: ordinary and signal share bg → bgsignal;
-    // the ranges differ.
+    // the ranges differ. `bgsignal`/`mid` default to the layer palette
+    // and may be overridden by the caller (running slot, opposite one).
     final pair = sheenPair(
       bg: widget.bg,
-      bgsignal: bort.bgsignal,
-      mid: widget.dim,
+      bgsignal: widget.bgsignal ?? bort.bgsignal,
+      mid: widget.mid ?? bort.mid,
     );
     final insetStart = widget.active ? bort.sheenSignalStart : bort.sheenStart;
     final insetEnd = widget.active ? bort.sheenSignalEnd : bort.sheenEnd;

@@ -315,8 +315,7 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     return selected;
   }
 
-  double _indent(int depth) =>
-      depth <= 1 ? 0.0 : (depth - 1) * 20.0;
+  double _indent(int depth) => depth <= 1 ? 0.0 : (depth - 1) * 20.0;
 
   void _collectNodeSubs(
     int nodeId,
@@ -1173,7 +1172,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
         bottom: 4,
         end: 4,
       ),
-      child: _routinePlate(routine, parity: parity),
+      child: _routinePlate(
+        routine,
+        parity: parity,
+        edgeFlush: plateIndent == 0,
+      ),
     );
 
     if (index < plan.groupItems.length) {
@@ -1268,7 +1271,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
             bottom: 4,
             end: 4,
           ),
-          child: _routinePlate(routines[index], parity: globalIndex),
+          child: _routinePlate(
+            routines[index],
+            parity: globalIndex,
+            edgeFlush: indent == 0,
+          ),
         ),
       ),
     );
@@ -1487,10 +1494,11 @@ class _RoutinesTabState extends ConsumerState<RoutinesTab> {
     );
   }
 
-  Widget _routinePlate(Routine r, {int parity = 0}) {
+  Widget _routinePlate(Routine r, {int parity = 0, bool edgeFlush = false}) {
     return RoutinePlate(
       routine: r,
       parity: parity,
+      edgeFlush: edgeFlush,
       onTap: () => appActionsOf(context).openRoutine(r.id),
       onLongPress: () {
         FocusManager.instance.primaryFocus?.unfocus();
